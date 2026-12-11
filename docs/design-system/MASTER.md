@@ -91,7 +91,7 @@ tokens.css 的色值注释记录了对比度测量：
 - 横向 padding：默认 16px，md 起 24px。
 - 页面 Shell 由 Header、main 和 Footer 共用，保证三者边缘对齐。
 
-注意：globals.css 中历史注释仍多处写着“1600px”，但 tokens.css 当前值为 1360px；本文按实际变量值与 CSS 规则记录。若未来改成 1600px，应同步更新 token 和注释。
+注意：globals.css 与 AppLayout.tsx 中仍有历史注释写着“1600px”，但 tokens.css 当前值为 1360px；本文按实际变量值与 CSS 规则记录。若未来调整上限，应同步更新 token 和相关注释。
 
 ### 4.2 Header 与断点
 
@@ -101,7 +101,7 @@ tokens.css 的色值注释记录了对比度测量：
 - 移动导航：使用 Radix Sheet，处理焦点、Esc、遮罩关闭、滚动锁和焦点返回。
 - 创作按钮：sm 起显示。
 - 根字号断点：1440px / 1800px。
-- 主要 Tailwind 断点：sm 640、md 768、lg 1024、xl 1440、2xl 1920。
+- Tailwind 3 默认响应式断点：sm 640、md 768、lg 1024、xl 1280、2xl 1536。当前 tailwind.config.ts 未覆盖默认 screens。\n- 1440px / 1800px 是 tokens.css 的根字号分档，不是 Tailwind 的 xl / 2xl 断点。
 
 ### 4.3 Density 体系
 
