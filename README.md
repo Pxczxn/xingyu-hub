@@ -97,6 +97,7 @@ npm run build
 | [API 总览](./docs/codebase/API.md) | 管理端/社区端 Controller 路由族和认证边界 |
 | [集成说明](./docs/codebase/INTEGRATIONS.md) | 外部基础设施、认证、存储和消息集成 |
 | [测试说明](./docs/codebase/TESTING.md) | 当前 CI 配置、测试入口和历史验证记录 |
+| [部署与运维手册](./docs/operations/DEPLOYMENT.md) | 生产 profile、构建产物、数据库迁移、Bootstrap CLI 和反向代理要求 |
 | [风险与待办](./docs/codebase/CONCERNS.md) | 已知风险、限制与后续关注事项 |
 | [数据库迁移](./sql/README.md) | 迁移版本、执行约束和数据库维护脚本 |
 | [数据库数据字典](./sql/DATA-DICTIONARY.md) | 表级业务用途、关键关联和版本索引 |
