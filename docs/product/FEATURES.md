@@ -10,7 +10,7 @@
 | Admin 管理端 | 15 个 views 领域；42 个 Vue 文件；56 个字面静态路由路径，另有 3 条数组映射生成的运营路由 | 内容、用户、社区治理和系统运维 | 管理页面覆盖较广；动态路由注册时序与前端按钮权限覆盖不均，详见 Admin 权限审计 |
 | uni-app | 10 个页面；3 个 TabBar 入口 | 历史消息端原型 | 尚未完成社区认证、消息 API 和 WebSocket 迁移，不作为当前正式生产客户端 |
 
-**计数口径：** Web 的 104 是 JSX Route 标签数，不是 104 个独立页面；92 是 features/*/pages/*.tsx 下排除测试文件后的页面 TSX 数。Admin 的 56 是字面路径数，不包含 3 条由数组映射生成的路由。
+**计数口径：** Web 的 104 是 JSX Route 标签数，不是 104 个独立页面；92 是 features/[domain]/pages/[page].tsx 下排除测试文件后的页面 TSX 数。Admin 的 56 是字面路径数，不包含 3 条由数组映射生成的路由。
 
 ## 2. Web 用户端功能总表
 
@@ -41,13 +41,13 @@
 | feedback 反馈 | 推荐反馈 | /feedback/recommendations | 受保护入口；用于反馈推荐结果，不等同于普通内容举报 |
 | moderation 治理 | 举报、申诉及个人治理流程 | /reports、/appeals | 用户侧提交/跟踪；审核和处置在 Admin/后端完成 |
 | onboarding 新手引导 | 首次进入、兴趣选择、关注选择、资料完善 | /onboarding | 旧步骤路径由别名重定向处理，不代表存在多套独立向导 |
-| settings 设置 | 资料、隐私、会话、安全、API Token、数据导出、账号停用/删除 | /settings/profile、/settings/privacy、/settings/security/* 等 | 涉及密码、邮箱、导出、停用等敏感操作时有重新认证流程 |
+| settings 设置 | 资料、隐私、会话、安全、API Token、数据导出、账号停用/删除 | /settings/profile、/settings/privacy、/settings/security/ 下的邮箱、密码、重新认证子路由等 | 涉及密码、邮箱、导出、停用等敏感操作时有重新认证流程 |
 | blocks 屏蔽 | 屏蔽用户管理 | /settings/blocks | 页面入口在设置下；具体可见性由服务端策略约束 |
 | studio 创作中心 | 文章草稿/编辑、版本、投稿、系列、分类、分析、协作 | /studio、/studio/content/:articleId、/studio/series 等 | 文章所有者与有协作编辑权限的成员可按权限编辑；审核/发布由服务端流程控制 |
 
 ## 3. Admin 管理端功能总表
 
-Admin 视图按 xingyu-admin/src/views/* 一级目录分为 15 个领域。下表描述当前视图覆盖，不代表每个菜单对所有角色可见。
+Admin 视图按 xingyu-admin/src/views/[domain] 一级目录分为 15 个领域。下表描述当前视图覆盖，不代表每个菜单对所有角色可见。
 
 | 领域 | 主要管理能力 / 页面 | 说明 |
 |---|---|---|
@@ -91,7 +91,7 @@ Admin 视图按 xingyu-admin/src/views/* 一级目录分为 15 个领域。下�
 | pages/profile/edit | 个人信息 |
 | pages/profile/password | 修改密码 |
 
-<badge color="warning">历史原型，未完成交付</badge>
+**历史原型，未完成交付**
 
 主要阻塞：
 - 请求层固定 localhost，且认证头与当前社区会话契约不一致。
