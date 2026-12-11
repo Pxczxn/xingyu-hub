@@ -149,7 +149,6 @@
 | `sys_dict_data` | 字典数据 |
 | `sys_config_group` | 分组系统配置 |
 | `system_parameter` | 历史系统参数表/参数种子 | V025 清理未使用的参数种子项 |
-| `reserved_word` | 保留词数据 | V004 建立的基础词表 |
 | `sys_user_blacklist` | 管理端旧版用户黑名单表 | 与社区 user_block 不是同一张表 |
 | `sys_notice` | 管理端通知/公告 |
 | `sys_notice_send_log` | 通知发送记录 |
