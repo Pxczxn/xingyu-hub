@@ -118,9 +118,11 @@ src/main.ts
 1. [根 README](../../README.md)：先了解工程组成与本地启动入口。
 2. [STACK.md](./STACK.md)：确认语言、框架、依赖和工具链。
 3. [ARCHITECTURE.md](./ARCHITECTURE.md)：理解模块化单体、领域边界和核心业务链路。
-4. [INTEGRATIONS.md](./INTEGRATIONS.md)：追踪认证、缓存、消息、外部服务等集成。
-5. [TESTING.md](./TESTING.md)：了解各工程的测试入口和历史验证边界。
-6. [CONCERNS.md](./CONCERNS.md)：查看已知风险与待处理事项。
+4. [API.md](./API.md)：按控制器和路由族查找后端接口入口。
+5. [INTEGRATIONS.md](./INTEGRATIONS.md)：追踪认证、缓存、消息、外部服务等集成。
+6. [TESTING.md](./TESTING.md)：了解各工程的测试入口和历史验证边界。
+7. [CONCERNS.md](./CONCERNS.md)：查看已知风险与待处理事项。
+8. [数据库数据字典](../../sql/DATA-DICTIONARY.md)：按领域查表和迁移来源。
 
 ## 8. 维护约定
 
