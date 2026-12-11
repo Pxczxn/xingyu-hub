@@ -1,64 +1,130 @@
-# 项目结构与阅读路线
+# 项目结构与代码阅读路线
 
-## 1) Top-Level Map
+> 核对基线：`pxczxn` 分支，2026-12-11。本文描述仓库当前目录和源码组织；文件数量、业务覆盖率及部署拓扑不作为架构结论。
 
-| 路径 | 当前职责及依据 |
+## 1. 仓库总览
+
+| 路径 | 工程 / 目录职责 | 关键入口或说明 |
+|---|---|---|
+| [xingyu-server](../../xingyu-server/) | Java 服务端 Maven 多模块工程 | [聚合 POM](../../xingyu-server/pom.xml) |
+| [xingyu-web](../../xingyu-web/) | React 社区用户端 | [package.json](../../xingyu-web/package.json)、[main.tsx](../../xingyu-web/src/main.tsx) |
+| [xingyu-admin](../../xingyu-admin/) | Vue 管理与运营端 | [package.json](../../xingyu-admin/package.json)、[main.ts](../../xingyu-admin/src/main.ts) |
+| [xingyu-uniapp](../../xingyu-uniapp/) | uni-app 移动端工程 | [pages.json](../../xingyu-uniapp/pages.json)、[main.js](../../xingyu-uniapp/main.js) |
+| [sql](../../sql/) | 数据库版本迁移脚本 | [README](../../sql/README.md)；当前迁移序列已到 V074，执行规则以该文档为准 |
+| [scripts](../../scripts/) | 被版本控制的数据库/开发辅助脚本 | [迁移辅助脚本](../../scripts/ci-apply-migrations.sh)；脚本名称不代表它已由 CI 自动调用 |
+| [docs](../) | 项目工程、设计和审计文档 | 当前代码导航位于 [docs/codebase](./) |
+| [maintenance](../../maintenance/) | 维护记录、历史脚本与对账资料 | 与常规数据库迁移分开理解 |
+| [.github/workflows](../../.github/workflows/) | GitHub Actions 工作流 | 当前分别维护 Web、Admin、Server 工作流 |
+
+根目录没有统一的 Maven/Gradle/npm workspace 配置。三个前端/后端工程分别维护自己的依赖和构建入口。不要把仓库根目录视为一个可直接执行 `npm install` 的单体前端工程。
+
+## 2. 服务端结构
+
+服务端聚合入口：[xingyu-server/pom.xml](../../xingyu-server/pom.xml)。根 POM 聚合 6 个一级模块；其中 infra、core、api 是 Maven 子聚合模块。
+
+| 一级模块 | 子模块 | 主要职责（按依赖与源码组织概括） |
+|---|---|---|
+| `xingyu-common` | — | 公共模型、统一响应、异常、通用契约和基础类型 |
+| `xingyu-infra` | `xingyu-db`、`xingyu-redis`、`xingyu-oss`、`xingyu-websocket`、`xingyu-sms`、`xingyu-push`、`xingyu-pay`、`xingyu-wechat`、`xingyu-social`、`xingyu-crypto`、`xingyu-mail` | 数据库、缓存、对象存储、实时通信、短信、推送、支付、微信、社交平台、加密和邮件等基础设施适配 |
+| `xingyu-core` | `xingyu-system`、`xingyu-file`、`xingyu-gen`、`xingyu-auth`、`xingyu-community`、`xingyu-platform` | 系统管理、文件、代码生成、认证、社区领域和共享平台能力 |
+| `xingyu-api` | `xingyu-admin-api`、`xingyu-community-api` | 管理端与社区端 HTTP API 入口 |
+| `xingyu-job` | — | Quartz 定时任务模块 |
+| `xingyu-starter` | — | 应用启动、配置组装、依赖汇总和可执行 JAR 打包 |
+
+### 2.1 服务端入口与包内分层
+
+- 启动类：[XingyuHubApplication](../../xingyu-server/xingyu-starter/src/main/java/top/pxczxn/xingyu/XingyuHubApplication.java)。常规启动时运行 Spring Boot；识别到 bootstrap 运维命令时转交命令入口，不启动 Web 应用。
+- API 层：Controller 接收请求、解析参数与身份上下文、组织响应。管理 API 与社区 API 分开维护。
+- 业务层：Service 组织业务用例、状态流转和事务边界。
+- 持久层：Mapper/Mapper XML 承担数据库访问与条件更新。
+- 领域模型：Entity、DTO、VO、枚举和契约分别表达持久化模型、输入输出和共享规则。
+- 基础设施：通过 infra 模块连接数据库、Redis、对象存储、WebSocket、支付等外部能力。
+
+以上是代码阅读时的常见职责划分，不代表所有模块严格遵循无反向依赖的教科书式分层。部分基础设施模块存在对 core/system 的依赖，具体边界以 POM 为准。
+
+## 3. 用户端 Web 结构
+
+入口链路：
+
+```text
+src/main.tsx
+  └─ app/App.tsx
+       ├─ React Router（router/routes.tsx）
+       └─ AppProviders
+            ├─ AuthProvider
+            ├─ ChatSocketProvider
+            └─ NotificationToastProvider
+```
+
+主要目录：
+
+| 路径 | 职责 |
 |---|---|
-| [xingyu-server](../../xingyu-server/pom.xml) | Maven 聚合：common、infra、core、api、job、starter |
-| [xingyu-web](../../xingyu-web/package.json) | React 用户端，社区内容阅读、创作、互动与账户设置 |
-| [xingyu-admin](../../xingyu-admin/package.json) | Vue 管理端，系统管理与社区审核、治理、运营；侧栏由 `src/config/navigation.ts` 硬编码，服务端菜单只补动态路由 |
-| [xingyu-uniapp](../../xingyu-uniapp/pages.json) | 消息、私聊、通讯录、群聊和个人资料；不是 Web 全业务等量实现 |
-| [sql](../../sql/README.md) | V000–V053 版本化 SQL、开发库及测试库重建工具 |
-| [scripts](../../scripts/ci-apply-migrations.sh) | fresh-only 数据库应用及辅助脚本；不要把名称含 ci 理解为已接入流水线 |
-| [maintenance/reconciliation](../../maintenance/reconciliation/README.md) | 历史台账核对说明，与常规版本迁移区分 |
-| [docs/codebase](./ARCHITECTURE.md) | 本组源码导航文档；旧归档说明保留为历史而非现状 |
-| [.github/workflows](../../.github/workflows/ci.yml) | 当前只定义用户端质量门禁 |
+| `src/features/` | 按业务领域组织页面、组件和领域状态；当前包含文章、认证、聊天、消息、发现、星系、活动、个人资料、创作空间等领域 |
+| `src/api/` | HTTP API 客户端和按领域组织的请求封装 |
+| `src/app/` | 应用根组件和全局 Provider |
+| `src/router/` | React Router 路由定义 |
+| `src/components/` | 跨领域共享 UI 组件 |
+| `src/layouts/` | 页面布局和外层框架 |
+| `src/lib/` | 通用工具和基础设施封装 |
+| `src/styles/` | 全局样式与设计基础 |
+| `src/assets/`、`public/` | 静态资源 |
 
-扫描器未识别根 manifest，不等于没有多工程结构；根目录不是一个统一 npm workspace。扫描统计还含静态构建资源，不能把总行数当手写业务代码量。
+路径别名 `@/` 指向 `src/`，以 [tsconfig](../../xingyu-web/tsconfig.json) 和 [Vite 配置](../../xingyu-web/vite.config.ts) 为准。路由、页面清单和功能状态应以后续 Web 专项审计为准；本文件不把目录存在等同于功能完整。
 
-### 各工程规模（2026-10-21 直接统计）
+## 4. 管理端 Admin 结构
 
-| 工程 | 结构计数 | 证据 |
-|---|---|---|
-| xingyu-server | Maven 根聚合 6 个模块（common / infra / core / api / job / starter）；`src/main` 644 个 java、`src/test` 82 个 | [父 POM](../../xingyu-server/pom.xml)、目录统计 |
-| xingyu-api | community-api 29 个 Controller、admin-api 42 个 Controller | 文件计数 |
-| xingyu-core | auth / community / file / gen / platform / system 六个模块；community 单模块含 30 个 Service 类 | [core POM](../../xingyu-server/xingyu-core/pom.xml) |
-| xingyu-web | 29 个 features、85 个 `*Page.tsx`、32 个 api 领域目录 | [路由表](../../xingyu-web/src/router/routes.tsx) |
-| xingyu-admin | 41 个 `views/**/*.vue`、5 个 store、5 个 crypto 模块 | [路由](../../xingyu-admin/src/router/index.ts) |
-| xingyu-uniapp | 10 个页面，tabBar 3 项 | [pages.json](../../xingyu-uniapp/pages.json) |
-| sql | 54 个 `V0xx__*.sql`（V000–V053），历史上出现过 123 个不同表名（含 V019/V020 已删除的 Mars 演示表） | 迁移文件 |
+入口链路：
 
-## 2) Entry Points
+```text
+src/main.ts
+  ├─ createApp(App.vue)
+  ├─ Pinia + persisted-state
+  ├─ Vue Router
+  ├─ Naive UI
+  └─ initCryptoRuntime() / site config
+```
 
-- 服务端：[XingyuHubApplication](../../xingyu-server/xingyu-starter/src/main/java/top/pxczxn/xingyu/XingyuHubApplication.java)，Spring Boot + EnableScheduling；[starter POM](../../xingyu-server/xingyu-starter/pom.xml) 配置 repackage。
-- 用户端：[main.tsx](../../xingyu-web/src/main.tsx) → [App](../../xingyu-web/src/app/App.tsx) → [Providers](../../xingyu-web/src/app/providers/AppProviders.tsx) / [routes](../../xingyu-web/src/router/routes.tsx)。Auth → ChatSocket → NotificationToast；单 React Router，重型页面按需加载。
-- 管理端：[main.ts](../../xingyu-admin/src/main.ts) 初始化 Pinia、router、Naive UI，以及加密和站点配置；[router](../../xingyu-admin/src/router/index.ts) 合并静态页面与服务端菜单。
-- uni-app：[main.js](../../xingyu-uniapp/main.js)、[App.vue](../../xingyu-uniapp/App.vue)、[pages.json](../../xingyu-uniapp/pages.json)。登录态与 Web 不共享前端实现。
-- 后台任务随服务端启动，不是另一个独立部署服务：[事件消费者](../../xingyu-server/xingyu-core/xingyu-platform/src/main/java/top/pxczxn/xingyu/core/event/ReliableEventConsumer.java)、[定时送审任务](../../xingyu-server/xingyu-core/xingyu-community/src/main/java/top/pxczxn/xingyu/community/task/ScheduledArticlePublishTask.java)。
+主要目录：
 
-## 3) Module Boundaries
+| 路径 | 职责 |
+|---|---|
+| `src/views/` | 管理页面，按 community、system、monitor、log、message、org、tool 等领域组织 |
+| `src/api/` | 管理端 API 请求封装 |
+| `src/router/` | 静态路由、权限守卫和服务端菜单动态路由合并 |
+| `src/stores/` | Pinia 状态管理 |
+| `src/layout/` | 管理端页面框架 |
+| `src/utils/` | 请求、加密、格式化等工具 |
+| `src/components/` | 可复用管理组件 |
+| `src/styles/` | 全局样式与主题 |
 
-| 模块 | 源码表现出的职责 | 阅读与修改边界 |
-|---|---|---|
-| common | 契约、错误、公共模型与访问策略 | 不把 Spring Controller 业务搬入公共契约 |
-| infra | db、redis、oss、crypto、mail、sms、支付/推送/社交/微信/WebSocket 等适配 | 实际有若干模块反依赖 system，不能宣称严格单向分层 |
-| core/system | 管理端用户、角色、配置与系统能力 | 不等同社区用户和 session |
-| core/community | 账号、内容、社交、聊天、治理等领域 | 通过 Service/Mapper 追踪真实权限和状态语义 |
-| core/platform | 可靠事件等共享平台能力 | 可靠性不能只看类名和 lease 字段 |
-| api | admin-api 与 community-api 的 HTTP 入口 | 前缀、认证上下文、响应格式不同 |
-| job | Quartz 作业和反射调用 | 任务权限边界需要单独关注 |
-| starter | 组装、profile、启动、安全守卫与集成测试 | 构建模块不代表每模块都是服务 |
+管理端侧栏/静态路由并非完全由后端菜单生成：前端有静态路由，服务端菜单用于补充动态路由及权限信息。不要将“动态菜单”误解为全部页面均由数据库配置。
 
-依据：[core POM](../../xingyu-server/xingyu-core/pom.xml)、[infra POM](../../xingyu-server/xingyu-infra/pom.xml)、[API POM](../../xingyu-server/xingyu-api/pom.xml)、[pay POM](../../xingyu-server/xingyu-infra/xingyu-pay/pom.xml)。
+## 5. uni-app 结构
 
-## 4) Naming and Organization Rules
+入口文件为 `main.js` 与 `App.vue`，页面注册在 `pages.json`，平台构建配置在 `manifest.json`。
 
-用户端按领域分 features 与 api，再共享 components/lib/layouts/router；组件常用 PascalCase，工具和测试也有 kebab-case，不能机械统一重命名。`@/*` 映射 src，见 [tsconfig](../../xingyu-web/tsconfig.json)。管理端主要是 views、api、stores、utils 与 router，见 [用户 store](../../xingyu-admin/src/stores/user.ts)。服务端以 Java 包与 Maven 模块并行分层，类名体现 Controller、Service、Mapper、Entity 职责。
+当前页面配置包括消息列表、登录、聊天、通讯录、群聊、群创建/详情及个人资料相关页面；底部 tabBar 配置为消息、通讯录、我的。该工程以 Vue 3、uni-app 和 uview-plus 为基础，具有自己的登录态与 WebSocket 客户端，不应假设与 Web 端共享 React 实现或完全相同的功能范围。
 
-建议入门顺序：先看 [技术栈](./STACK.md)，再看 [架构与文章链路](./ARCHITECTURE.md)、[集成及认证](./INTEGRATIONS.md)、[测试](./TESTING.md)，最后读 [风险优先级](./CONCERNS.md)。静态 assets、dist、node_modules 不作为业务架构证据。
+## 6. 数据库与维护资料
 
-## 5) Evidence
+- `sql/Vxxx__*.sql`：按版本顺序维护的数据库变更脚本。当前仓库迁移版本已到 V074；完整清单、执行约束和历史脚本说明见 [sql/README.md](../../sql/README.md)。
+- `scripts/`：少量纳入版本控制的脚本和示例配置。真实本地凭据不应提交。
+- `maintenance/reconciliation/`：历史数据/台账核对工作资料，不等同于常规 schema migration。
+- `maintenance/legacy-scripts/`：遗留维护脚本，运行前必须阅读对应 README 和脚本内容。
 
-- [服务端聚合](../../xingyu-server/pom.xml)、[启动入口](../../xingyu-server/xingyu-starter/src/main/java/top/pxczxn/xingyu/XingyuHubApplication.java)
-- [用户端路由](../../xingyu-web/src/router/routes.tsx)、[管理端路由](../../xingyu-admin/src/router/index.ts)、[移动端页面表](../../xingyu-uniapp/pages.json)
-- [扫描记录](./.codebase-scan.txt)：历史高变动路径可能已重命名；扫描结果必须与当前文件交叉核验。
+## 7. 推荐阅读顺序
+
+1. [根 README](../../README.md)：先了解工程组成与本地启动入口。
+2. [STACK.md](./STACK.md)：确认语言、框架、依赖和工具链。
+3. [ARCHITECTURE.md](./ARCHITECTURE.md)：理解模块化单体、领域边界和核心业务链路。
+4. [INTEGRATIONS.md](./INTEGRATIONS.md)：追踪认证、缓存、消息、外部服务等集成。
+5. [TESTING.md](./TESTING.md)：了解各工程的测试入口和历史验证边界。
+6. [CONCERNS.md](./CONCERNS.md)：查看已知风险与待处理事项。
+
+## 8. 维护约定
+
+- 目录职责变化时更新本文件；功能页面清单变化不应只靠目录统计推断。
+- Maven 模块新增/删除时，以根 POM 和子聚合 POM 为准。
+- SQL 迁移版本以实际文件为准，避免把旧扫描报告中的最大版本当作当前版本。
+- 端口、代理、构建基础路径以各工程配置为准；生产部署信息放在部署运维文档中，不在此处猜测。
