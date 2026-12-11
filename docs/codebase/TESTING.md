@@ -14,6 +14,14 @@
 
 三份 workflow 均支持 workflow_dispatch。CI 的路径过滤意味着只修改未列入 paths 的文件时，不一定触发相应工作流；当前没有 uni-app 专属 CI 工作流。
 
+### 1.1 当前 Server CI 的 Redis 配置问题
+
+当前 `ci-server.yml` 在执行 `bash sql/rebuild-test-db.sh` 前，没有设置 `TEST_REDIS_DB`；而重建脚本要求该变量必须显式设置为 9–15，否则在执行 SQL 前 fail-fast。按当前仓库文件直接执行，CI 重建步骤存在失败条件。
+
+此外，`application-test.yml` 将测试应用连接固定为 Redis DB 7，而重建脚本清理的是 `TEST_REDIS_DB` 指定的 9–15 之一。即使给 CI 补上变量，如果不同时调整测试 profile 或脚本，清理目标仍与应用实际使用的 Redis DB 不一致。
+
+这是当前配置之间的真实不一致，不能把 CI 描述为已验证稳定通过。需要统一测试应用 Redis DB、重建脚本清理 DB 和 CI 环境变量，再重新运行 workflow 验证。
+
 **工作流文件存在不等于最近一次运行成功。** 本次只核对了工作流定义，没有读取或验证最新 GitHub Actions run 状态。
 
 ## 2. 各工程测试入口
@@ -73,13 +81,14 @@ mvn test -Dtest=测试类名 -Dsurefire.failIfNoSpecifiedTests=false -pl xingyu-
 
 ## 3. 测试数据库与隔离
 
-后端集成测试使用独立测试 profile，目标数据库为 `xingyu_hub_test`，Redis 测试 DB 与开发 DB 分离。测试前应检查：
+后端集成测试使用独立 test profile，MySQL 目标数据库为 `xingyu_hub_test`，测试账号与开发账号分离。测试前应检查：
 
 - `TEST_DB_URL`、`TEST_DB_USERNAME`、`TEST_DB_PASSWORD` 指向隔离测试库。
 - 数据库守卫确认测试连接目标，不允许误连开发库。
 - schema migration 在测试 profile 中关闭，测试库结构由重建脚本准备。
 - 全量测试前应重建测试库，避免搜索索引、业务种子和跨测试类数据互相污染。
-- 测试库重建脚本会 DROP/CREATE 固定测试数据库，并清理显式指定的 Redis DB（编号 9–15）；执行前必须确认目标主机和 Redis DB。
+- 当前 `application-test.yml` 的 Redis DB 是 7；测试库重建脚本却要求 `TEST_REDIS_DB` 在 9–15，并只清理该变量指定的 DB。两者必须先统一，不能默认脚本已经清理了测试应用实际连接的 Redis。
+- 重建脚本还会 DROP/CREATE 固定测试 MySQL 数据库；执行前必须确认目标主机、MySQL 管理员凭据和 Redis DB。
 
 重建脚本与变量要求详见 [SQL README](../../sql/README.md)。**不要在未确认连接目标时运行测试重建脚本。**
 
@@ -110,8 +119,8 @@ Admin 在 2026-10-20 有 5 项审计测试通过，以及另外 6 项 dashboard 
 |---|---|---|
 | Web 类型、Lint、格式、单测、构建、Bundle | ci-web.yml + npm scripts | 已核对配置，未在本轮执行 |
 | Admin 类型、审计测试、构建 | ci-admin.yml + npm scripts | 已核对配置，未在本轮执行 |
-| Server Maven 测试 | ci-server.yml + test profile | 已核对配置，未在本轮执行 |
-| SQL fresh rebuild | rebuild-test-db scripts | 已核对脚本逻辑，未在本轮执行 |
+| Server Maven 测试 | ci-server.yml + test profile | 已核对配置；发现 Redis DB 配置不一致，未在本轮执行 |
+| SQL fresh rebuild | rebuild-test-db scripts | 已核对脚本逻辑；发现 Redis DB 配置不一致，未在本轮执行 |
 | 浏览器端到端 | 项目有历史 Playwright/浏览器验证记录 | 未在本轮执行 |
 | HTTP 权限/越权 | Controller、Interceptor、Sa-Token 配置及部分测试 | 未对全接口执行安全测试 |
 | 事务原子性/并发 | 代码中存在事务、条件更新和 lease fencing | 未做本轮专项实验 |
