@@ -1,6 +1,6 @@
 # 星语社区（Xingyu Hub）
 
-星语是一个以内容创作、阅读、社区互动和社区治理为核心的多端社区平台。仓库包含 Spring Boot 服务端、React 用户端、Vue 管理端，以及基于 uni-app 的消息移动端工程。
+星语是一个以内容创作、阅读、社区互动和社区治理为核心的多端社区平台。仓库包含 Spring Boot 服务端、React 用户端、Vue 管理端，以及保留的 uni-app 旧消息端原型。
 
 > 本 README 描述仓库当前可见的工程结构与开发入口，不代表生产环境部署验收，也不承诺各端功能完全对等。具体实现以源码和配置为准。
 
@@ -11,7 +11,7 @@
 | [xingyu-server](./xingyu-server/) | Java 21、Spring Boot 3.2.2、Maven | 统一后端进程，提供社区与管理 API、领域服务、基础设施适配和后台任务 |
 | [xingyu-web](./xingyu-web/) | React 19、TypeScript、Vite 8 | 社区用户端，承载内容发现、阅读、创作、互动、消息及个人设置等体验 |
 | [xingyu-admin](./xingyu-admin/) | Vue 3、TypeScript、Vite 5、Naive UI | 管理与运营端，承载系统管理、内容审核、社区治理和运营工具 |
-| [xingyu-uniapp](./xingyu-uniapp/) | uni-app、Vue 3、uview-plus | 独立移动端工程，当前页面以消息、聊天、通讯录、群聊和个人资料为主 |
+| [xingyu-uniapp](./xingyu-uniapp/) | uni-app、Vue 3、uview-plus | 旧消息端原型，保留消息/群聊/通讯录/资料页面；认证与消息 API 尚未迁移到当前社区体系，见交付审计 |
 | [sql](./sql/) | MySQL SQL | 版本化数据库迁移脚本及数据库相关说明 |
 | [docs](./docs/) | Markdown | 架构、技术栈、代码结构、测试、集成和设计文档 |
 | [maintenance](./maintenance/) | 运维/维护脚本与记录 | 历史台账核对、遗留脚本等维护资料 |
@@ -108,7 +108,7 @@ npm run build
 ## 重要边界
 
 - Web、Admin、uni-app 是三个独立前端工程，不是统一的前端 workspace。
-- uni-app 当前定位与 Web 用户端不同，不能据其页面数量推断 Web 功能覆盖率。
+- uni-app 当前是旧消息端原型，认证和消息 API 尚未迁移，不应视为已交付移动端；不能据其页面数量推断 Web 功能覆盖率。
 - 服务端后台任务随主应用进程运行；Maven 模块是代码组织边界，不代表独立部署单元。
 - 开发端口、代理和 profile 默认值来自仓库配置；生产域名、反向代理、进程管理、证书和真实运行状态必须以部署环境为准。
 - 测试记录可能是某次历史执行结果。除非明确标注本次执行，不应把历史通过记录理解为当前分支刚刚完成的测试。
