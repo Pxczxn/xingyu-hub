@@ -1,5 +1,7 @@
 # Xingyu-Web Layout 细节问题审查报告
 
+> **审计快照（2026-12-09）**：本文记录当日静态布局审查和待议建议，不表示所有建议已批准或已实施。当前设计令牌与实际断点基线以 [设计系统 MASTER](../../docs/design-system/MASTER.md)（2026-12-11 核验）为准；在修改尺寸、断点或 token 前，应重新对照当前源码，不要直接复制附录中的建议 token。
+
 > 生成时间: 2026-12-09  
 > 审查范围: `src/components/layout/*`, `src/layouts/*`, `src/styles/*`, `tailwind.config.ts`
 
