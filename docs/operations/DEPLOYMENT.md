@@ -254,7 +254,7 @@ java -jar xingyu-starter-1.0.0.jar init --spring.profiles.active=prod
 - [ ] 文件上传、私有文件读取、邮件/短信等实际启用的外部服务完成真实联调。
 - [ ] CORS、TLS、日志采集、备份和告警策略按生产环境验收。
 
-仓库当前没有统一的部署健康检查接口/生产探针定义；不要在没有额外配置时假定 `/actuator/health` 一定存在。
+应用提供 `GET /api/v1/health`（`HealthController`），返回应用级 `status=UP`，可回显请求头 `X-Request-Id`。该端点不主动检查 MySQL、Redis 或文件存储连通性，因此它只能作为轻量应用存活探测，不能单独代表依赖就绪或完整业务可用。仓库未配置 Actuator health group。
 
 ## 9. 回滚与事故处置
 
