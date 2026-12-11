@@ -11,7 +11,7 @@
 | 动态路径属性 | 1 | `path={redirect.from}`，由 Legacy Redirect 表展开 |
 | Legacy Redirect 配置 | 5 条 | 展开后运行时对应 5 个旧路径 |
 | Pathless layout route | 5 个 | AppLayout、SettingsLayout、WorkbenchShell、两种 AuthLayout |
-| feature 页面目录下的 TSX 文件 | 92 | 含页面组件、内部页面和不直接挂路由的组件，不等于 92 个独立 URL |
+| feature 页面目录下的非测试 TSX 文件 | 92 | 不含同目录 35 个测试 TSX；连同测试文件共 127 个 TSX。页面组件数不等于独立 URL 数 |
 | Web feature 领域目录 | 28 | 以 `src/features/*` 一级目录统计 |
 
 **路由标签数、URL 数、页面组件数是三个不同口径。** 当前 104 个 JSX Route 标签中，98 个写死路径、1 个动态旧路径入口、5 个无路径布局；动态 Legacy Redirect 配置有 5 条，因此运行时 path-bearing route 数量比源码字面 path 属性更多。不要把 104 直接说成 104 个页面。
@@ -206,7 +206,7 @@ Header 其他入口：
 
 ## 6. 页面目录与路由不是一一对应
 
-当前 `src/features` 有 28 个领域目录，`features/*/pages/*.tsx` 有 92 个 TSX 文件。两者与路由表不是一一对应：
+当前 `src/features` 有 28 个领域目录；`features/*/pages/*.tsx` 下有 92 个非测试 TSX 文件，另有 35 个测试 TSX 文件（共 127 个）。页面文件与路由表不是一一对应：
 
 - 一个页面组件可能由多个 URL 复用（例如消息页/媒体/文件子页、onboarding 旧别名）。
 - 某些文件是布局、内部面板或页面子组件，并不独立注册路由。
