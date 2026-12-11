@@ -10,7 +10,7 @@
 | `src/views` 一级领域目录 | 15 | common、community、dashboard、error、log、login、message、monitor、org、profile、redirect、system、test、tool、topics |
 | Router 显式 route path 字符串 | 56 | 包含静态页面、重定向、DEV-only 页面和 404 |
 | 数组映射生成的运营路由 | 3 | articles、moments、series，共用 content-assets.vue |
-| 静态导航入口 | 31 | 1 个单项入口 + 6 个分组下 30 个子项 |
+| 静态导航入口 | 31 | 1 个单项入口 + 5 个分组下 30 个子项 |
 | 角色/权限状态 | 有 | user store 保存 roles、permissions、menus；仅 token 持久化 |
 | 前端路由角色守卫 | 无 | 全局守卫只检查登录态，不按 role/permission 拦截路由 |
 | 后端权限机制 | 有 | Sa-Token 注解鉴权、StpInterface 权限集合、社区运营域 admin 角色门禁 |
@@ -98,7 +98,7 @@ Router 还保留旧路径重定向：`/community/featured`、`/community/announc
 [config/navigation.ts](../../xingyu-admin/src/config/navigation.ts) 定义静态 `adminNavigation`：
 
 - 1 个单项：运营总览。
-- 6 个分组：内容管理、社区空间、审核与治理、平台配置、系统运维，以及对应子项。
+- 5 个分组：内容管理、社区空间、审核与治理、平台配置、系统运维。
 - 30 个子菜单，合计 31 个导航入口。
 - [layout/index.vue](../../xingyu-admin/src/layout/index.vue) 的 `menuOptions` 直接由 `adminNavigation` 转换，不是由 `userStore.menus` 过滤生成。
 
