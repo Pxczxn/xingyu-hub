@@ -99,7 +99,7 @@
 | `community_event` | 社区活动 | 活动时间、状态和投稿开关 | V021 |
 | `event_submission` | 活动投稿 | 活动与作品投稿关系 | V021 |
 | `event_registration` | 活动报名 | 用户报名/取消状态 | V035、V041 |
-| `guide_page` | 指南 CMS 页面 | slug、正文、排序和发布状态；V064/V065/V071 扩展文案/创作者/发现字段 | V021、V064–V065、V071 |
+| `guide_page` | 指南 CMS 页面 | slug、正文、排序和发布状态；V064–V065、V071 更新读者可见指南正文（品牌语言、创作/星系及发现/创作者玩法说明），不新增 schema 字段 | V021、V064–V065、V071 |
 | `galaxy` | 星系主记录 | 星系身份、slug、入群模式等 | V004、V033、V051 |
 | `galaxy_member` | 星系成员关系 | galaxy_id + user_id 关系 | V021 |
 | `galaxy_content` | 星系已上架内容 | 只保存已经挂载的内容关系 | V021 |
