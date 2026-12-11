@@ -40,12 +40,18 @@
 | `published_revision` | 当前发布版本指针 | article 与正式版本关联；不是草稿正文副本 | V010 |
 | `content_trash` | 内容回收站记录 | 记录被移入回收站的内容及恢复信息 | V011 |
 | `article_topic` | 文章与话题关联 | article_id + topic_id | V010 |
+| `topic` | 社区话题主记录 | 话题名称、slug、层级与治理信息；V028/V030 后续扩展介绍和治理能力 | V004、V028、V030 |
+| `topic_alias` | 话题别名 | 话题别名与规范化检索关系 | V009 |
+| `reserved_word` | 保留词/敏感词基础数据 | 与话题/内容命名校验相关的基础词表 | V004 |
 | `series` | 系列/专栏主记录 | 作者、slug、分类和封面等属性；后续扩展分类与封面 | V012、V070、V073 |
 | `series_chapter` | 系列章节关系 | 系列与文章的编排关系 | V012 |
 | `series_reader_state` | 系列阅读进度 | 用户在系列中的阅读状态 | V012 |
 | `series_subscription` | 系列追更订阅 | user_id + series_id 唯一关系 | V033 |
 | `moment` | 社区动态主记录 | 动态作者、内容和状态 | V014 |
 | `moment_revision` | 动态版本记录 | 动态内容历史 | V014 |
+| `user_onboarding` | 用户引导状态 | 社区用户 onboarding 进度/状态 | V015 |
+| `notification` | 社区通知 | 用户通知及触发主体等通知数据 | V015、V044 |
+| `announcement` | 社区公告 | 面向社区用户展示的公告内容 | V015 |
 | `search_document` | 搜索索引文档 | 文章等内容的派生搜索数据；不是内容主表 | V015、V042–V043 |
 | `seo_metadata` | SEO 元数据 | 与文章等公开内容的 SEO 信息关联 | V018 |
 
@@ -142,6 +148,9 @@
 | `sys_dict_type` | 字典类型 |
 | `sys_dict_data` | 字典数据 |
 | `sys_config_group` | 分组系统配置 |
+| `system_parameter` | 历史系统参数表/参数种子 | V025 清理未使用的参数种子项 |
+| `reserved_word` | 保留词数据 | V004 建立的基础词表 |
+| `sys_user_blacklist` | 管理端旧版用户黑名单表 | 与社区 user_block 不是同一张表 |
 | `sys_notice` | 管理端通知/公告 |
 | `sys_notice_send_log` | 通知发送记录 |
 | `sys_user_notice` | 用户收件/已读状态；V061 增加社区用户身份隔离字段 |
