@@ -15,7 +15,7 @@
 | 文件存储 | `sys_file`、`sys_file_config` 元数据；infra 提供本地/对象存储适配 | 生产桶、权限策略、生命周期和供应商配置以真实环境为准 |
 | 邮件、短信、支付、微信、社交登录 | infra 中存在相应适配模块和业务入口 | 模块存在不代表商户账号、模板、配额或生产凭据已配置 |
 | MySQL | 业务表、迁移台账、可靠事件 outbox、Quartz 持久化数据 | 迁移脚本有不同安全等级；不能混用重建与增量升级工具 |
-| Redis | 缓存、会话相关能力及测试隔离库 | 未做 Redis 故障演练，不能据配置宣称全业务 Redis 不可用时仍可运行 |
+| Redis | 缓存、会话相关能力及测试隔离配置 | 测试 profile 与测试库重建脚本的 Redis DB 编号目前不一致，见下文 |
 
 ## 2. API 与认证
 
@@ -90,20 +90,17 @@ uni-app 的 HTTP 客户端仍包含历史路径和认证头用法，部分私聊
 
 ### 5.1 MySQL
 
-MySQL 是主要业务数据存储。典型数据包括：
-
-- 管理端用户、角色、菜单、部门、岗位、字典、系统配置和日志。
-- 社区账号、资料、session、内容、社交、消息、活动、星系、治理和协作关系。
-- 文件元数据、可靠事件 outbox、Quartz 持久化任务数据。
-- `schema_migration` 迁移版本与 checksum 台账。
+MySQL 是主要业务数据存储。典型数据包括管理端用户/角色/菜单/日志、社区账号/session、内容/社交/消息/活动/星系/治理/协作、文件元数据、可靠事件 outbox 和 Quartz 持久化任务数据。
 
 当前迁移脚本序列为 V000–V074（75 个版本文件），详见 [SQL README](../../sql/README.md) 与 [数据库数据字典](../../sql/DATA-DICTIONARY.md)。
 
-### 5.2 Redis
+### 5.2 Redis：测试隔离配置存在不一致
 
-开发配置与测试配置使用不同 Redis DB；测试库重建脚本当前要求显式指定专用 DB 编号（9–15），并在重建前清空目标 DB。不能继续沿用旧文档中“测试默认 db7”的说法。
+当前开发配置使用 Redis DB 6；[application-test.yml](../../xingyu-server/xingyu-starter/src/test/resources/application-test.yml) 仍将测试应用连接固定为 DB 7。
 
-是否可以在 Redis 故障时降级运行取决于具体业务路径，本轮没有执行 Redis 断连实验。
+但 [rebuild-test-db.sh](../../sql/rebuild-test-db.sh) / PowerShell 版本的重建脚本要求显式设置 `TEST_REDIS_DB`，并只允许 9–15；它清理的是该变量指定的 Redis DB。**这与测试应用实际连接 DB 7 不一致**：仅运行重建脚本并不意味着 DB 7 被清空。CI workflow 目前也没有设置 `TEST_REDIS_DB`，而脚本在该变量为空时会 fail-fast。
+
+因此当前 CI 的测试库重建步骤与脚本/测试 profile 之间存在需要对齐的配置问题。文档先记录实际配置，不擅自替代码选择 DB 编号。修复时应统一：测试应用连接的 DB、重建脚本清理的 DB、CI 显式环境变量三者必须相同。
 
 ### 5.3 文件存储
 
@@ -141,7 +138,7 @@ V052 为 `sys_file` 增加文件配置关联、业务用途、公开/私有可�
 - dev 开启 Druid 与 SQL monitor；prod 配置关闭 Druid Web 监控页及 SQL monitor。
 - 管理端有 API 访问统计、操作日志、登录日志、服务器监控等代码入口。
 - 可靠事件可按状态统计积压，并提供索引健康/重建入口。
-- 外部供应商可用性、真实生产凭据、集中日志、分布式 trace、告警投递、SLO、Redis 故障降级、多实例 WebSocket 和生产存储策略未在本轮实测。
+- 外部供应商可用性、真实生产凭据、集中日志、分布式 trace、告警投递、SLO、多实例 WebSocket 和生产存储策略未在本轮实测。
 
 ## 9. 主要证据
 
