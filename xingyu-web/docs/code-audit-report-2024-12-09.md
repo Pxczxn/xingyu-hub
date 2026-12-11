@@ -1,5 +1,7 @@
 # xingyu-hub 代码清理与性能优化报告
 
+> **历史扫描报告（2024-12-09）**：本文的技术栈、路由数、测试文件数、依赖版本和性能建议均属于当时扫描结果，不代表当前 `xingyu-web`。当前技术栈与测试口径分别见 [STACK](../../docs/codebase/STACK.md)、[TESTING](../../docs/codebase/TESTING.md)；当前页面与路由以 [2026-12-11 Web 路由审计](../../docs/audit/2026-12-11-web-route-audit.md) 为准。本文仅保留历史记录，不作为当前整改任务清单。
+
 **生成时间**: 2024-12-09  
 **扫描深度**: Medium  
 **扫描范围**: xingyu-web 前端项目  
