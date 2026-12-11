@@ -14,6 +14,12 @@
 
 完整 URL = 全局前缀 + Controller 类级 `@RequestMapping`（如有）+ 方法级映射。社区 Controller 有些没有类级 `@RequestMapping`，其方法映射直接挂在 `/api/v1` 下。
 
+### 应用级端点
+
+| API 路径 | Controller | 说明 |
+|---|---|---|
+| `GET /api/v1/health` | HealthController | 返回应用级 `status=UP`，可回显 `X-Request-Id`；不执行 MySQL/Redis 等依赖的深度健康检查。 |
+
 ## 2. 社区 API
 
 社区端使用 `satoken` 请求头承载社区 session。公开 GET、可选身份 GET 和必须登录的写操作应按具体路由区分，不能将整个 `/api/v1/**` 简化为全部公开或全部强制登录。
