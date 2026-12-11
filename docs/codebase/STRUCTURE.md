@@ -104,7 +104,7 @@ src/main.ts
 
 入口文件为 `main.js` 与 `App.vue`，页面注册在 `pages.json`，平台构建配置在 `manifest.json`。
 
-当前页面配置包括消息列表、登录、聊天、通讯录、群聊、群创建/详情及个人资料相关页面；底部 tabBar 配置为消息、通讯录、我的。该工程以 Vue 3、uni-app 和 uview-plus 为基础，具有自己的登录态与 WebSocket 客户端，不应假设与 Web 端共享 React 实现或完全相同的功能范围。
+当前 pages.json 注册 10 个页面，底部 tabBar 为消息、通讯录、我的。该工程以 Vue 3、uni-app 和 uview-plus 为基础，但目前仍是历史消息端原型：App 登录 API 已停用，私聊/群聊请求指向旧管理端兼容接口，认证头和社区 API 约定不一致，WebSocket 也未迁移到当前社区消息通道。具体状态见 [uni-app 交付状态审计](../audit/2026-12-11-uniapp-delivery-audit.md)。
 
 ## 6. 数据库与维护资料
 
