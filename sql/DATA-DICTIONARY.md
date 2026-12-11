@@ -151,7 +151,7 @@
 | `sys_job` | 定时任务定义 |
 | `sys_job_log` | 定时任务执行日志 |
 | `sys_server` | 服务器连接配置 |
-| `sys_customer` / `customer` | 管理端客户资料表；具体命名以 V059 和实体映射为准 |
+| `customer` | 管理端客户资料表，V059 新增 |
 | `sys_sms_log` | 短信发送日志 |
 | `admin_account` | bootstrap 管理账号记录 |
 | `admin_audit` | bootstrap 管理审计记录 |
