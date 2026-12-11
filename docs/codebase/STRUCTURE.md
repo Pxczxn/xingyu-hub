@@ -12,7 +12,7 @@
 | [xingyu-uniapp](../../xingyu-uniapp/) | uni-app 移动端工程 | [pages.json](../../xingyu-uniapp/pages.json)、[main.js](../../xingyu-uniapp/main.js) |
 | [sql](../../sql/) | 数据库版本迁移脚本 | [README](../../sql/README.md)；当前迁移序列已到 V074，执行规则以该文档为准 |
 | [scripts](../../scripts/) | 被版本控制的数据库/开发辅助脚本 | [迁移辅助脚本](../../scripts/ci-apply-migrations.sh)；脚本名称不代表它已由 CI 自动调用 |
-| [docs](../) | 项目工程、设计、审计和运维文档 | 当前代码导航位于 [docs/codebase](./)；部署要求见 [部署与运维手册](../operations/DEPLOYMENT.md) |
+| [docs](../) | 项目工程、设计、审计和运维文档 | 当前代码导航位于 [docs/codebase](./)；产品能力见 [产品功能总表](../product/FEATURES.md)，部署要求见 [部署与运维手册](../operations/DEPLOYMENT.md) |
 | [maintenance](../../maintenance/) | 维护记录、历史脚本与对账资料 | 与常规数据库迁移分开理解 |
 | [.github/workflows](../../.github/workflows/) | GitHub Actions 工作流 | 当前分别维护 Web、Admin、Server 工作流 |
 
