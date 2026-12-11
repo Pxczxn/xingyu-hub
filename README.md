@@ -103,6 +103,7 @@ npm run build
 | [Web 路由审计](./docs/audit/2026-12-11-web-route-audit.md) | 当前 Web 路由、页面入口和认证边界 |
 | [Web 品牌文案审计](./docs/audit/2026-12-11-web-brand-copy-audit.md) | 页面文案与品牌规范的差异记录 |
 | [Admin 页面与权限审计](./docs/audit/2026-12-11-admin-route-permission-audit.md) | 管理端路由、静态菜单、动态路由和权限边界 |
+| [uni-app 交付状态审计](./docs/audit/2026-12-11-uniapp-delivery-audit.md) | 移动端页面、认证、消息 API 与发行阻碍 |
 
 ## 重要边界
 
