@@ -1,9 +1,6 @@
 # Legacy `xingyu-web` 差异清点（Task #4 前置）
 
-> **状态（2026-09-28 更新）**：本文写作时的 `xingyu-web/` 已归档为
-> `archive/xingyu-web-legacy/`（见 `archive/README.md`）。文中所有 `xingyu-web/...`
-> 路径在阅读时按 `archive/xingyu-web-legacy/...` 理解。本文是**当时的结论快照**，
-> 未逐行回改路径，以保留决策时的原始证据。
+> **历史快照（2026-09-28）**：本文记录当时 Legacy/V2 的差异清点与迁移决策。写作时提到的 `archive/xingyu-web-legacy/` 和 `archive/README.md` 当前均不在 `pxczxn` 分支树中，因此文中路径映射只表达历史语义，不是当前可访问路径。当前活动 Web 工程是 `xingyu-web/`；现行路由与页面状态请以 [2026-12-11 Web 路由审计](../audit/2026-12-11-web-route-audit.md) 为准。本文保留当时的原始判断，不作为当前功能缺口清单。
 
 > 清点日期：2026-09-27 · 基线：`xingyu-web` @ `948c0a6`
 > 目的：决定 Legacy 如何处置前，先弄清 **V2 到底还缺什么**。
