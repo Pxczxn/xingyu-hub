@@ -14,12 +14,6 @@
 
 完整 URL = 全局前缀 + Controller 类级 `@RequestMapping`（如有）+ 方法级映射。社区 Controller 有些没有类级 `@RequestMapping`，其方法映射直接挂在 `/api/v1` 下。
 
-### 应用级端点
-
-| API 路径 | Controller | 说明 |
-|---|---|---|
-| `GET /api/v1/health` | HealthController | 返回应用级 `status=UP`，可回显 `X-Request-Id`；不执行 MySQL/Redis 等依赖的深度健康检查。 |
-
 ## 2. 社区 API
 
 社区端使用 `satoken` 请求头承载社区 session。公开 GET、可选身份 GET 和必须登录的写操作应按具体路由区分，不能将整个 `/api/v1/**` 简化为全部公开或全部强制登录。
@@ -114,7 +108,7 @@
 
 | 完整路径 | Controller | 当前状态 |
 |---|---|---|
-| `GET /api/v1/health` | HealthController | 健康状态响应，可回显请求头中的 X-Request-Id |
+| `GET /api/v1/health` | [HealthController](../../xingyu-server/xingyu-starter/src/main/java/top/pxczxn/xingyu/api/HealthController.java) | 返回应用级 `status=UP`，可回显 `X-Request-Id`；不检查 MySQL/Redis 等依赖的深度健康状态 |
 | `POST /api/v1/app/auth/login` | AppAuthController | 旧 App 登录已停用，返回“App 登录已停用，请使用社区账号登录” |
 | `POST /api/v1/app/auth/sms-code` | AppAuthController | 旧短信验证码入口仍有实现；不代表 App 登录链路可用 |
 | `GET/PUT /api/v1/app/auth/profile`、`POST /api/v1/app/auth/password`、`POST /api/v1/app/auth/upload-avatar` | AppAuthController | 旧 App 资料/密码/头像接口返回停用错误 |
