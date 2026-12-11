@@ -100,12 +100,18 @@
 - 社区管理路由有额外角色断言；系统管理路由的权限注解仍需结合 Sa-Token 配置阅读。
 - 本文未对所有接口逐个做匿名、低权限、跨用户 ID 和越权请求测试。
 
-## 4. 应用级接口
+## 4. 应用级与旧 App 接口
 
-| 完整路径 | Controller | 说明 |
+| 完整路径 | Controller | 当前状态 |
 |---|---|---|
 | `GET /api/v1/health` | HealthController | 健康状态响应，可回显请求头中的 X-Request-Id |
+| `POST /api/v1/app/auth/login` | AppAuthController | 旧 App 登录已停用，返回“App 登录已停用，请使用社区账号登录” |
+| `POST /api/v1/app/auth/sms-code` | AppAuthController | 旧短信验证码入口仍有实现；不代表 App 登录链路可用 |
+| `GET/PUT /api/v1/app/auth/profile`、`POST /api/v1/app/auth/password`、`POST /api/v1/app/auth/upload-avatar` | AppAuthController | 旧 App 资料/密码/头像接口返回停用错误 |
+| `POST /api/v1/app/auth/logout` | AppAuthController | 仍调用管理端 Sa-Token logout，不等同社区 session logout |
 | `/api/v1/**` 下的 bootstrap 运维命令 | BootstrapMain | 由启动类识别命令后转交 CLI，不等同 Web API |
+
+uni-app 当前仍调用上述旧 App 接口；页面迁移状态见 [uni-app 交付状态审计](../audit/2026-12-11-uniapp-delivery-audit.md)。
 
 ## 5. API 契约核对方式
 
