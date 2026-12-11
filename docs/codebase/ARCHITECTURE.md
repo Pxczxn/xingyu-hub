@@ -1,57 +1,172 @@
 # 架构与核心业务链路
 
-## 1) Architectural Style
+> 核对基线：`pxczxn` 分支，2026-12-11。本文描述源码中可追踪的架构与业务实现；链路抽样不等于端到端验收，事务语义也不以注解存在作为实测结论。
 
-**已确认：前后端分离的模块化单体，而非微服务集群。** [starter](../../xingyu-server/xingyu-starter/pom.xml) 组装 API 与平台模块，由 [Spring Boot 入口](../../xingyu-server/xingyu-starter/src/main/java/top/pxczxn/xingyu/XingyuHubApplication.java) 同进程启动。Java 内部采用 Controller → Service → Mapper，前端按领域拆分，数据库可靠事件承接异步索引更新。
+## 1. 架构定位
 
-关键约束：社区与管理端身份体系分开；正文区分可编辑草稿、冻结版本、发布指针；内容可见性同时受编辑流程、生命周期、治理状态影响。不能用 article.status 一个字段解释所有访问行为。
+**星语当前采用前后端分离的模块化单体架构，不是微服务集群。**
 
-## 2) System Flow
+- React 用户端、Vue 管理端和 uni-app 移动端是独立前端工程。
+- Spring Boot 服务端由多个 Maven 模块组成，但由 `xingyu-starter` 组装为一个应用进程。
+- MySQL 承载主要业务数据；Redis 提供缓存及会话相关能力。
+- WebSocket 承担实时消息/聊天连接；数据库可靠事件机制承接部分异步派生工作。
+- Quartz 定时任务与可靠事件消费者是两种不同的后台执行机制。
+
+核心架构约束：
+
+1. 社区用户身份与管理端平台账号身份分开处理。
+2. 文章编辑草稿、审核冻结版本和当前发布版本不是同一份数据。
+3. 内容可见性由发布状态、生命周期、治理状态和访问策略共同决定，不能只看单一 `article.status` 字段。
+4. 搜索索引等派生数据需要与业务聚合状态保持一致；事件机制是异步处理与恢复手段，不应被误认为所有查询的唯一事实来源。
+
+## 2. 系统组成与请求路径
 
 ```text
-React 创作台 → 社区 Controller → Service → MyBatis Mapper → MySQL
-                         ↓ 可靠事件表
-Vue 审核台 → 管理 Controller → 审核/发布 Service
-                         ↓
-发布指针 → 正式版本 → 访问策略 → 公开阅读
-可靠事件定时消费 → SearchIndexEventHandler → 重建搜索文档
+React Web ───────┐
+                 ├── HTTP API ──> Spring Boot Starter
+Vue Admin ───────┘                    │
+                                      ├── Admin API
+                                      ├── Community API
+                                      ├── Core domain services
+                                      ├── Infra adapters
+                                      ├── MySQL
+                                      ├── Redis
+                                      ├── WebSocket
+                                      ├── Quartz jobs
+                                      └── Reliable event consumer
+
+uni-app ───────────── HTTP / WebSocket ──┘
 ```
 
-### 文章链路（源码抽样贯通，不是本轮 HTTP 验收）
+开发环境下 Web Vite 将 `/api/v1` 和 `/ws` 代理到本地服务端；Admin Vite 将 `/api`、`/druid` 和 `/ws` 代理到本地服务端。代理规则来自各自 Vite 配置，不代表生产反向代理配置。
 
-1. **建稿与保存**：[EditorPage](../../xingyu-web/src/features/studio/pages/EditorPage.tsx#L361-L405) 调 API；[CommunityArticleController](../../xingyu-server/xingyu-api/xingyu-community-api/src/main/java/top/pxczxn/xingyu/web/controller/CommunityArticleController.java#L47-L81) 将建稿、存草稿、送审交给服务。[ArticleService](../../xingyu-server/xingyu-core/xingyu-community/src/main/java/top/pxczxn/xingyu/community/service/ArticleService.java#L69-L93) 插入 Article 与 WorkingDraft，初始 PRIVATE、lockVersion=0。
-2. **乐观并发**：[保存方法](../../xingyu-server/xingyu-core/xingyu-community/src/main/java/top/pxczxn/xingyu/community/service/ArticleService.java#L133-L211) 检查作者，并在 UPDATE 的 WHERE 带 article_id + lock_version；更新行数为 0 抛冲突。只更新请求提供的键，显式 null 可清空；响应重读数据库，不是简单回显请求。
-3. **送审冻结**：[ReviewService](../../xingyu-server/xingyu-core/xingyu-community/src/main/java/top/pxczxn/xingyu/community/service/ReviewService.java#L46-L93) 从草稿生成 FormalRevision 与 PENDING ReviewSubmission，将文章置 IN_REVIEW 并产生事件。
-4. **审核裁决**：[管理审核页](../../xingyu-admin/src/views/community/review/index.vue) → [AdminReviewController](../../xingyu-server/xingyu-api/xingyu-admin-api/src/main/java/top/pxczxn/xingyu/admin/controller/community/AdminReviewController.java) → [decide](../../xingyu-server/xingyu-core/xingyu-community/src/main/java/top/pxczxn/xingyu/community/service/ReviewService.java#L221-L270)。WHERE status=PENDING 的条件更新防重复裁决；批准交给 PublicationService。
-5. **发布与读取**：[PublicationService](../../xingyu-server/xingyu-core/xingyu-community/src/main/java/top/pxczxn/xingyu/community/service/PublicationService.java#L31-L84) 提升媒体并更新 PublishedRevision 指针；[ArticleAccessService](../../xingyu-server/xingyu-core/xingyu-community/src/main/java/top/pxczxn/xingyu/community/service/ArticleAccessService.java#L57-L96) 读取指针对应 FormalRevision，结合 [AccessPolicy](../../xingyu-server/xingyu-common/src/main/java/top/pxczxn/xingyu/common/contract/access/AccessPolicy.java) 判权。公开正文不直接读取 WorkingDraft。该判定自 2026-10-19 起是公开读取的**唯一入口**：[ReadingService](../../xingyu-server/xingyu-core/xingyu-community/src/main/java/top/pxczxn/xingyu/community/service/ReadingService.java#L155) 的系列阅读进度也调用 `isReadable`，不再保留第二套可见性判断；[SearchIndexService](../../xingyu-server/xingyu-core/xingyu-community/src/main/java/top/pxczxn/xingyu/community/service/SearchIndexService.java#L161-L190) 仍是独立路径：按生命周期与治理状态判断公开性，并把 `underReview` 固定传 false。
-6. **异步派生**：[事件支持](../../xingyu-server/xingyu-core/xingyu-community/src/main/java/top/pxczxn/xingyu/community/support/CommunityEventSupport.java#L68-L87) → 独立 [Publisher](../../xingyu-server/xingyu-core/xingyu-platform/src/main/java/top/pxczxn/xingyu/core/event/ReliableEventPublisher.java#L22-L39) → [Consumer](../../xingyu-server/xingyu-core/xingyu-platform/src/main/java/top/pxczxn/xingyu/core/event/ReliableEventConsumer.java) → [SearchIndexEventHandler](../../xingyu-server/xingyu-core/xingyu-community/src/main/java/top/pxczxn/xingyu/community/support/SearchIndexEventHandler.java)。索引根据最新聚合状态重建，不是把事件增量无条件累加。
+## 3. 服务端模块边界
 
-## 3) Layer/Module Responsibilities
+| 模块 | 主要职责 | 阅读边界 |
+|---|---|---|
+| `common` | 公共模型、响应、异常、访问策略和通用契约 | 避免把具体业务用例塞入公共模块 |
+| `infra` | 数据库、Redis、OSS、WebSocket、短信、推送、支付、微信、社交、加密、邮件等适配 | 模块名称不保证依赖严格单向；检查实际 POM |
+| `core/system` | 管理端账号、角色、菜单、系统配置等系统能力 | 不等同于社区用户与社区会话 |
+| `core/community` | 社区账号、内容、阅读、社交、聊天、治理等业务领域 | 关键行为需追踪 Service、Mapper、状态条件 |
+| `core/auth` | 认证相关业务能力 | 与 API 安全配置及两类身份体系一起阅读 |
+| `core/file`、`core/gen` | 文件与代码生成领域能力 | 与 infra 的文件/存储适配区分 |
+| `core/platform` | 可靠事件等共享平台能力 | 不等同于 Quartz 任务 |
+| `api` | 管理端与社区端 HTTP Controller | API 前缀、认证上下文、响应策略存在差异 |
+| `job` | Quartz 定时任务 | 任务执行身份、权限和并发策略需单独核实 |
+| `starter` | 启动类、配置组装、组件扫描和可执行 JAR | 最终部署单元是应用，不是每个 Maven 模块 |
 
-- API 层负责路由、参数、身份上下文和响应；[ApiPrefixConfig](../../xingyu-server/xingyu-starter/src/main/java/top/pxczxn/xingyu/api/ApiPrefixConfig.java) 为 admin 包加 /api/v1/admin，社区 web/api 包加 /api/v1。
-- Service 层负责文章、账号、审核、治理等用例，Mapper 负责条件 SQL 与持久化。例如 [WorkingDraftMapper](../../xingyu-server/xingyu-core/xingyu-community/src/main/java/top/pxczxn/xingyu/community/mapper/WorkingDraftMapper.java)。
-- platform 可靠事件与 job Quartz 是两套后台机制；[ScheduledArticlePublishTask](../../xingyu-server/xingyu-core/xingyu-community/src/main/java/top/pxczxn/xingyu/community/task/ScheduledArticlePublishTask.java) 到期调用 submitScheduledDraft，**实际送审而非直接公开发布**。
-- 理想分层不是现状：pay/push/sms/social/wechat 有对 core/system 的 Maven 依赖，见 [pay POM](../../xingyu-server/xingyu-infra/xingyu-pay/pom.xml#L21)。这证明反向耦合，不单独证明依赖环。
+**分层不是完全理想化的单向依赖结构。** 当前部分 infra 模块存在对 core/system 的 Maven 依赖，例如 pay、push、sms、social、wechat 等。该事实说明存在反向耦合，但不能仅据此断言一定存在循环依赖。
 
-### 管理端响应链路（可选加密层）
+## 4. 文章创作、审核、发布与阅读链路
 
-管理端是唯一启用响应加密的一端：前端 [request.ts](../../xingyu-admin/src/utils/request.ts#L250-L298) 建立加密会话后，每个请求带 `X-Crypto-Session-Id` 与 `X-Crypto-Request-Id`；后端 [EncryptResponseBodyAdvice](../../xingyu-server/xingyu-infra/xingyu-crypto/src/main/java/top/pxczxn/xingyu/crypto/advice/EncryptResponseBodyAdvice.java#L41-L116) 在配置启用时把 `Result.data` 换成 XYC1 信封，明确排除 community 包控制器，且缺少会话头时**跳过加密而不是报错**。请求体解密尚未实现，[DecryptRequestBodyAdvice](../../xingyu-server/xingyu-infra/xingyu-crypto/src/main/java/top/pxczxn/xingyu/crypto/advice/DecryptRequestBodyAdvice.java) 注明留待下一阶段。因此"响应加密"不等于"全链路加密"，也不能据此推断防重放或前向安全已经在线生效。
+以下链路根据当前源码中可定位的页面、Controller、Service 和 Mapper 进行追踪，属于源码级分析，不是本轮重新执行的 HTTP 验收。
 
-## 4) Reused Patterns
+### 4.1 创作与草稿保存
 
-- 乐观版本号与条件 UPDATE：草稿并发、审核裁决、定时认领。
-- 不可变正式版本与发布指针：隔离正在编辑的正文与公开正文。
-- Spring 注入独立 Publisher、数据库 outbox、可重建索引：降低主业务与派生读取耦合。
-- React Provider：集中认证、聊天连接、通知；Vue Pinia：存储 token 并加载权限/菜单。
+```text
+React EditorPage
+  → CommunityArticleController
+  → ArticleService
+  → Article / WorkingDraft
+```
 
-事务边界只确认源码设计：外层 Service 和独立 Publisher 标注 Transactional，未见该发布路径使用 REQUIRES_NEW；尚未实测代理、同一数据源、提交回滚及隔离级别，**不能声称已证明业务与事件原子提交**。定时送审内部自调用位于外层 public Transactional 方法内，不能仅凭自调用就认定没有事务。Quartz 的 DisallowConcurrentExecution 限制以 JobKey 为语义边界，未验证集群锁。
+- 用户端入口：[EditorPage.tsx](../../xingyu-web/src/features/studio/pages/EditorPage.tsx)。
+- 社区 API：[CommunityArticleController.java](../../xingyu-server/xingyu-api/xingyu-community-api/src/main/java/top/pxczxn/xingyu/web/controller/CommunityArticleController.java)。
+- 领域服务：[ArticleService.java](../../xingyu-server/xingyu-core/xingyu-community/src/main/java/top/pxczxn/xingyu/community/service/ArticleService.java)。
 
-## 5) Known Architectural Risks
+新建文章时，业务记录与工作草稿分开保存。草稿保存会校验作者归属，并使用文章 ID 与 `lock_version` 作为条件更新依据；更新行数为 0 时按并发冲突处理。更新语义按请求提供的字段执行，显式 null 与字段缺省需要区分。
 
-- 事件租约恢复（2026-10-21 修复）：[Mapper](../../xingyu-server/xingyu-core/xingyu-platform/src/main/java/top/pxczxn/xingyu/core/event/ReliableEventMapper.java) 现在每次 poll 前先回收过期租约——`attempt_count + 1 < max_attempts` 的 PROCESSING 降为 FAILED 并退避 60 秒，超限的直接 ISOLATED；outcome 写入带 `lease_until` 栅栏，失去租约的 worker 结果被丢弃（0 行）。[V053](../../sql/V053__reliable_event_recovery_index.sql) 补了 `(status, lease_until)` 索引：20 万行实测回收 UPDATE 0.95s → 0.0009s（EXPLAIN 从全索引扫描变 `range/rows=1`）。RR 下 gap lock 仍在，但持锁窗口等于执行时间，已从秒级降到毫秒级。
-- 事件 handler 副作用与最终 SUCCESS 标记没有整体事务；某 handler 失败会重跑之前的 handler，不应称 exactly-once。
-- 文章可见性契约（2026-10-21 统一）：已发布文章在重新送审期间仍可发现并阅读**旧发布版本**。读取侧不再把 `underReview` 传给 `AccessPolicy`；话题内容、发现筛选、关注流、空间作品去掉 `article.status='PUBLISHED'` 的二次过滤，统一信任活索引行（空间作品列表无索引兜底，改为显式 lifecycle/moderation 条件；个人主页文章数同一口径）。首次送审（无发布版本）仍 404。**状态收紧同步生效**：发布（含改为 PRIVATE）、移入/移出回收站、治理隐藏/恢复都在写事务内同步 `searchIndexService.refresh`，不再把「详情已拒绝、搜索仍返回标题」留给 5 秒事件轮询；可靠事件仅作兜底。
+### 4.2 送审与版本冻结
 
-## 6) Evidence
+```text
+WorkingDraft
+  → ReviewService
+  → FormalRevision + ReviewSubmission(PENDING)
+  → Article(IN_REVIEW)
+```
 
-主要证据已随链路逐项链接；另见 [领域实体](../../xingyu-server/xingyu-core/xingyu-community/src/main/java/top/pxczxn/xingyu/community/entity/Article.java)、[访问策略](../../xingyu-server/xingyu-common/src/main/java/top/pxczxn/xingyu/common/contract/access/AccessPolicy.java)、[认证与集成](./INTEGRATIONS.md)。本轮未运行服务端、事务实验、并发实验或端到端发布流程。
+送审时从工作草稿形成正式审核版本，并创建待处理审核记录。审核对象因此不应被理解为实时读取的编辑草稿；审核期间用户继续编辑与审核版本之间存在数据边界。
+
+### 4.3 审核裁决
+
+管理端审核页面通过 Admin API 调用审核服务。裁决更新带有待审核状态条件，避免同一审核记录被重复成功裁决。批准后由发布服务接续处理，而不是由管理页面直接修改公开文章内容。
+
+### 4.4 发布与公开阅读
+
+```text
+Review approved
+  → PublicationService
+  → PublishedRevision pointer
+  → ArticleAccessService / AccessPolicy
+  → public reading
+```
+
+发布服务更新当前发布版本指针；公开阅读读取指针指向的正式版本，而不是直接读取 WorkingDraft。访问策略还需结合文章生命周期、治理状态和访问规则。
+
+当前源码将 `ArticleAccessService` / `AccessPolicy` 作为公开读取判权的统一入口。系列阅读进度等读取路径也复用该判定。搜索索引构建仍有独立的公开性筛选逻辑，因此排查“详情不可读但搜索仍出现”一类问题时，不能只检查详情读取服务，还需检查索引刷新与查询条件。
+
+### 4.5 定时送审与异步索引
+
+- 定时发布任务位于社区领域任务代码中，到期后调用草稿送审流程；**定时到期不等于跳过审核直接公开发布**。
+- 可靠事件由业务侧发布，经平台模块的 Publisher/Consumer 分发给 Handler。
+- 搜索索引 Handler 按最新业务聚合状态重建索引文档，不应简单理解为把事件内容无条件增量累加。
+- Quartz 任务与可靠事件消费者分别承担定时业务调度和事件驱动派生处理，二者不可混为同一套机制。
+
+## 5. 身份、API 与管理端加密边界
+
+### 5.1 API 前缀
+
+服务端通过 API 前缀配置区分管理端和社区端路由。当前源码中管理端 API 使用 `/api/v1/admin`，社区 API 使用 `/api/v1`。开发代理配置与 API 前缀应一起核对。
+
+### 5.2 身份体系
+
+社区用户与管理端平台账号分属不同业务语义。排查登录态、权限、用户 ID 或会话问题时，不能仅凭字段名称相似就把两套身份当作同一主体；应沿各自 Controller、拦截器、Token/Session 解析和 Service 授权路径追踪。
+
+### 5.3 管理端 XYC1 响应加密
+
+管理端请求运行时会初始化加密配置与会话。服务端配置启用时，响应 Advice 对符合条件的管理端响应数据进行 XYC1 信封封装；社区 Controller 被明确排除。缺少会话头时，当前实现存在跳过加密的分支。
+
+请求体解密尚未实现。因此“管理端响应加密”不等于所有 API 的双向加密，也不能据此推断请求体机密性、防重放、前向安全等性质已完整实现。启用状态、密钥协商和异常分支应结合 [INTEGRATIONS.md](./INTEGRATIONS.md) 及具体配置阅读。
+
+## 6. 关键设计模式与一致性边界
+
+### 已在源码中使用的模式
+
+- **乐观并发控制**：通过版本号和条件 UPDATE 保护草稿并发写入。
+- **不可变正式版本 + 发布指针**：将编辑态与公开态隔离。
+- **数据库可靠事件/outbox**：把部分异步派生工作从主业务请求中分离。
+- **状态条件更新**：审核裁决、任务认领等操作通过状态条件限制重复执行。
+- **前端 Provider / Store**：React Provider 组合会话、聊天和通知；Admin 使用 Pinia 管理客户端状态。
+
+### 不能仅凭源码注解得出的结论
+
+Service 与 Publisher 上存在事务注解，并不足以证明业务写入和事件写入在实际运行中必然原子提交。仍需结合 Spring 代理调用路径、事务管理器、数据源、提交/回滚实验和隔离级别验证。
+
+同样，`@DisallowConcurrentExecution` 等 Quartz 注解的并发语义应结合 JobKey 与部署方式理解；没有集群实测，不能据此宣称多实例全局互斥。
+
+## 7. 已知架构约束与风险记录
+
+以下是源码/历史修复记录中已经明确的约束，不应误写成尚未修复的旧问题：
+
+1. **可靠事件租约恢复**：历史上 PROCESSING 事件可能因消费者异常退出而滞留。V053 引入租约恢复相关索引与处理逻辑；当前 Mapper 在 poll 时回收过期租约，并通过 lease 条件避免失去租约的 worker 覆盖后续结果。具体重试次数、退避和隔离规则以当前 Mapper 实现为准。
+2. **事件处理不是 exactly-once**：Handler 的外部副作用与事件最终 SUCCESS 标记并非一个可证明的整体事务。失败重试可能再次执行此前已完成的 Handler；Handler 应具备幂等性或可重复执行设计。
+3. **搜索索引是派生数据**：搜索查询结果依赖索引刷新和筛选逻辑。业务状态收紧时需要关注同步刷新路径，可靠事件主要提供异步处理/恢复能力，不能把索引视为文章主数据。
+4. **模块依赖并非严格单向**：部分 infra 模块依赖 core/system，后续重构应先核对依赖图和真实调用关系，不宜只按目录名机械搬动代码。
+5. **事务与多实例语义仍需实测**：事务原子性、Quartz 集群锁、消费者副作用重复执行等性质，不能只靠代码注解或单机测试推断。
+
+## 8. 证据入口
+
+- [服务端聚合 POM](../../xingyu-server/pom.xml)
+- [Starter POM](../../xingyu-server/xingyu-starter/pom.xml)
+- [Spring Boot 启动类](../../xingyu-server/xingyu-starter/src/main/java/top/pxczxn/xingyu/XingyuHubApplication.java)
+- [Web 应用入口](../../xingyu-web/src/main.tsx)、[Web App](../../xingyu-web/src/app/App.tsx)、[Web Providers](../../xingyu-web/src/app/providers/AppProviders.tsx)
+- [Admin 应用入口](../../xingyu-admin/src/main.ts)、[Admin Router](../../xingyu-admin/src/router/index.ts)
+- [uni-app 入口](../../xingyu-uniapp/main.js)、[uni-app 页面表](../../xingyu-uniapp/pages.json)
+- [ArticleService](../../xingyu-server/xingyu-core/xingyu-community/src/main/java/top/pxczxn/xingyu/community/service/ArticleService.java)
+- [ReviewService](../../xingyu-server/xingyu-core/xingyu-community/src/main/java/top/pxczxn/xingyu/community/service/ReviewService.java)
+- [PublicationService](../../xingyu-server/xingyu-core/xingyu-community/src/main/java/top/pxczxn/xingyu/community/service/PublicationService.java)
+- [ArticleAccessService](../../xingyu-server/xingyu-core/xingyu-community/src/main/java/top/pxczxn/xingyu/community/service/ArticleAccessService.java)
+- [ReliableEventConsumer](../../xingyu-server/xingyu-core/xingyu-platform/src/main/java/top/pxczxn/xingyu/core/event/ReliableEventConsumer.java)
+- [SQL migration README](../../sql/README.md)
+
+本轮未运行服务端、事务实验、并发实验或端到端发布流程；文中“当前实现”指源码核对结论，不代表生产环境实时状态。
