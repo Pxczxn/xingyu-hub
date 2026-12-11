@@ -1,5 +1,7 @@
 # xingyu-web Route Ledger + Static Design 覆盖对账（Reconciliation）
 
+> **历史快照（2026-10-08）**：本文的 97 条路由声明、92 条字面路由和 86 个非测试页面文件均属于当日基线，不是当前路由清单。当前路由与页面统计以 [2026-12-11 Web 路由审计](./2026-12-11-web-route-audit.md) 为准；本文保留当时的逐条对账证据，不应覆盖新审计结论。
+
 日期：2026-10-08
 范围：**只对账**，不重新审计页面、不改源码、不 commit、不做 Motion；仅 `xingyu-web`。
 基线：`xingyu-web/src/router/routes.tsx`（1234 行）
