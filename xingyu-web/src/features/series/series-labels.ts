@@ -15,8 +15,8 @@ export function seriesStatusLabel(status: SeriesStatus): string {
 
 export function seriesStatusDescription(status: SeriesStatus): string {
   return status === "ARCHIVED"
-    ? "不再出现在系列广场，公开页面暂时无法访问；订阅和阅读记录会保留，重新设为公开后恢复。"
-    : "会出现在系列广场，读者可以访问系列页面并订阅。";
+    ? "不再出现在星册广场，公开页面暂时无法访问；订阅和阅读记录会保留，重新设为公开后恢复。"
+    : "会出现在星册广场，读者可以访问星册页面并订阅。";
 }
 
 export function apiErrorDetail(error: unknown, fallback: string): string {
@@ -73,7 +73,7 @@ export function articleDisplayState(article: MyArticleSummary | undefined): Arti
     return {
       label: "文章不可用",
       tone: "unavailable",
-      hint: "可能已移入回收站或已被删除，读者无法阅读；建议从系列移除。",
+      hint: "可能已移入回收站或已被删除，读者无法阅读；建议从星册移除。",
     };
   }
   const editorial = (article.status ?? "").trim().toUpperCase();
@@ -129,3 +129,16 @@ export function articleDisplayState(article: MyArticleSummary | undefined): Arti
     hint: "无法确认读者是否可读。",
   };
 }
+
+export const SERIES_CATEGORY_PRESETS = [
+  "前端开发",
+  "后端架构",
+  "人工智能",
+  "云原生与运维",
+  "数据库",
+  "移动开发",
+  "网络安全",
+  "全栈开发",
+  "Python 与数据",
+  "随笔文学",
+] as const;

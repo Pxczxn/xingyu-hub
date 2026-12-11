@@ -14,6 +14,7 @@ import top.pxczxn.xingyu.system.mapper.SysRoleMenuMapper;
 import top.pxczxn.xingyu.system.entity.SysRoleDept;
 import top.pxczxn.xingyu.system.mapper.SysRoleDeptMapper;
 import top.pxczxn.xingyu.system.mapper.SysUserRoleMapper;
+import top.pxczxn.xingyu.system.rbac.SysRoleProtection;
 import top.pxczxn.xingyu.system.service.SysRoleService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -99,6 +100,13 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole> impl
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void delete(Long id) {
+        SysRole role = this.getById(id);
+        if (role == null) {
+            throw new BusinessException("角色不存在");
+        }
+        if (SysRoleProtection.isBuiltIn(role.getCode())) {
+            throw new BusinessException("系统内置管理员角色不可删除");
+        }
         // 先清除缓存（删除关联前查询受影响用户）
         clearCacheByRoleId(id);
         this.removeById(id);

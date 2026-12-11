@@ -346,7 +346,7 @@ describe("topic detail", () => {
 
     const feed = await screen.findByTestId("topic-content");
     expect(within(feed).getByText("文章")).toBeInTheDocument();
-    expect(within(feed).getByText("系列")).toBeInTheDocument();
+    expect(within(feed).getByText("星册")).toBeInTheDocument();
     expect(feed.querySelector('img[src="/cover.jpg"]')).not.toBeNull();
     expect(feed.querySelectorAll("article")[1]?.querySelector("img")).toBeNull();
     /*

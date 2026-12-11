@@ -16,6 +16,8 @@ public class Series {
     private String title;
     private String slug;
     private String description;
+    private String category;
+    private String coverUrl;
     private String status;
     private Long lockVersion;
     private Instant createdAt;

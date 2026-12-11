@@ -20,6 +20,7 @@ import {
   RemoveFormatting,
   SquareCode,
   Strikethrough,
+  Table,
   Type,
   Undo2,
 } from "lucide-react";
@@ -139,6 +140,11 @@ export const TOOLBAR_ACTIONS: Record<ToolbarActionKey, ToolbarActionDefinition> 
     icon: Minus,
     isActive: (state) => state?.blockType === "hr",
   },
+  table: {
+    key: "table",
+    title: "插入表格",
+    icon: Table,
+  },
   imageUpload: {
     key: "imageUpload",
     title: "插入图片",
@@ -194,7 +200,7 @@ export const ARTICLE_EDITOR_TOOLBAR_SEGMENTS: ToolbarSegment[] = [
     id: "insert",
     title: "插入",
     icon: CirclePlus,
-    items: ["codeBlock", "hr", "imageUpload"],
+    items: ["codeBlock", "table", "hr", "imageUpload"],
   },
   {
     kind: "menu",

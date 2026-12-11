@@ -4,9 +4,11 @@ import { Link } from "react-router-dom";
 import { galaxiesApi } from "@/api/galaxies/galaxies.api";
 import type { GalaxyContent, GalaxyMember } from "@/api/galaxies/galaxies.types";
 import { ArchetypeFrame } from "@/components/layout";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { ContentVisual } from "@/components/visual/ContentVisual";
 import { contentHref } from "@/components/shared/ContentCard";
 import { cn } from "@/lib/cn";
+import { formatRelativeTime } from "@/lib/relative-time";
 import { galaxyContentTypeLabel, galaxyMemberRoleLabel } from "../galaxy-labels";
 import { GalaxyShell } from "../GalaxyShell";
 
@@ -45,11 +47,7 @@ function SectionMessage({
 }
 
 function formatContentDate(iso: string | null | undefined): string | null {
-  if (!iso) return null;
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime())
-    ? null
-    : `${date.getFullYear()} 年 ${date.getMonth() + 1} 月 ${date.getDate()} 日`;
+  return formatRelativeTime(iso);
 }
 
 /**
@@ -113,7 +111,7 @@ function GalaxyContentCards({ items, slug }: { items: GalaxyContent[]; slug: str
                 ) : null}
               </div>
               <ArrowRight
-                className="mt-6 h-4 w-4 shrink-0 text-muted-foreground/50 transition-transform group-hover:translate-x-1"
+                className="h-4 w-4 shrink-0 self-center text-muted-foreground/50 transition-transform group-hover:translate-x-1"
                 aria-hidden
               />
             </div>
@@ -176,9 +174,7 @@ function GalaxyOverview({ slug }: { slug: string }) {
     [content],
   );
   const pinnedContent = orderedContent.filter((item) => item.pinned).slice(0, 4);
-  const recentContent = orderedContent
-    .filter((item) => !item.pinned)
-    .slice(0, Math.max(0, 4 - pinnedContent.length));
+  const recentContent = orderedContent.filter((item) => !item.pinned).slice(0, 4);
 
   /*
    * SK3 控制台 · H 壳 / D 松 / R 错（A §3 的 GalaxyDetail 行）。
@@ -237,7 +233,7 @@ function GalaxyOverview({ slug }: { slug: string }) {
               <SectionMessage>
                 {pinnedContent.length > 0
                   ? "暂无最近内容。"
-                  : "暂无内容，运营关联的内容会显示在这里。"}
+                  : "暂无关联内容。"}
               </SectionMessage>
             )}
           </section>
@@ -290,9 +286,12 @@ function GalaxyMembersPanel({
                   aria-label={name}
                   className="group focus-ring flex items-center gap-2.5 rounded-md py-1"
                 >
-                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-muted text-xs font-medium text-muted-foreground">
-                    {name.trim().charAt(0).toUpperCase()}
-                  </span>
+                  <Avatar className="h-8 w-8 shrink-0">
+                    {member.avatar ? <AvatarImage src={member.avatar} alt={name} /> : null}
+                    <AvatarFallback className="text-xs font-medium text-muted-foreground">
+                      {name.trim().charAt(0).toUpperCase()}
+                    </AvatarFallback>
+                  </Avatar>
                   <span className="min-w-0">
                     <span className="block max-w-36 truncate text-sm font-medium text-primary transition-colors group-hover:text-accent-strong">
                       {name}

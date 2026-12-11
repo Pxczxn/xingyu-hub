@@ -83,12 +83,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, h, onMounted } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
 import { NButton, NSpace, NIcon, useMessage, useDialog, type DataTableColumns } from 'naive-ui'
-import { SearchOutline, RefreshOutline, AddOutline, TrashOutline, CreateOutline } from '@vicons/ionicons5'
+import { SearchOutline, RefreshOutline, AddOutline, TrashOutline } from '@vicons/ionicons5'
 import { customerApi, type Customer } from '@/api/customer'
 import { colLayout, tableScrollFromColumns, tableListProps } from '@/utils/table-layout'
-import { renderDateTime, renderTableActionCell } from '@/utils/table-cells'
+import { renderDateTime, renderDangerAction, renderEditAction, renderTableActionCell } from '@/utils/table-cells'
 
 const message = useMessage()
 const dialog = useDialog()
@@ -145,12 +145,8 @@ const columns: DataTableColumns<Customer> = [
     ...colLayout('action2'),
     render(row) {
       return renderTableActionCell([
-        h(NButton, { size: 'small', quaternary: true, onClick: () => handleEdit(row) }, {
-          default: () => [h(NIcon, null, { default: () => h(CreateOutline) }), ' 编辑']
-        }),
-        h(NButton, { size: 'small', quaternary: true, type: 'error', onClick: () => handleDelete(row) }, {
-          default: () => [h(NIcon, null, { default: () => h(TrashOutline) }), ' 删除']
-        })
+        renderEditAction(() => handleEdit(row)),
+        renderDangerAction(() => handleDelete(row), '删除')
       ])
     }
   }

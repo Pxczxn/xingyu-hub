@@ -4,6 +4,7 @@ import top.pxczxn.xingyu.community.context.CommunityAuthContext;
 import top.pxczxn.xingyu.community.dto.PageResultView;
 import top.pxczxn.xingyu.community.dto.PublicSeriesSummaryView;
 import top.pxczxn.xingyu.community.dto.PublicSeriesView;
+import top.pxczxn.xingyu.community.dto.SeriesCategoryView;
 import top.pxczxn.xingyu.community.dto.SeriesReadingProgressView;
 import top.pxczxn.xingyu.community.dto.SeriesSummaryView;
 import top.pxczxn.xingyu.community.dto.SeriesView;
@@ -42,12 +43,19 @@ public class CommunitySeriesController {
      * 广场页需要 nextCursor 与真实总数，因此走这一条。字面量路径优先于
      * {@code /series/{seriesId}} 的模板匹配，不会被当作系列 id。
      */
+    @GetMapping("/series/categories")
+    public List<SeriesCategoryView> listPublicCategories() {
+        return seriesService.listPublicCategories();
+    }
+
     @GetMapping("/series/search")
     public PageResultView<PublicSeriesSummaryView> searchPublic(
             @RequestParam(value = "q", required = false) String query,
+            @RequestParam(value = "category", required = false) String category,
+            @RequestParam(value = "sort", required = false) String sort,
             @RequestParam(value = "limit", defaultValue = "20") int limit,
             @RequestParam(value = "cursor", required = false) String cursor) {
-        return seriesService.searchPublic(query, limit, cursor);
+        return seriesService.searchPublic(query, category, sort, limit, cursor);
     }
 
     @GetMapping("/series/{seriesId}")

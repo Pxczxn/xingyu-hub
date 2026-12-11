@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Type } from "lucide-react";
@@ -11,6 +11,28 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/cn";
+import {
+  READER_DEFAULT_FONT_SIZE,
+  READER_DEFAULT_LINE_HEIGHT,
+  READER_FONT_SIZES,
+  READER_LINE_HEIGHT_STEPS,
+  type ReaderLineHeightStep,
+} from "@/lib/reader-preferences";
+import { IconButton } from "./icon-button";
+
+/*
+ * The ladders are DEFINED in `lib/reader-preferences` (the settings page and the
+ * persisted store need them without importing a layout component) and re-exported
+ * here, so every existing `from "@/components/layout/ReaderFrame"` import of
+ * `READER_FONT_SIZES` / `READER_LINE_HEIGHT_STEPS` keeps resolving.
+ */
+export {
+  READER_DEFAULT_FONT_SIZE,
+  READER_DEFAULT_LINE_HEIGHT,
+  READER_FONT_SIZES,
+  READER_LINE_HEIGHT_STEPS,
+};
+export type { ReaderLineHeightStep };
 
 /*
  * ReaderFrame — the ONE reading layout for every content-reading page
@@ -47,11 +69,31 @@ import { cn } from "@/lib/cn";
  * three tracks by it) and must never be read by product logic.
  */
 
+/*
+ * Sticky and overflow must not live on the same box. Chromium treats
+ * `overflow-y: auto` as a scrollport even when the rail is shorter than
+ * max-height (measured 304px / 233px vs ~798px). Wheel scrolling then
+ * recomposites that nested scroller against `position: sticky` every
+ * frame, which reads as the left/right rails twitching vertically.
+ *
+ * The aside only sticks. The inner wrapper is the optional scroller for
+ * long outlines. `overflow-anchor: none` stops the progress percent text
+ * from being used as a scroll anchor.
+ */
 const RAIL_CLASS = cn(
-  "hidden min-w-0 min-[1440px]:block",
-  "lg:sticky lg:top-[calc(var(--shell-header-height)+1rem)] lg:self-start",
-  "lg:max-h-[calc(100vh-var(--shell-header-height)-2rem)] lg:overflow-y-auto lg:overscroll-contain",
+  "hidden min-w-0 min-[1280px]:block",
+  /*
+   * `top` must equal the rails' rest offset. `#main.content-shell` is
+   * `md:py-8` (globals.css), and the rails only appear at ≥1280, so that
+   * is 2.5rem under the sticky header. Previously 2rem, unified to 2.5rem
+   * for consistent breathing room across all rail-based layouts.
+   */
+  "min-[1280px]:sticky min-[1280px]:top-[calc(var(--shell-header-height)+var(--space-rail-top))] min-[1280px]:self-start",
+  "[overflow-anchor:none]",
 );
+
+const RAIL_SCROLL_CLASS =
+  "scrollbar-none min-[1280px]:max-h-[calc(100vh-var(--shell-header-height)-4rem)] min-[1280px]:overflow-y-auto min-[1280px]:overscroll-contain";
 
 /** One track's worth of reading column. The width is the shared measure. */
 const COLUMN_CLASS = "mx-auto w-full min-w-0 max-w-[var(--reading-measure)]";
@@ -65,6 +107,19 @@ export type ReaderFrameProps = {
   asideRight?: ReactNode;
   /** Landmark name for the right track. */
   asideRightLabel?: string;
+  /**
+   * Width of the right track at ≥1440. The left track stays
+   * `minmax(200px,1fr)`, so a wider right rail narrows the left one — pass a
+   * fixed length (e.g. `360px`) when the right track carries a comment thread
+   * rather than a 200px tool stack.
+   */
+  asideRightWidth?: string;
+  /**
+   * Set `false` when the right track's content owns its own overflow (a
+   * comment list with a capped height). Two scrollers in one column is the
+   * nested-scroll smell: the rail stops scrolling, the content scrolls.
+   */
+  asideRightScroll?: boolean;
   /** The reading column: header, body and tail. */
   children: ReactNode;
   className?: string;
@@ -75,6 +130,8 @@ export function ReaderFrame({
   asideLeftLabel = "阅读信息",
   asideRight,
   asideRightLabel = "阅读工具",
+  asideRightWidth,
+  asideRightScroll = true,
   children,
   className,
 }: ReaderFrameProps) {
@@ -94,7 +151,14 @@ export function ReaderFrame({
 
       <div className={cn("mx-auto w-full max-w-[var(--reading-frame)]", className)}>
         {hasRails ? (
-          <div className="grid grid-cols-1 gap-[64px] min-[1440px]:grid-cols-[minmax(200px,1fr)_var(--reading-measure)_minmax(200px,1fr)]">
+          <div
+            className="grid grid-cols-1 gap-6 min-[1280px]:grid-cols-[minmax(180px,1fr)_minmax(0,var(--reading-measure))_var(--rail-right)] min-[1280px]:gap-8 min-[1440px]:gap-[var(--space-rail-gap)]"
+            style={
+              {
+                "--rail-right": asideRightWidth ?? "minmax(var(--rail-narrow),1fr)",
+              } as CSSProperties
+            }
+          >
             {/*
              * The 64px gutter is stated in px on purpose: at ≥1800 the root
              * font-size is 18px, so `gap-16` (4rem) would resolve to 72px and
@@ -102,10 +166,12 @@ export function ReaderFrame({
              * `297 | 64 | 718 | 64 | 297`.
              */}
             <aside data-reader-track="left" aria-labelledby={leftId} className={RAIL_CLASS}>
-              <h2 id={leftId} className="sr-only">
-                {asideLeftLabel}
-              </h2>
-              {asideLeft}
+              <div className={RAIL_SCROLL_CLASS}>
+                <h2 id={leftId} className="sr-only">
+                  {asideLeftLabel}
+                </h2>
+                {asideLeft}
+              </div>
             </aside>
 
             <div data-reader-track="main" className={COLUMN_CLASS}>
@@ -113,10 +179,12 @@ export function ReaderFrame({
             </div>
 
             <aside data-reader-track="right" aria-labelledby={rightId} className={RAIL_CLASS}>
-              <h2 id={rightId} className="sr-only">
-                {asideRightLabel}
-              </h2>
-              {asideRight}
+              <div className={asideRightScroll ? RAIL_SCROLL_CLASS : undefined}>
+                <h2 id={rightId} className="sr-only">
+                  {asideRightLabel}
+                </h2>
+                {asideRight}
+              </div>
             </aside>
           </div>
         ) : (
@@ -301,29 +369,9 @@ export function ReaderProgress({
  *
  * `size="touch"` is the mobile sheet variant (every target ≥44×44); the
  * default is the compact desktop rail (36×36 inside a 40px row).
+ * 
+ * Uses the IconButton component to avoid repeating the base button styles.
  */
-export type ReaderLineHeightStep = { value: number; label: string };
-
-/*
- * ONE shared reading-settings ladder for every content-reading page.
- *
- * 16 / 18 / 20 (default 18) and 紧 / 标准 / 宽 (default 1.9) — the numbers the
- * user correction specified. The guide page used to have its own `[17,19,21]`
- * ladder; that is now this one, and `/series` keeps its persisted ladder only
- * because `reader-preferences` validates it (task-49).
- */
-export const READER_FONT_SIZES = [16, 18, 20] as const;
-export const READER_DEFAULT_FONT_SIZE = 18;
-export const READER_LINE_HEIGHT_STEPS = [
-  { value: 1.8, label: "紧" },
-  { value: 1.9, label: "标准" },
-  { value: 2, label: "宽" },
-] as const satisfies readonly ReaderLineHeightStep[];
-export const READER_DEFAULT_LINE_HEIGHT = 1.9;
-
-const READER_TOOL_BUTTON =
-  "focus-ring grid shrink-0 place-items-center rounded-md border border-border text-meta font-medium text-foreground-soft transition-colors hover:border-accent-line hover:text-accent-strong disabled:cursor-not-allowed disabled:opacity-40";
-
 function stepFontSize(current: number, steps: readonly number[], direction: -1 | 1): number {
   const index = steps.indexOf(current);
   if (index < 0) return steps[0] ?? current;
@@ -363,7 +411,6 @@ export function ReaderTools({
   arrangement = "spread",
   className,
 }: ReaderToolsProps) {
-  const button = cn(READER_TOOL_BUTTON, size === "touch" ? "h-11 w-11" : "h-9 w-9");
   const stepButton = cn(
     "focus-ring rounded-md border transition-colors",
     size === "touch" ? "h-11 px-3 text-sm" : "h-9 px-2.5 text-meta",
@@ -383,15 +430,14 @@ export function ReaderTools({
       <div className={row}>
         <span className={label}>字号</span>
         <div className="flex items-center gap-1">
-          <button
-            type="button"
+          <IconButton
+            size={size === "touch" ? "lg" : "md"}
             aria-label="减小字号"
             disabled={fontSize <= (fontSizeSteps[0] ?? fontSize)}
             onClick={() => onFontSize(stepFontSize(fontSize, fontSizeSteps, -1))}
-            className={button}
           >
             A−
-          </button>
+          </IconButton>
           <span
             aria-live="polite"
             aria-atomic="true"
@@ -403,15 +449,14 @@ export function ReaderTools({
             <span className="sr-only">当前字号 </span>
             {fontSize}
           </span>
-          <button
-            type="button"
+          <IconButton
+            size={size === "touch" ? "lg" : "md"}
             aria-label="增大字号"
             disabled={fontSize >= (fontSizeSteps[fontSizeSteps.length - 1] ?? fontSize)}
             onClick={() => onFontSize(stepFontSize(fontSize, fontSizeSteps, 1))}
-            className={button}
           >
             A+
-          </button>
+          </IconButton>
         </div>
       </div>
 
@@ -506,8 +551,12 @@ export function ReaderDocInfo({ body, className }: { body: string; className?: s
 /**
  * Shared <1440 reading-tool cluster: header (<1024) and column-pinned
  * (1024–1439). Keeps the 44×44 settings / outline triggers in one flex group
- * so adding the outline button does not reflow the title row or the 383px
- * column pin.
+ * so adding the outline button does not reflow the title row or the reading
+ * column.
+ * 
+ * The column placement (1024–1439) uses float + negative margin instead of
+ * fixed positioning to avoid hardcoded pixel offsets that break at different
+ * viewport widths.
  */
 export function ReaderCompactToolCluster({
   children,
@@ -520,8 +569,8 @@ export function ReaderCompactToolCluster({
     return <div className="flex shrink-0 items-center gap-2 min-[1024px]:hidden">{children}</div>;
   }
   return (
-    <div className="fixed left-[calc(50%+383px)] top-[calc(var(--shell-header-height)+16px)] z-rail hidden min-[1024px]:flex min-[1440px]:hidden flex-col gap-2">
-      {children}
+    <div className="sticky top-[calc(var(--shell-header-height)+1rem)] float-right mr-[-3.5rem] z-rail hidden min-[1024px]:block min-[1280px]:hidden">
+      <div className="flex flex-col gap-2">{children}</div>
     </div>
   );
 }
@@ -531,12 +580,19 @@ export function ReaderSettingsButton({
   onFontSize,
   lineHeight,
   onLineHeight,
+  size = "default",
   className,
 }: {
   fontSize: number;
   onFontSize: (fontSize: number) => void;
   lineHeight: number;
   onLineHeight: (lineHeight: number) => void;
+  /**
+   * `sm` is the in-rail variant (32×32, sits on the 「目录」 eyebrow row) — the
+   * rail no longer hosts the controls themselves, only this trigger. `default`
+   * is the 44×44 floating target the compact band uses.
+   */
+  size?: "default" | "sm";
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -551,37 +607,36 @@ export function ReaderSettingsButton({
           aria-expanded={open}
           aria-controls={open ? panelId : undefined}
           className={cn(
-            "focus-ring grid h-11 w-11 shrink-0 place-items-center rounded-full border border-border bg-card text-foreground-soft transition-colors hover:border-accent-line hover:text-accent-strong",
+            "focus-ring grid shrink-0 place-items-center rounded-full border border-border bg-card text-foreground-soft transition-colors hover:border-accent-line hover:text-accent-strong",
+            size === "sm" ? "h-8 w-8" : "h-11 w-11",
             className,
           )}
         >
-          <Type aria-hidden className="h-5 w-5" />
+          <Type aria-hidden className={size === "sm" ? "h-4 w-4" : "h-5 w-5"} />
         </button>
       </SheetTrigger>
       <SheetContent
         id={panelId}
         side="bottom"
-        className="rounded-t-2xl p-0 pb-[env(safe-area-inset-bottom)]"
+        className="bottom-4 left-1/2 right-auto w-[min(calc(100%-2rem),28rem)] max-w-md -translate-x-1/2 rounded-2xl border border-border p-0 pb-[max(1rem,env(safe-area-inset-bottom))]"
       >
-        <div className={COLUMN_CLASS}>
-          <SheetHeader className="border-b border-border/60 px-4 pb-3 pr-14 pt-4 text-left">
-            <SheetTitle className="text-primary">阅读设置</SheetTitle>
-            <SheetDescription className="text-meta text-muted-foreground">
-              字号与行距只影响本页正文，不会保存到账户。
-            </SheetDescription>
-          </SheetHeader>
-          <div className="px-4 py-5">
-            <ReaderTools
-              arrangement="grouped"
-              size="touch"
-              fontSize={fontSize}
-              fontSizeSteps={READER_FONT_SIZES}
-              onFontSize={onFontSize}
-              lineHeight={lineHeight}
-              lineHeightSteps={READER_LINE_HEIGHT_STEPS}
-              onLineHeight={onLineHeight}
-            />
-          </div>
+        <SheetHeader className="border-b border-border/60 px-4 pb-3 pr-14 pt-4 text-left">
+          <SheetTitle className="text-primary">阅读设置</SheetTitle>
+          <SheetDescription className="text-meta text-muted-foreground">
+            字号与行距保存在这台设备上，换设备或换浏览器不会同步。
+          </SheetDescription>
+        </SheetHeader>
+        <div className="px-4 py-5">
+          <ReaderTools
+            arrangement="grouped"
+            size="touch"
+            fontSize={fontSize}
+            fontSizeSteps={READER_FONT_SIZES}
+            onFontSize={onFontSize}
+            lineHeight={lineHeight}
+            lineHeightSteps={READER_LINE_HEIGHT_STEPS}
+            onLineHeight={onLineHeight}
+          />
         </div>
       </SheetContent>
     </Sheet>

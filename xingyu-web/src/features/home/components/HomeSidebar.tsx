@@ -1,11 +1,11 @@
+import { Link } from "react-router-dom";
 import type { SectionStatus } from "@/components/shared/SectionState";
 import type { EventView } from "@/api/events/events.types";
+import type { GalaxySummary } from "@/api/galaxies/galaxies.types";
 import type { TopicSummary } from "@/api/topics/topics.types";
 import { TrendingTopicsPanel } from "./TrendingTopicsPanel";
-import { RecommendedCreatorsPanel } from "./RecommendedCreatorsPanel";
 import { CommunityEventsPanel } from "./CommunityEventsPanel";
 import type { RecommendedCreator } from "../use-recommended-creators";
-import { cn } from "@/lib/cn";
 
 /*
  * Right-hand column of the home page (1/3 on desktop):
@@ -32,56 +32,58 @@ export function hasSidebarContent(sections: HomeSidebarSection<unknown>[]): bool
 
 export function HomeSidebar({
   topics,
-  creators,
   events,
-  signedIn,
-  followError,
-  pendingUsername,
-  onToggleFollow,
+  galaxies,
 }: {
   topics: HomeSidebarSection<TopicSummary>;
-  creators: HomeSidebarSection<RecommendedCreator>;
+  creators?: HomeSidebarSection<RecommendedCreator>;
   events: HomeSidebarSection<EventView>;
-  signedIn: boolean;
-  followError: string | null;
-  pendingUsername: string | null;
-  onToggleFollow: (creator: RecommendedCreator) => void;
+  galaxies?: HomeSidebarSection<GalaxySummary>;
+  signedIn?: boolean;
+  followError?: string | null;
+  pendingUsername?: string | null;
+  onToggleFollow?: (creator: RecommendedCreator) => void;
 }) {
-  if (!hasSidebarContent([topics, creators, events])) return null;
+  if (!hasSidebarContent([topics, events, ...(galaxies ? [galaxies] : [])])) return null;
 
   return (
     /*
-     * 一列三张轻卡片，和内容区的平面列表形成「正文 / 边注」的分工。
-     *
-     * 之前试过纯细线分隔（无卡片），在只有文字时成立；一旦每块都带图标标题和
-     * 右侧动作，没有边界就会糊成一段。卡片只保留 1px 边框 + 纸色，不加阴影、
-     * 不加 hover 抬升：边注是配角，不能和 feed 抢层级。
-     *
-     * 承载它的是 `ArchetypeFrame` 的 `SectionRail`（`<aside aria-labelledby>`），
-     * 所以这里只是一个容器，不再自己声明 `<aside aria-label>`：两层同名 landmark
-     * 会让「社区侧栏」在无障碍树里出现两次。
+     * 首页边注：我的星系 → 社区活动 → 热门话题。
+     * 推荐创作者已归属「发现 · 创作者」与「发现 · 文章」，不再在首页重复堆叠。
      */
-    <div 
-      className={cn(
-        "flex flex-col gap-6",
-        // Sticky 定位，始终停留在视口内
-        "lg:sticky lg:top-[calc(var(--shell-header-height)+1rem)]",
-        // 最大高度 = 视口高度 - Header - 上下边距
-        "lg:max-h-[calc(100vh-var(--shell-header-height)-2rem)]",
-        // 内部滚动
-        "lg:overflow-y-auto lg:overscroll-contain"
-      )}
-    >
-      <TrendingTopicsPanel status={topics.status} items={topics.items} />
-      <RecommendedCreatorsPanel
-        status={creators.status}
-        creators={creators.items}
-        signedIn={signedIn}
-        followError={followError}
-        pendingUsername={pendingUsername}
-        onToggleFollow={onToggleFollow}
-      />
+    <div className="flex flex-col gap-4">
+      {galaxies && galaxies.status === "ready" && galaxies.items.length > 0 ? (
+        <section
+          aria-labelledby="home-my-galaxies"
+          className="rounded-card border border-border bg-card p-4"
+        >
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 id="home-my-galaxies" className="text-meta font-semibold text-primary">
+              我的星系
+            </h2>
+            <Link
+              to="/galaxies"
+              className="shrink-0 rounded-md px-2 py-0.5 text-caption font-medium text-foreground-soft transition-colors hover:bg-surface-sunken hover:text-foreground"
+            >
+              全部 →
+            </Link>
+          </div>
+          <ul className="mt-3 flex list-none flex-wrap gap-2 p-0">
+            {galaxies.items.slice(0, 6).map((galaxy) => (
+              <li key={galaxy.id}>
+                <Link
+                  to={`/galaxies/${encodeURIComponent(galaxy.slug)}`}
+                  className="focus-ring inline-flex items-center rounded-full border border-border bg-surface-sunken/60 px-3 py-1 text-caption text-foreground transition-colors hover:border-accent-line hover:text-accent-strong"
+                >
+                  {galaxy.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <CommunityEventsPanel status={events.status} items={events.items} />
+      <TrendingTopicsPanel status={topics.status} items={topics.items} />
     </div>
   );
 }

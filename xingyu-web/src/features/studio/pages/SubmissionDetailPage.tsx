@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { ArrowLeft } from "lucide-react";
 import { ApiError } from "@/api/client";
 import { submissionsApi } from "@/api/submissions/submissions.api";
 import type { ReviewSubmissionDetailView } from "@/api/submissions/submissions.types";
@@ -11,9 +12,9 @@ import {
   submissionStatusLabel,
   submissionTitle,
 } from "@/api/submissions/submissions.types";
-import { ArchetypeFrame } from "@/components/layout";
 import { PageState } from "@/components/shared/PageState";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { formatRelativeTime } from "@/lib/relative-time";
 import {
   Dialog,
   DialogContent,
@@ -168,80 +169,46 @@ export function SubmissionDetailPage() {
   const href = submissionArticleHref(submission.status, submission.articleId);
   const withdrawable = canWithdraw(submission.status);
 
+  const submittedLabel = formatRelativeTime(submission.submittedAt) ?? submission.submittedAt;
+
   return (
-    <ArchetypeFrame
-      skeleton="SK3"
-      header="shell"
-      density="loose"
-      railLabel="提交信息"
-      rail={
-        <div className="density-loose flex flex-col gap-4 p-[var(--density-card-pad)]">
-          <div className="flex flex-col gap-1">
-            <p className="text-meta text-muted-foreground">当前状态</p>
-            <span
-              data-testid="submission-status"
-              className="w-fit rounded-pill border border-border px-2 py-0.5 text-caption text-foreground"
-            >
-              {submissionStatusLabel(submission.status)}
-            </span>
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <p className="text-meta text-muted-foreground">提交时间</p>
-            <time
-              dateTime={submission.submittedAt}
-              className="break-all text-meta tabular-nums text-foreground"
-            >
-              {submission.submittedAt}
-            </time>
-          </div>
-
-          {/* 一句静态说明，不是数据：审核通过之后文章才会对读者可见，而在待审期间
-              正文仍可编辑但不会外显。放在轨道上是因为它是"这一页怎么读"的背景，
-              不属于眼前这一条投稿的具体内容。 */}
-          <p className="text-caption leading-5 text-muted-foreground">
-            审核通过后文章才会公开。待审核期间正文仍可编辑，但不会对外可见。
-          </p>
-
-          <Link
-            to="/studio/submissions"
-            className="focus-ring w-fit rounded-sm text-meta text-accent-strong hover:underline"
-          >
-            返回我的投稿
-          </Link>
-        </div>
-      }
-    >
-      {/* B 类壳：恰好 1 个 h1，视觉隐藏；首块仍是内容。 */}
-      <h1 className="sr-only">投稿详情</h1>
-
-      <p className="text-meta leading-6 text-muted-foreground">
-        {submissionStatusDescription(submission.status)}
-      </p>
-
-      {actionError ? (
-        <p
-          role="alert"
-          className="rounded-control border border-destructive/40 bg-card p-3 text-meta text-destructive"
-        >
-          {actionError}
-        </p>
-      ) : null}
-
+    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_272px]">
       <section
         aria-labelledby="submission-title"
-        className="flex flex-col gap-4 rounded-card border border-border/70 bg-card p-[var(--density-card-pad)]"
+        className="flex min-w-0 flex-col gap-5 rounded-card border border-border/70 bg-card p-5 sm:p-6"
       >
-        <div className="flex flex-col gap-2">
-          <h2 id="submission-title" className="section-heading break-words">
-            {submissionTitle(submission)}
-          </h2>
+        <div className="flex flex-col gap-3 border-b border-border/60 pb-4">
+          <Link
+            to="/studio/submissions"
+            className="focus-ring inline-flex w-fit items-center gap-1.5 rounded-sm text-caption text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
+            返回投稿记录
+          </Link>
+          <div className="flex flex-col gap-1">
+            <h1 className="text-caption font-medium text-muted-foreground">投稿详情</h1>
+            <h2 id="submission-title" className="text-h2 font-semibold break-words text-primary">
+              {submissionTitle(submission)}
+            </h2>
+            <p className="text-meta leading-6 text-muted-foreground">
+              {submissionStatusDescription(submission.status)}
+            </p>
+          </div>
         </div>
 
-        <div className="flex flex-col gap-1">
-          <h3 className="text-h3 text-foreground">审核意见</h3>
+        {actionError ? (
+          <p
+            role="alert"
+            className="rounded-control border border-destructive/40 bg-card p-3 text-meta text-destructive"
+          >
+            {actionError}
+          </p>
+        ) : null}
+
+        <div className="flex flex-col gap-1.5">
+          <h3 className="text-meta font-semibold text-foreground">审核意见</h3>
           {feedback ? (
-            <p className="whitespace-pre-wrap text-meta leading-6 text-muted-foreground">
+            <p className="whitespace-pre-wrap rounded-control border border-border/60 bg-surface-sunken/50 p-4 text-meta leading-6 text-foreground">
               {feedback}
             </p>
           ) : (
@@ -251,7 +218,7 @@ export function SubmissionDetailPage() {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 border-t border-border/70 pt-4">
+        <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-4">
           {href ? (
             <Link to={href} className={buttonVariants({ variant: "outline", size: "sm" })}>
               {submission.status?.toUpperCase() === "APPROVED" ? "查看文章" : "去编辑稿件"}
@@ -259,8 +226,6 @@ export function SubmissionDetailPage() {
           ) : null}
 
           {withdrawable ? (
-            /* 浮层统一：撤回确认收敛到 `components/ui/dialog`（role="alertdialog"），
-               取消在左、破坏性动作在右；关闭后焦点回到这个 DialogTrigger。 */
             <Dialog open={confirming} onOpenChange={setConfirming}>
               <DialogTrigger asChild>
                 <Button
@@ -274,9 +239,7 @@ export function SubmissionDetailPage() {
                 </Button>
               </DialogTrigger>
               <DialogContent role="alertdialog" className="max-w-sm rounded-xl bg-card">
-                <DialogTitle className="text-primary">
-                  确认撤回投稿
-                </DialogTitle>
+                <DialogTitle className="text-primary">确认撤回投稿</DialogTitle>
                 <DialogDescription className="text-sm leading-6 text-muted-foreground">
                   确定撤回这次投稿吗？撤回后稿件会回到可编辑状态，需要修改后可重新提交。
                 </DialogDescription>
@@ -305,6 +268,37 @@ export function SubmissionDetailPage() {
           ) : null}
         </div>
       </section>
-    </ArchetypeFrame>
+
+      <aside
+        aria-label="提交信息"
+        className="flex flex-col gap-4 rounded-card border border-border/70 bg-card p-5 xl:sticky xl:top-[calc(var(--shell-header-height)+2rem)]"
+      >
+        <h2 className="text-meta font-semibold text-primary">提交信息</h2>
+
+        <div className="flex flex-col gap-1">
+          <p className="text-caption text-muted-foreground">当前状态</p>
+          <span
+            data-testid="submission-status"
+            className="w-fit rounded-pill border border-border px-2.5 py-0.5 text-caption text-foreground"
+          >
+            {submissionStatusLabel(submission.status)}
+          </span>
+        </div>
+
+        <div className="flex flex-col gap-1">
+          <p className="text-caption text-muted-foreground">提交时间</p>
+          <time
+            dateTime={submission.submittedAt}
+            className="text-meta tabular-nums text-foreground"
+          >
+            {submittedLabel}
+          </time>
+        </div>
+
+        <p className="border-t border-border/60 pt-3 text-caption leading-5 text-muted-foreground">
+          审核通过后文章才会公开。待审核期间正文仍可编辑，但不会对外可见。
+        </p>
+      </aside>
+    </div>
   );
 }

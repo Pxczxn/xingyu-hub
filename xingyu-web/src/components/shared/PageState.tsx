@@ -10,8 +10,9 @@ const CONTENT: Record<PageStateKind, { title: string; hint: string }> = {
 };
 
 /**
- * Minimal loading / error / empty states used by route hosts in Phase 0.
- * (No data fetching is wired yet — these are presentational placeholders.)
+ * Shared loading / error / empty states. Presentational only — the fetching,
+ * retry and aria-live wiring lives in the pages that render it (discover,
+ * topics, series, …).
  *
  * 2026-10-03 — artwork on `empty` only, and that restriction is the point:
  *

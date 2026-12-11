@@ -103,7 +103,8 @@ class CommunityAccountMailLogRedactionTest {
                 mock(CaptchaService.class),
                 mock(SmsServiceFactory.class),
                 redis,
-                new ObjectMapper());
+                new ObjectMapper(),
+                mock(top.pxczxn.xingyu.community.identity.CommunityIdentityService.class));
     }
 
     @AfterEach

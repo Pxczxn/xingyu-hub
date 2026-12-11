@@ -52,7 +52,7 @@ class DiscoverFilterTest {
     }
 
     @Test
-    void featuredSortPagesByEditorialOrderAndRejectsHot() {
+    void featuredSortPagesByEditorialOrder() {
         FeaturedContentMapper featured = mock(FeaturedContentMapper.class);
         SearchDocumentMapper docs = mock(SearchDocumentMapper.class);
         RecommendationService featuredService = new RecommendationService(
@@ -70,9 +70,26 @@ class DiscoverFilterTest {
         assertThat(page.getItems()).extracting("id").containsExactly("obj-a", "obj-b");
         assertThat(page.getItems()).allMatch(item -> Boolean.TRUE.equals(item.getFeatured()));
         assertThat(page.getNextCursor()).isEqualTo(CursorCodec.encode("FEATURED", Instant.ofEpochMilli(2), "b"));
-        assertThatThrownBy(() -> featuredService.discoverPage(2, null, null, null, "hot"))
-                .isInstanceOf(FieldContractException.class);
         verify(docs, never()).listActiveByRecency(anyInt());
+    }
+
+    /**
+     * 2026-12-07：最热档从"拒绝"改为单页快照——点赞序做不了 keyset 游标，
+     * 所以无论有没有 cursor 都只回点赞降序的第一页，nextCursor 恒 null。
+     */
+    @Test
+    void hotSortReturnsASnapshotPageWithoutCursor() {
+        Instant now = Instant.parse("2026-10-16T00:00:00Z");
+        when(documents.listDiscoverFilteredByHot(null, null, 2)).thenReturn(List.of(
+                doc("hot-1", now), doc("hot-2", now.minusSeconds(1))));
+
+        var page = service.discoverPage(2, null, null, null, "hot");
+        var again = service.discoverPage(2, "any-cursor", null, null, "hot");
+
+        assertThat(page.getItems()).extracting("id").containsExactly("hot-1", "hot-2");
+        assertThat(page.getNextCursor()).isNull();
+        assertThat(again.getNextCursor()).isNull();
+        verify(documents, times(2)).listDiscoverFilteredByHot(isNull(), isNull(), eq(2));
     }
 
     @Test

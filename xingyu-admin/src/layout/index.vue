@@ -246,9 +246,7 @@
                   <template v-if="messageTab === 'notice'">
                     <div v-for="item in recentNotices" :key="item.id" class="message-item" @click="handleNoticeClick(item)">
                       <div class="message-item-header">
-                        <n-tag :type="item.noticeType === 1 ? 'info' : 'warning'" size="small">
-                          {{ item.noticeType === 1 ? '通知' : '公告' }}
-                        </n-tag>
+                        <n-tag type="info" size="small">通知</n-tag>
                         <span class="message-time">{{ formatMessageTime(item.createTime) }}</span>
                       </div>
                       <div class="message-title">{{ item.title }}</div>

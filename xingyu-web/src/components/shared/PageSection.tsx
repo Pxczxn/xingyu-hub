@@ -43,9 +43,11 @@ export function PageSection({
   title,
   description,
   count,
+  countClassName,
   action,
   actionClassName,
   className,
+  headerClassName,
   contentClassName,
   children,
 }: {
@@ -56,6 +58,11 @@ export function PageSection({
   description?: string;
   /** Size of the set. Rendered as a muted fact next to the heading, never inside it. */
   count?: number;
+  /**
+   * Extra classes on the count. Default is the plain muted number; callers
+   * with a busier chrome (e.g. a card header band) can restyle it into a chip.
+   */
+  countClassName?: string;
   /** A single trailing control (usually a router <Link>), baseline-aligned. */
   action?: ReactNode;
   /**
@@ -69,19 +76,28 @@ export function PageSection({
    */
   actionClassName?: string;
   className?: string;
+  /** Extra classes on the section header row (e.g. page-level sticky chrome). */
+  headerClassName?: string;
   contentClassName?: string;
   children: ReactNode;
 }) {
   return (
     <section aria-labelledby={id} className={cn("min-w-0", className)}>
-      <header className="mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+      <header
+        className={cn(
+          "mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-2",
+          headerClassName,
+        )}
+      >
         <div className="min-w-0">
           <div className="flex items-baseline gap-2.5">
             <h2 id={id} className="section-heading">
               {title}
             </h2>
             {count !== undefined ? (
-              <span className="text-meta tabular-nums text-muted-foreground">{count}</span>
+              <span className={cn("text-meta tabular-nums text-muted-foreground", countClassName)}>
+                {count}
+              </span>
             ) : null}
           </div>
           {description ? <p className="lede mt-1.5 max-w-2xl">{description}</p> : null}

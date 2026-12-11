@@ -4,7 +4,7 @@ import type { ContentSummary } from "@/api/common.types";
 import { contentHref } from "@/components/shared/ContentCard";
 import { cn } from "@/lib/cn";
 
-const TYPE_LABELS: Record<string, string> = { ARTICLE: "文章", SERIES: "系列", MOMENT: "动态" };
+const TYPE_LABELS: Record<string, string> = { ARTICLE: "文章", SERIES: "星册", MOMENT: "此刻" };
 
 /*
  * One row of a topic's content list.
@@ -53,6 +53,15 @@ export function TopicContentItem({
             data-testid="topic-item-meta"
             className="flex items-center gap-2 text-xs text-muted-foreground"
           >
+            {/*
+             * 类型徽章前置：混合流里「这是什么」是第一识别要素，和 discover 列表
+             * 同一约定（描边安静胶囊，不用 bg-muted 填充块）。
+             */}
+            {typeLabel ? (
+              <span className="shrink-0 rounded-chip border border-border/70 px-1.5 py-0.5 text-foreground-subtle">
+                {typeLabel}
+              </span>
+            ) : null}
             {item.avatar ? (
               <img src={item.avatar} alt="" className="h-6 w-6 rounded-full object-cover" />
             ) : item.authorName ? (
@@ -61,9 +70,6 @@ export function TopicContentItem({
               </span>
             ) : null}
             {item.authorName ? <span className="truncate">{item.authorName}</span> : null}
-            {typeLabel ? (
-              <span className="rounded-md bg-muted px-2 py-0.5">{typeLabel}</span>
-            ) : null}
           </div>
         ) : null}
         <Link
@@ -84,7 +90,7 @@ export function TopicContentItem({
         <img
           src={item.cover}
           alt=""
-          className="h-24 w-40 shrink-0 rounded-md object-cover"
+          className="hidden h-24 w-40 shrink-0 rounded-md object-cover sm:block"
           loading="lazy"
         />
       ) : null}

@@ -5,7 +5,7 @@ import { ApiError } from "@/api/client";
 import { messagesApi } from "@/api/messages/messages.api";
 import type { Conversation } from "@/api/messages/messages.types";
 import { ArchetypeFrame } from "@/components/layout";
-import { PageHero } from "@/components/shared/PageHero";
+import { PageMasthead } from "@/components/shared/PageMasthead";
 import { PageState } from "@/components/shared/PageState";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -178,14 +178,10 @@ export function MyGroupsPage() {
   return (
     <ArchetypeFrame
       skeleton="SK2"
-      header="banner"
-      density="loose"
+      header="line"
+      density="compact"
       headerSlot={
-        <PageHero
-          title="我的群聊"
-          description="你参与或创建的群聊会话。"
-          className="motif-orbit"
-        />
+        <PageMasthead title="我的群聊" description="你参与或创建的群聊会话。" />
       }
       /* 空态下不挂右轨：三块统计全是 0，只会把空态文案复述一遍。 */
       rail={state.groups.length > 0 ? <GroupsRail groups={state.groups} /> : null}

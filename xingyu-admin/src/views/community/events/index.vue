@@ -1,7 +1,7 @@
 <template>
   <div class="event-review-page">
     <header class="review-page-head">
-      <div><h1>活动审核</h1><p>审核社区内用户提交的活动，确保内容合规</p></div>
+      <div><h1>活动</h1><p>审核社区提交的活动，确保内容合规。</p></div>
       <n-space><n-badge :value="pendingCount"><n-button quaternary @click="statusFilter = 'PENDING'">待办</n-button></n-badge><n-button @click="showManage = true">活动列表</n-button><n-button type="primary" @click="openCreate">新建活动</n-button></n-space>
     </header>
 
@@ -50,7 +50,7 @@ import {
   submissionReviewSuccessMessage
 } from './event-submission-review.logic.mjs'
 import { colLayout, tableModalProps, tableScrollSum } from '@/utils/table-layout'
-import { renderEllipsisText, renderTableActionCell } from '@/utils/table-cells'
+import { renderEditAction, renderEllipsisText, renderTableActionButton, renderTableActionCell } from '@/utils/table-cells'
 
 // 管理端已提交的品牌插图；不再依赖被 gitignore 的 prototype-assets，
 // 否则 CI 的干净 checkout 在 vite build 时会因找不到文件而失败。
@@ -84,9 +84,9 @@ const columns: DataTableColumns<CommunityEvent> = [
     ...colLayout('action3'),
     render: row =>
       renderTableActionCell([
-        h(NButton, { size: 'small', onClick: () => { selectedEvent.value = row; showManage.value = false } }, () => '审核'),
-        h(NButton, { size: 'small', onClick: () => openEdit(row) }, () => '编辑'),
-        h(NButton, { size: 'small', type: 'primary', ghost: true, onClick: () => openSubmissions(row) }, () => '投稿')
+        renderTableActionButton('审核', () => { selectedEvent.value = row; showManage.value = false }),
+        renderEditAction(() => openEdit(row)),
+        renderTableActionButton('投稿', () => openSubmissions(row), { type: 'primary' })
       ])
   }
 ]
@@ -102,8 +102,8 @@ const submissionColumns: DataTableColumns<EventSubmission> = [
       const actions = eventSubmissionReviewActions(row.status)
       if (actions.length === 0) return renderEllipsisText(eventSubmissionStatusLabel(row.status))
       return renderTableActionCell([
-        h(NButton, { size: 'small', type: 'primary', onClick: () => openSubmissionReview(row.id, 'ACCEPTED') }, () => '通过'),
-        h(NButton, { size: 'small', type: 'error', onClick: () => openSubmissionReview(row.id, 'REJECTED') }, () => '拒绝')
+        renderTableActionButton('通过', () => openSubmissionReview(row.id, 'ACCEPTED'), { type: 'primary' }),
+        renderTableActionButton('拒绝', () => openSubmissionReview(row.id, 'REJECTED'), { type: 'error' })
       ])
     }
   }

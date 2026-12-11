@@ -39,4 +39,8 @@ public class GalaxyView {
      * 游客与列表端点为 null——「未知」不得渲染为「未加入」。
      */
     Boolean joined;
+    /** 当前登录用户在该星系中的角色（OWNER / ADMIN / MEMBER）；非成员/游客/列表端点为 null。 */
+    String myRole;
+    /** 当前登录用户是否有待审入群申请；仅详情端点且已登录时填充，其余为 null。 */
+    Boolean pendingJoinRequest;
 }

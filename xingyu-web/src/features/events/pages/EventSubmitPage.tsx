@@ -326,8 +326,8 @@ export function EventSubmitPage() {
                   {objectType === "ARTICLE"
                     ? "没有可投稿的文章。只有已发布的文章可以投稿，草稿和审核中的文章不在范围内。"
                     : objectType === "SERIES"
-                      ? "没有可投稿的系列。只有进行中的系列可以投稿。"
-                      : "还没有可投稿的动态。发布一条动态后就可以投稿了。"}
+                      ? "没有可投稿的星册。只有进行中的星册可以投稿。"
+                      : "还没有可投稿的此刻。发布一条此刻后就可以投稿了。"}
                 </p>
               ) : (
                 <div className="mt-3 flex flex-col gap-3">

@@ -124,7 +124,7 @@
             :options="dataScopeOptions"
           />
         </n-form-item>
-        <n-form-item v-if="formData.dataScope === 2" label="部门权限">
+        <n-form-item v-if="formData.dataScope === 2" label="组织权限">
           <div class="menu-tree-wrapper">
             <n-tree
               :data="deptTreeData"
@@ -156,7 +156,7 @@ import { SearchOutline, RefreshOutline, AddOutline } from '@vicons/ionicons5'
 import { roleApi, menuApi, deptApi, type SysRole, type SysMenu, type SysDept } from '@/api/system'
 import { useUserStore } from '@/stores/user'
 import { colLayout, tableScrollFromColumns, tableListProps } from '@/utils/table-layout'
-import { renderDateTime, renderTableActionCell } from '@/utils/table-cells'
+import { renderDateTime, renderDangerAction, renderEditAction, renderTableActionCell } from '@/utils/table-cells'
 
 const message = useMessage()
 const dialog = useDialog()
@@ -181,8 +181,8 @@ const statusOptions = [
 const dataScopeOptions = [
   { label: '全部数据权限', value: 1 },
   { label: '自定数据权限', value: 2 },
-  { label: '本部门数据权限', value: 3 },
-  { label: '本部门及以下数据权限', value: 4 },
+  { label: '本组织数据权限', value: 3 },
+  { label: '本组织及以下数据权限', value: 4 },
   { label: '仅本人数据权限', value: 5 }
 ]
 
@@ -232,10 +232,10 @@ const columns: DataTableColumns<SysRole> = [
     render(row) {
       const buttons = []
       if (hasPermission('sys:role:edit')) {
-        buttons.push(h(NButton, { size: 'small', onClick: () => handleEdit(row) }, { default: () => '编辑' }))
+        buttons.push(renderEditAction(() => handleEdit(row)))
       }
-      if (hasPermission('sys:role:delete')) {
-        buttons.push(h(NButton, { size: 'small', type: 'error', onClick: () => handleDelete(row) }, { default: () => '删除' }))
+      if (hasPermission('sys:role:delete') && row.code !== 'admin') {
+        buttons.push(renderDangerAction(() => handleDelete(row), '删除'))
       }
       return buttons.length > 0 ? renderTableActionCell(buttons) : '-'
     }
@@ -446,6 +446,10 @@ async function handleSubmit() {
 
 // 删除
 function handleDelete(row: SysRole) {
+  if (row.code === 'admin') {
+    message.warning('系统内置管理员角色不可删除')
+    return
+  }
   dialog.warning({
     title: '提示',
     content: `确定要删除角色"${row.name}"吗？`,

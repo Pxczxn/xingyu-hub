@@ -12,6 +12,7 @@ import top.pxczxn.xingyu.community.mapper.ArticleTopicMapper;
 import top.pxczxn.xingyu.community.mapper.CommunityProfileMapper;
 import top.pxczxn.xingyu.community.mapper.MomentMapper;
 import top.pxczxn.xingyu.community.mapper.SeriesMapper;
+import top.pxczxn.xingyu.community.mapper.SeriesSubscriptionMapper;
 import top.pxczxn.xingyu.community.support.ProfileSettingsSupport;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -68,6 +69,7 @@ public class HomeFeedEnrichmentService {
 
     private final ArticleMapper articleMapper;
     private final SeriesMapper seriesMapper;
+    private final SeriesSubscriptionMapper seriesSubscriptionMapper;
     private final MomentMapper momentMapper;
     private final CommunityProfileMapper profileMapper;
     private final ArticleTopicMapper articleTopicMapper;
@@ -88,10 +90,11 @@ public class HomeFeedEnrichmentService {
             Long commentCount,
             List<String> tags,
             Boolean bookmarked,
-            Boolean liked) {
+            Boolean liked,
+            Long subscriberCount) {
 
         static final Presentation EMPTY =
-                new Presentation(null, null, null, null, List.of(), null, null);
+                new Presentation(null, null, null, null, List.of(), null, null, null);
     }
 
     /** Stable map key for an (objectType, objectId) pair. */
@@ -189,6 +192,13 @@ public class HomeFeedEnrichmentService {
 
         Map<String, List<String>> tagsByArticle = resolveTags(idsByType.get(ARTICLE));
 
+        /*
+         * 订阅计数只对 SERIES 行有意义（2026-12-08，榜单页系列榜）：一次批量
+         * GROUP BY，缺键即 0（与 likeCounts 同一 lookup 契约）。非 SERIES 类型
+         * 的 subscriberCount 恒 null——「订阅」这个动作只存在于系列。
+         */
+        Map<String, Long> subscriberCounts = resolveSubscriberCounts(idsByType.get(SERIES));
+
         for (Map.Entry<String, FeedObject> entry : unique.entrySet()) {
             FeedObject object = entry.getValue();
             String type = normalizeType(object.objectType());
@@ -216,7 +226,10 @@ public class HomeFeedEnrichmentService {
                     lookup(commentCountsByType.get(type), object.objectId()),
                     tagsByArticle.getOrDefault(object.objectId(), List.of()),
                     viewerKnown ? bookmarked : null,
-                    viewerKnown ? liked : null));
+                    viewerKnown ? liked : null,
+                    SERIES.equals(type)
+                            ? lookup(subscriberCounts, object.objectId())
+                            : null));
         }
         return resolved;
     }
@@ -263,6 +276,7 @@ public class HomeFeedEnrichmentService {
                 .avatar(presentation.avatar())
                 .likeCount(presentation.likeCount())
                 .commentCount(presentation.commentCount())
+                .subscriberCount(presentation.subscriberCount())
                 .tags(presentation.tags())
                 .bookmarked(presentation.bookmarked())
                 .liked(presentation.liked())
@@ -346,6 +360,22 @@ public class HomeFeedEnrichmentService {
             tags.computeIfAbsent(row.getArticleId(), id -> new ArrayList<>()).add(row.getName());
         }
         return tags;
+    }
+
+    /** SERIES 订阅数批量计数；空输入/无订阅者都收敛为空表（缺键即 0）。 */
+    private Map<String, Long> resolveSubscriberCounts(List<String> seriesIds) {
+        if (seriesIds == null || seriesIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Long> counts = new HashMap<>();
+        for (Map<String, Object> row : seriesSubscriptionMapper.countBySeriesIds(seriesIds)) {
+            Object seriesId = row.get("series_id");
+            Object cnt = row.get("cnt");
+            if (seriesId != null && cnt instanceof Number number) {
+                counts.put(String.valueOf(seriesId), number.longValue());
+            }
+        }
+        return counts;
     }
 
     /**

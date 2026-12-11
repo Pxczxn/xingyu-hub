@@ -21,10 +21,9 @@
  *   - tiff -> 500
  * So the picker must not claim them. `accept` below matches this list exactly.
  *
- * Size limit: 100 MB. `SystemConfigHelper.validateFileSize` compares against
- * `sys_config_group.storage.maxSize` (100 in this environment) and the check is
- * `size > max`, so exactly 100 MB is accepted. Verified: 100 MB -> 200,
- * 101 MB -> 500.
+ * Size: the upload transport (`storage.maxSize`) is 100 MB because it is
+ * shared with chat attachments. Avatars do not need that. This module caps
+ * them at 5 MB so a phone dump does not sit in the upload queue.
  *
  * ── What validation here is and is not ──────────────────────────────────────
  * It is a UX guard: the backend answers a rejected extension, an oversized
@@ -55,11 +54,11 @@ export const AVATAR_ACCEPTED_MIME_TYPES = [
  */
 export const AVATAR_ACCEPT_ATTR = AVATAR_ACCEPTED_MIME_TYPES.join(",");
 
-/** `sys_config_group.storage.maxSize`, in MB, converted to bytes. */
-export const AVATAR_MAX_BYTES = 100 * 1024 * 1024;
+/** Frontend avatar cap. Stricter than the 100 MB storage transport on purpose. */
+export const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
 
-/** Human-readable mirror of AVATAR_MAX_BYTES for the hint text. */
-export const AVATAR_MAX_LABEL = "100 MB";
+/** Human-readable mirror of AVATAR_MAX_BYTES for error copy. */
+export const AVATAR_MAX_LABEL = "5 MB";
 
 /** One message for every format rejection — the reason is the same either way. */
 export const AVATAR_FORMAT_ERROR = "仅支持 PNG、JPG、GIF、WebP 格式的图片";
@@ -111,16 +110,31 @@ export function validateAvatarFile(file: File): string | null {
 }
 
 /**
- * Resolve a stored avatar value into something an `<img src>` can use.
+ * The value to persist in `settings_json.avatar` (and to treat as "has an avatar").
  *
- * The backend stores whatever the upload transport returned: a root-relative
- * path (`/api/v1/admin/files/...`). Root-relative works unchanged from the SPA
- * (same origin, and the dev proxy forwards /api/v1), so it is returned as-is.
- * Anything that is not a usable non-empty string yields `null` so the caller
- * renders the initial-letter fallback rather than a broken image.
+ * Keep this as the server-relative path. Prefixing the API host here would bake
+ * a deploy-time origin into the profile blob.
  */
-export function resolveAvatarSrc(stored: unknown): string | null {
+export function storedAvatarUrl(stored: unknown): string | null {
   if (typeof stored !== "string") return null;
   const trimmed = stored.trim();
   return trimmed === "" ? null : trimmed;
+}
+
+/**
+ * Resolve a stored avatar value into something an `<img src>` can use.
+ *
+ * Fetch already prefixes `VITE_API_BASE_URL` (see `resolveApiUrl` in api/client.ts).
+ * `<img src>` does not, so a root-relative `/api/v1/media/public/{id}` hits the SPA
+ * host when the API is on another origin. Absolute / blob / data URLs are unchanged.
+ */
+export function resolveAvatarSrc(
+  stored: unknown,
+  apiBaseUrl: string = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, ""),
+): string | null {
+  const value = storedAvatarUrl(stored);
+  if (!value) return null;
+  if (/^(?:https?:|blob:|data:)/i.test(value)) return value;
+  if (value.startsWith("/") && apiBaseUrl) return `${apiBaseUrl}${value}`;
+  return value;
 }

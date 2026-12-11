@@ -113,11 +113,6 @@ export function GalaxyVisual({
           />
         </span>
       ) : null}
-      {official && variant !== "hero" ? (
-        <span className="absolute bottom-2 left-3 text-[9px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-          OFFICIAL
-        </span>
-      ) : null}
     </span>
   );
 }

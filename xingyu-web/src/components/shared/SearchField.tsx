@@ -1,4 +1,5 @@
 import { Search, X } from "lucide-react";
+import { cn } from "@/lib/cn";
 
 /*
  * A small client-side search input, meant to sit in a section header next to
@@ -14,23 +15,31 @@ import { Search, X } from "lucide-react";
  * `type="text"` rather than `type="search"`: the latter maps to `searchbox`
  * in ARIA, which breaks `getByRole("textbox", { name })` in tests, for only
  * browser-inconsistent decoration in return.
+ *
+ * `className`（2026-12-08）：默认 `w-full sm:w-64` 在窄容器（弹窗）里会让
+ * 输入框比列表窄一截；调用方可用它整体放宽（如 `sm:w-full`）。
  */
 export function SearchField({
   value,
   onChange,
   ariaLabel,
   placeholder,
+  className,
+  onKeyDown,
 }: {
   value: string;
   onChange: (value: string) => void;
   /** The accessible name; callers pass their domain wording, e.g. 「搜索话题」. */
   ariaLabel: string;
   placeholder: string;
+  className?: string;
+  /** 调用方的键处理（如回车选首个命中）；Escape 清词是组件内置，两者共存。 */
+  onKeyDown?: (event: React.KeyboardEvent<HTMLInputElement>) => void;
 }) {
   const hasValue = value.trim().length > 0;
 
   return (
-    <div className="relative w-full sm:w-64">
+    <div className={cn("relative w-full sm:w-64", className)}>
       <Search
         className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/70"
         aria-hidden
@@ -41,6 +50,7 @@ export function SearchField({
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Escape" && hasValue) onChange("");
+          onKeyDown?.(event);
         }}
         placeholder={placeholder}
         aria-label={ariaLabel}

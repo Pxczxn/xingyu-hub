@@ -14,6 +14,9 @@ public class CollaborationMember {
     private String ownerId;
     private String memberId;
     private String role;
+    private String targetType;
+    private String targetId;
+    private String note;
     private String inviteId;
     private Instant createdAt;
 }

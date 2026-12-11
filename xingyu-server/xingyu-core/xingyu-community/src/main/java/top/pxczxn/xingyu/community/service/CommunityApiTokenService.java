@@ -6,6 +6,7 @@ import top.pxczxn.xingyu.common.contract.FieldContractException;
 import top.pxczxn.xingyu.community.dto.ApiTokenCreatedView;
 import top.pxczxn.xingyu.community.dto.ApiTokenView;
 import top.pxczxn.xingyu.community.entity.CommunityApiToken;
+import top.pxczxn.xingyu.community.entity.CommunitySession;
 import top.pxczxn.xingyu.community.entity.CommunityUser;
 import top.pxczxn.xingyu.community.mapper.CommunityApiTokenMapper;
 import top.pxczxn.xingyu.community.mapper.CommunityUserMapper;
@@ -31,6 +32,7 @@ public class CommunityApiTokenService {
 
     private final CommunityApiTokenMapper tokenMapper;
     private final CommunityUserMapper userMapper;
+    private final RecentAuthenticationService recentAuthenticationService;
 
     public List<ApiTokenView> listMine(CommunityUser user, int limit) {
         if (limit <= 0) {
@@ -41,9 +43,29 @@ public class CommunityApiTokenService {
                 .toList();
     }
 
+    /** 与前端 API_TOKEN_NAME_MAX_LENGTH 对齐：DB 列 varchar(128)，超长在 STRICT 模式下是 500。 */
+    private static final int NAME_MAX_LENGTH = 128;
+
     @Transactional
-    public ApiTokenCreatedView create(CommunityUser user, Map<String, Object> body) {
-        String name = trimRequired(String.valueOf(body.getOrDefault("name", "")), "name");
+    public ApiTokenCreatedView create(
+            CommunityUser user,
+            CommunitySession session,
+            String recentAuthId,
+            Map<String, Object> body) {
+        // 创建长期凭证 = 敏感操作，要求 15 分钟内有效的身份再认证（只校验不消费）。
+        // 与停用账号同级；缺 grant 时独立于后续 name/scopes 校验失败，便于定位。
+        recentAuthenticationService.requireValidRecentAuth(user, session, recentAuthId);
+        // name 必须真的是字符串：null 用 getOrDefault 取到的是 key 存在但值为 null，
+        // String.valueOf(null) 会得到字面量 "null" 并创建出一个叫 "null" 的 token。
+        // 非字符串（数字/对象）同样拒绝，避免 String.valueOf 的隐式转换。
+        Object rawName = body.get("name");
+        if (!(rawName instanceof String nameText)) {
+            throw new FieldContractException("name", "不能为空");
+        }
+        String name = trimRequired(nameText, "name");
+        if (name.length() > NAME_MAX_LENGTH) {
+            throw new FieldContractException("name", "不能超过 " + NAME_MAX_LENGTH + " 个字符");
+        }
         List<String> scopes = parseScopes(body.get("scopes"));
         String rawToken = "xy_" + TokenSupport.newSessionToken();
         Instant now = Instant.now();
@@ -68,7 +90,13 @@ public class CommunityApiTokenService {
     }
 
     @Transactional
-    public void revoke(CommunityUser user, String tokenId) {
+    public void revoke(
+            CommunityUser user,
+            CommunitySession session,
+            String recentAuthId,
+            String tokenId) {
+        // 撤销同样铸/废长期凭证的敏感操作，要求有效再认证。
+        recentAuthenticationService.requireValidRecentAuth(user, session, recentAuthId);
         CommunityApiToken token = tokenMapper.selectById(tokenId);
         if (token == null || !user.getId().equals(token.getUserId())) {
             throw new ContractException(ErrorCode.NOT_FOUND);

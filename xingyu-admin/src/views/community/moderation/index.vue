@@ -1,7 +1,7 @@
 <template>
   <main class="case-workbench">
     <section class="case-list-pane">
-      <header class="case-heading"><div><h1>举报处理</h1><p>集中处理社区举报与风险线索</p></div><n-button secondary size="small" :loading="loading" @click="load">刷新案件</n-button></header>
+      <header class="case-heading"><div><h1>治理案件</h1><p>集中处理社区举报与风险线索</p></div><n-button secondary size="small" :loading="loading" @click="load">刷新案件</n-button></header>
       <nav class="case-tabs"><button class="is-active" type="button">待处理 <b>{{ openCases.length }}</b></button><button type="button" disabled>处理完成</button><button type="button" disabled>全部案件</button></nav>
       <div class="case-filters" role="search"><n-select v-model:value="objectFilter" :options="objectOptions" clearable placeholder="全部类型" /><n-input v-model:value="keyword" clearable placeholder="搜索举报原因 / 对象 ID" /><n-button tertiary @click="keyword = ''; objectFilter = null">重置</n-button></div>
       <n-alert v-if="error" type="error" :show-icon="true">{{ error }} <n-button text type="primary" @click="load">重试</n-button></n-alert>

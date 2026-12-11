@@ -632,43 +632,118 @@ a {
   }
 }
 
-// 表格操作列：Naive UI quaternary 轻量按钮
+// 表格操作列：外层包装画边框浅底，避免依赖 Naive 未输出的 quaternary class
 .table-action-cell,
 .action-cell {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
 
-  .n-button {
-    min-height: 28px;
-    padding-inline: 8px;
-    font-weight: 500;
+  .n-dropdown {
     flex-shrink: 0;
   }
+}
 
-  .n-button--quaternary-type {
+.table-action-btn {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--xingyu-border);
+  border-radius: 8px;
+  background: #f7f7fb;
+  flex-shrink: 0;
+
+  .n-button {
+    min-height: 26px;
+    padding-inline: 6px;
+    font-size: 12px;
+    font-weight: 500;
     --n-color: transparent !important;
+    --n-color-hover: transparent !important;
+    --n-color-pressed: transparent !important;
+    --n-color-focus: transparent !important;
     --n-border: none !important;
+    --n-border-hover: none !important;
+    --n-border-pressed: none !important;
+    --n-border-focus: none !important;
+    background-color: transparent !important;
   }
 
-  .n-button--primary-type.n-button--quaternary-type {
-    --n-text-color: var(--xingyu-violet) !important;
-    --n-text-color-hover: #4f4b96 !important;
-    --n-text-color-pressed: #45417f !important;
-    --n-color-hover: rgb(93 90 168 / 0.08) !important;
-    --n-color-pressed: rgb(93 90 168 / 0.12) !important;
+  &--primary {
+    border-color: rgb(93 90 168 / 0.28);
+    background: var(--xingyu-violet-soft);
+
+    .n-button {
+      --n-text-color: var(--xingyu-violet) !important;
+      --n-text-color-hover: var(--xingyu-violet) !important;
+      --n-text-color-pressed: var(--xingyu-violet) !important;
+      --n-text-color-focus: var(--xingyu-violet) !important;
+      color: var(--xingyu-violet) !important;
+    }
   }
 
-  .n-button--default-type.n-button--quaternary-type {
+  &--error {
+    border-color: rgb(208 86 86 / 0.28);
+    background: #fff4f4;
+
+    .n-button {
+      --n-text-color: #c23b3b !important;
+      --n-text-color-hover: #c23b3b !important;
+      --n-text-color-pressed: #c23b3b !important;
+      --n-text-color-focus: #c23b3b !important;
+      color: #c23b3b !important;
+    }
+  }
+
+  &--icon-only .n-button {
+    padding-inline: 5px;
+  }
+
+  &--default .n-button {
     --n-text-color: #526078 !important;
-    --n-color-hover: rgb(82 96 120 / 0.08) !important;
+    --n-text-color-hover: #526078 !important;
+    --n-text-color-pressed: #526078 !important;
+    --n-text-color-focus: #526078 !important;
+    color: #526078 !important;
   }
 
-  .n-button--warning-type.n-button--quaternary-type,
-  .n-button--error-type.n-button--quaternary-type,
-  .n-button--success-type.n-button--quaternary-type {
-    --n-color-hover: rgb(0 0 0 / 0.04) !important;
+  &--info {
+    border-color: rgb(32 128 176 / 0.28);
+    background: #eef8fc;
+
+    .n-button {
+      --n-text-color: #1a7aa8 !important;
+      --n-text-color-hover: #1a7aa8 !important;
+      --n-text-color-pressed: #1a7aa8 !important;
+      --n-text-color-focus: #1a7aa8 !important;
+      color: #1a7aa8 !important;
+    }
+  }
+
+  &--success {
+    border-color: rgb(54 148 98 / 0.28);
+    background: #eef8f1;
+
+    .n-button {
+      --n-text-color: #2a8a52 !important;
+      --n-text-color-hover: #2a8a52 !important;
+      --n-text-color-pressed: #2a8a52 !important;
+      --n-text-color-focus: #2a8a52 !important;
+      color: #2a8a52 !important;
+    }
+  }
+
+  &--warning {
+    border-color: rgb(196 132 40 / 0.32);
+    background: #fff7ea;
+
+    .n-button {
+      --n-text-color: #b36b12 !important;
+      --n-text-color-hover: #b36b12 !important;
+      --n-text-color-pressed: #b36b12 !important;
+      --n-text-color-focus: #b36b12 !important;
+      color: #b36b12 !important;
+    }
   }
 }
 
@@ -1143,11 +1218,29 @@ body.dark-theme {
   .n-data-table .n-data-table-tr:hover .n-data-table-td { background: #202938 !important; }
 }
 
+/*
+ * 实心主色。Naive quaternary 没有对应的 DOM 修饰 class。
+ * 表格操作列在下方用更高特异性覆盖为透明底。
+ */
 .n-button--primary-type {
   --n-color: var(--xingyu-violet) !important;
   --n-color-hover: #5c57a8 !important;
   --n-color-pressed: #504c96 !important;
   --n-border: 1px solid var(--xingyu-violet) !important;
+}
+
+/* 包装层内的 primary 必须压过上方全局实心主色 */
+.table-action-btn .n-button.n-button--primary-type {
+  --n-color: transparent !important;
+  --n-color-hover: transparent !important;
+  --n-color-pressed: transparent !important;
+  --n-color-focus: transparent !important;
+  --n-border: none !important;
+  --n-border-hover: none !important;
+  --n-border-pressed: none !important;
+  --n-border-focus: none !important;
+  background-color: transparent !important;
+  color: var(--xingyu-violet) !important;
 }
 
 .n-data-table {

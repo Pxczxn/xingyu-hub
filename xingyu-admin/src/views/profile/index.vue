@@ -64,7 +64,7 @@
               <span class="info-value">{{ getGenderText(formData.gender) }}</span>
             </div>
             <div class="info-row">
-              <span class="info-label">部门</span>
+              <span class="info-label">组织</span>
               <span class="info-value">{{ formData.deptName || '未分配' }}</span>
             </div>
             <div class="info-row">

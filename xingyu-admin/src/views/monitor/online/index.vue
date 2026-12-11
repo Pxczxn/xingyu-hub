@@ -18,7 +18,7 @@ import { NButton, NTag, useMessage, useDialog, type DataTableColumns } from 'nai
 import { onlineApi, type OnlineUser } from '@/api/monitor'
 import { useUserStore } from '@/stores/user'
 import { colLayout, tableScrollFromColumns, tableListProps } from '@/utils/table-layout'
-import { renderDateTime } from '@/utils/table-cells'
+import { renderDateTime, renderDangerAction, renderTableActionCell } from '@/utils/table-cells'
 
 const message = useMessage()
 const dialog = useDialog()
@@ -43,7 +43,7 @@ const columns: DataTableColumns<OnlineUser> = [
   { title: '最后访问时间', key: 'lastAccessTime', ...colLayout('datetime'), render: row => renderDateTime(row.lastAccessTime) },
   { title: '操作', key: 'actions', ...colLayout('action1'), render(row) {
     return hasPermission('monitor:online:forceLogout')
-      ? h(NButton, { size: 'small', type: 'error', onClick: () => handleForceLogout(row) }, { default: () => '强退' })
+      ? renderTableActionCell([renderDangerAction(() => handleForceLogout(row), '强退')])
       : '-'
   }}
 ]

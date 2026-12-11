@@ -16,7 +16,7 @@ class EmailTokenInvalidateBatchTest {
     private final EmailVerificationTokenMapper tokens = mock(EmailVerificationTokenMapper.class);
     private final CommunityAccountService service = new CommunityAccountService(
             null, null, null, tokens, null, null,
-            null, null, null, null, null, null, null, null, null, null);
+            null, null, null, null, null, null, null, null, null, null, null);
 
     @Test
     void pendingTokensForOnePurposeAreConsumedOnce() {

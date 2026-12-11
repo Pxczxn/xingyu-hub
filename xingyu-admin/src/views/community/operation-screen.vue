@@ -37,7 +37,7 @@ const catalog: Record<string, { title: string; description: string; action: stri
   tags: { title: '标签运营', description: '维护标签层级、别名与搜索入口。', action: '创建标签' },
   galaxies: { title: '星系运营', description: '维护星系公开身份和受控维护授权。', action: '创建星系' },
   groups: { title: '群聊治理', description: '处理群冻结、解散、申诉和生命周期异常。', action: '查看群聊' },
-  events: { title: '活动运营', description: '组织创作挑战、专题活动与投稿结果。', action: '创建活动' },
+  events: { title: '活动', description: '组织创作挑战、专题活动与投稿结果。', action: '创建活动' },
   featured: { title: '精选运营', description: '精选仅引用仍具备公开资格的内容。', action: '新增精选' },
   announcements: { title: '公告中心', description: '发布全站公告、维护通知范围和有效期。', action: '发布公告' },
   search: { title: '搜索运营', description: '管理热搜、建议、纠错与异常查询。', action: '查看规则' },

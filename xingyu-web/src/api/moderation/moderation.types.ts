@@ -212,7 +212,7 @@ export function hasCase(report: Pick<UserReportDetailView, "caseId">): boolean {
  */
 const OBJECT_TYPE_LABELS: Record<string, string> = {
   ARTICLE: "文章",
-  MOMENT: "动态",
+  MOMENT: "此刻",
   COMMENT: "评论",
 };
 

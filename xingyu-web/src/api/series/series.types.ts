@@ -37,6 +37,8 @@ export type SeriesSummary = {
   title: string;
   slug: string;
   description: string | null;
+  category?: string | null;
+  coverUrl?: string | null;
   status: SeriesStatus;
   chapterCount: number;
   updatedAt: string;
@@ -55,6 +57,8 @@ export type SeriesDetail = {
   title: string;
   slug: string;
   description: string | null;
+  category?: string | null;
+  coverUrl?: string | null;
   status: SeriesStatus;
   lockVersion: number;
   chapters: SeriesChapterRelation[];
@@ -66,11 +70,15 @@ export type CreateSeriesPayload = {
   title: string;
   slug: string;
   description?: string;
+  category?: string;
+  coverUrl?: string | null;
 };
 
 export type UpdateSeriesPayload = {
   title?: string;
   description?: string;
+  category?: string;
+  coverUrl?: string | null;
   status?: SeriesStatus;
   chapterArticleIds?: string[];
   lockVersion: number;
@@ -87,9 +95,20 @@ export type PublicSeriesSummary = {
   title: string;
   slug: string;
   description: string | null;
+  category?: string | null;
+  coverUrl?: string | null;
   chapterCount: number;
+  subscriberCount?: number;
+  updatedAt?: string | null;
   author: PublicIdentity;
 };
+
+export type SeriesCategory = {
+  name: string;
+  count: number;
+};
+
+export type SeriesSort = "latest" | "hot" | "chapters";
 
 /**
  * One page of the public series catalogue (`GET /series/search`).
@@ -110,6 +129,8 @@ export type PublicSeriesDetail = {
   title: string;
   slug: string;
   description: string | null;
+  category?: string | null;
+  coverUrl?: string | null;
   chapters: SeriesChapterRelation[];
   author: PublicIdentity;
   /**

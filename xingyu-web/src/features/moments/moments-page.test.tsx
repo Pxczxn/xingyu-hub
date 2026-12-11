@@ -31,6 +31,23 @@ vi.mock("@/features/auth/auth.store", () => ({
   useAuth: vi.fn(),
 }));
 
+/*
+ * 分栏阅读（2026-12-08）：右栏面板渲染 ArticleInteractions + CommentSection，
+ * 两者各自拉取互动/评论接口。本套件只测「选中 → 面板出现」这条MomentsPage
+ * 自己的链路，子组件与 MOMENT 的集成已由 moment-detail-page.test.tsx 覆盖，
+ * 这里 stub 成带 testid 的标记，测试保持快速且确定。
+ */
+vi.mock("@/features/article/components/CommentSection", () => ({
+  CommentSection: ({ objectId }: { objectId: string }) => (
+    <div data-testid={`comments-${objectId}`}>评论区</div>
+  ),
+}));
+vi.mock("@/features/article/components/ArticleInteractions", () => ({
+  ArticleInteractions: ({ objectId }: { objectId: string }) => (
+    <div data-testid={`interactions-${objectId}`}>互动区</div>
+  ),
+}));
+
 const mocked = vi.mocked(momentsApi);
 const mockedInteractions = vi.mocked(interactionsApi);
 const mockedAuth = vi.mocked(useAuth);
@@ -96,7 +113,7 @@ describe("MomentsPage", () => {
   it("shows an empty feed", async () => {
     mocked.list.mockResolvedValue([]);
     renderFeed();
-    expect(await screen.findByText("暂时还没有动态")).toBeInTheDocument();
+    expect(await screen.findByText("暂时还没有此刻")).toBeInTheDocument();
   });
 
   it("shows an error state", async () => {
@@ -161,8 +178,8 @@ describe("MomentsPage", () => {
     mocked.list.mockResolvedValue([COUNTED]);
     renderFeed();
     expect(await screen.findByRole("button", { name: "5 次点赞" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "2 条评论" })).toBeInTheDocument();
-    // A response that predates the counters still renders: `?? 0` → "点赞".
+    // 纯数字（2026-12-08）：「评论」字样换成计数，评论钮同时是右栏选中的入口。
+    expect(screen.getByRole("button", { name: "2 条评论" })).toBeInTheDocument();
     expect(mockedInteractions.getLikeCount).not.toHaveBeenCalled();
   });
 
@@ -217,29 +234,29 @@ describe("MomentsPage", () => {
     expect(screen.queryByRole("button", { name: "5 次点赞" })).not.toBeInTheDocument();
   });
 
-  /*
-   * 关于动态（2026-11-10 · 批次 W1 改判）。
-   *
-   * 这条用例原来断言「关于动态」在一条 `hidden lg:block` 的 `complementary` 侧轨里。
-   * 阶段三把本页的轴定为 SK2 · 线/紧/**齐**（A §3 的 /moments 行），而 R=齐 的定义是
-   * 「全部区块与内容列同宽同边」—— 保留一条 sticky 侧轨会同时违反 R=齐 与 A §2 的
-   * 四元组判定。所以这一块回到内容流末尾，成为页脚说明。
-   *
-   * 被有意改变的只有**视觉结构**这一条：标题仍是「关于动态」，正文一字未改。
-   * 断言的意图（这条说明必须存在于页面上并且有名字）保持，只是把「在侧轨里」
-   * 换成「在流里、且页面没有侧轨」。
-   */
-  it("keeps the notes in the flow instead of a side rail", async () => {
+  it("does not teach moment rules on the plaza", async () => {
     mocked.list.mockResolvedValue([]);
     renderFeed();
-    expect(await screen.findByRole("heading", { name: "关于动态" })).toBeInTheDocument();
-    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+    await screen.findByRole("heading", { name: "此刻" });
+    expect(screen.queryByRole("heading", { name: "关于此刻" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/分钟内可编辑/)).not.toBeInTheDocument();
+    // 分栏右栏在空 feed + 未选中时是占位卡（aside 的隐式角色是 complementary）。
+    expect(screen.getByText(/从左侧选择一条此刻/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "我的此刻" })).not.toBeInTheDocument();
+  });
+
+  it("links signed-in readers to their own moments from the masthead", async () => {
+    signedInAuth();
+    mocked.list.mockResolvedValue([]);
+    renderFeed();
+    const mine = await screen.findByRole("link", { name: "我的此刻" });
+    expect(mine).toHaveAttribute("href", "/me/moments");
   });
 
   it("sends a guest who tries to publish to login with returnTo=/moments", async () => {
     mocked.list.mockResolvedValue([]);
     renderFeed();
-    const link = await screen.findByRole("link", { name: "发布动态" });
+    const link = await screen.findByRole("link", { name: "发布此刻" });
     expect(link).toHaveAttribute("href", "/login?returnTo=%2Fmoments");
   });
 
@@ -247,9 +264,9 @@ describe("MomentsPage", () => {
     signedInAuth();
     mocked.list.mockResolvedValue([]);
     renderFeed();
-    fireEvent.click(await screen.findByRole("button", { name: "发布动态" }));
+    fireEvent.click(await screen.findByRole("button", { name: "发布此刻" }));
     expect(mocked.create).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert")).toHaveTextContent("请填写动态正文");
+    expect(screen.getByRole("alert")).toHaveTextContent("请填写此刻正文");
   });
 
   it("prevents duplicate POST while pending", async () => {
@@ -257,22 +274,63 @@ describe("MomentsPage", () => {
     mocked.list.mockResolvedValue([]);
     mocked.create.mockReturnValue(new Promise(() => {}));
     renderFeed();
-    fireEvent.change(await screen.findByLabelText("动态正文"), { target: { value: "新动态" } });
-    fireEvent.click(screen.getByRole("button", { name: "发布动态" }));
-    fireEvent.click(screen.getByRole("button", { name: "发布动态" }));
+    fireEvent.change(await screen.findByLabelText("此刻正文"), { target: { value: "新此刻" } });
+    fireEvent.click(screen.getByRole("button", { name: "发布此刻" }));
+    fireEvent.click(screen.getByRole("button", { name: "发布此刻" }));
     await waitFor(() => expect(mocked.create).toHaveBeenCalledTimes(1));
   });
 
-  it("navigates to the new detail after a successful create", async () => {
+  /*
+   * 分栏阅读（2026-12-08）：点击 feed 里的正文不再跳 /moments/:id，而是把
+   * 这条此刻选进右栏（getById 拉全文，面板里渲染互动 + 评论），路由不动。
+   */
+  it("opens a clicked moment in the side panel instead of navigating", async () => {
+    signedInAuth();
+    mocked.list.mockResolvedValue([COUNTED]);
+    mocked.getById.mockResolvedValue({ ...VIEW, likeCount: 5, commentCount: 2, liked: false });
+    renderFeed();
+    const body = await screen.findByRole("link", { name: "今晚看见流星" });
+    fireEvent.click(body);
+
+    await waitFor(() => expect(mocked.getById).toHaveBeenCalledWith("m-1"));
+    expect(await screen.findByTestId("comments-m-1")).toBeInTheDocument();
+    expect(screen.getByTestId("interactions-m-1")).toBeInTheDocument();
+    // 没有跳页。
+    expect(screen.queryByTestId("detail-page")).not.toBeInTheDocument();
+  });
+
+  it("shows a placeholder panel before anything is selected", async () => {
+    signedInAuth();
+    mocked.list.mockResolvedValue([COUNTED]);
+    renderFeed();
+    await screen.findByRole("button", { name: "5 次点赞" });
+    expect(mocked.getById).not.toHaveBeenCalled();
+    expect(screen.getByText(/从左侧选择一条此刻/)).toBeInTheDocument();
+  });
+
+  it("links the author to their profile when the username is known", async () => {
+    mocked.list.mockResolvedValue([{ ...COUNTED, authorUsername: "meteor" }]);
+    renderFeed();
+    const author = await screen.findByRole("link", { name: "meteor" });
+    expect(author).toHaveAttribute("href", "/u/meteor");
+    expect(screen.queryByText("user-a")).not.toBeInTheDocument();
+  });
+
+  it("selects the new moment in the side panel after a successful create", async () => {
     signedInAuth();
     mocked.list.mockResolvedValue([]);
     mocked.create.mockResolvedValue(VIEW);
+    mocked.getById.mockResolvedValue(VIEW);
     renderFeed();
-    fireEvent.change(await screen.findByLabelText("动态正文"), {
+    fireEvent.change(await screen.findByLabelText("此刻正文"), {
       target: { value: "今晚看见流星" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "发布动态" }));
-    expect(await screen.findByTestId("detail-page")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "发布此刻" }));
     expect(mocked.create).toHaveBeenCalledWith({ body: "今晚看见流星" });
+    // 右栏展开新此刻，feed 静默刷新（list 第二次调用）。
+    await waitFor(() => expect(mocked.getById).toHaveBeenCalledWith("m-1"));
+    expect(await screen.findByTestId("comments-m-1")).toBeInTheDocument();
+    await waitFor(() => expect(mocked.list).toHaveBeenCalledTimes(2));
+    expect(screen.queryByTestId("detail-page")).not.toBeInTheDocument();
   });
 });

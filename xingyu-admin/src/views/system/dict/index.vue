@@ -150,7 +150,7 @@ import { SearchOutline, RefreshOutline, AddOutline } from '@vicons/ionicons5'
 import { dictTypeApi, dictDataApi, type SysDictType, type SysDictData } from '@/api/org'
 import { useUserStore } from '@/stores/user'
 import { colLayout, tableScrollFromColumns, tableListProps } from '@/utils/table-layout'
-import { renderDateTime, renderTableActionCell } from '@/utils/table-cells'
+import { renderDateTime, renderDangerAction, renderEditAction, renderTableActionButton, renderTableActionCell } from '@/utils/table-cells'
 
 const message = useMessage()
 const dialog = useDialog()
@@ -183,12 +183,12 @@ const columns: DataTableColumns<SysDictType> = [
   { title: '备注', key: 'remark', ...colLayout('description') },
   { title: '创建时间', key: 'createTime', ...colLayout('datetime'), render: row => renderDateTime(row.createTime) },
   { title: '操作', key: 'actions', ...colLayout('action3'), render(row) {
-    const buttons = [h(NButton, { size: 'small', onClick: () => handleViewData(row) }, { default: () => '字典数据' })]
+    const buttons = [renderTableActionButton('字典数据', () => handleViewData(row))]
     if (hasPermission('sys:dict:edit')) {
-      buttons.push(h(NButton, { size: 'small', onClick: () => handleEdit(row) }, { default: () => '编辑' }))
+      buttons.push(renderEditAction(() => handleEdit(row)))
     }
     if (hasPermission('sys:dict:delete')) {
-      buttons.push(h(NButton, { size: 'small', type: 'error', onClick: () => handleDelete(row) }, { default: () => '删除' }))
+      buttons.push(renderDangerAction(() => handleDelete(row), '删除'))
     }
     return renderTableActionCell(buttons)
   }}
@@ -238,10 +238,10 @@ const dataColumns: DataTableColumns<SysDictData> = [
   { title: '操作', key: 'actions', ...colLayout('action2'), render(row) {
     const buttons = []
     if (hasPermission('sys:dict:edit')) {
-      buttons.push(h(NButton, { size: 'small', onClick: () => handleEditData(row) }, { default: () => '编辑' }))
+      buttons.push(renderEditAction(() => handleEditData(row)))
     }
     if (hasPermission('sys:dict:delete')) {
-      buttons.push(h(NButton, { size: 'small', type: 'error', onClick: () => handleDeleteData(row) }, { default: () => '删除' }))
+      buttons.push(renderDangerAction(() => handleDeleteData(row), '删除'))
     }
     return buttons.length > 0 ? renderTableActionCell(buttons) : '-'
   }}

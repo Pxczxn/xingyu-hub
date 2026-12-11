@@ -108,6 +108,8 @@ export function TopicDetailPage() {
   /* Bumping the key replays the load effects — the retry mechanism for the
      error branches below. The effects keep their per-run `active` guards. */
   const [reloadKey, setReloadKey] = useState(0);
+  /* 内容段独立重试：只重取内容，不连带 topic / creators 闪一下。 */
+  const [contentReloadKey, setContentReloadKey] = useState(0);
 
   const pagingKey = `${slug}|${sort}`;
   /** Reset to page one the moment the route or the sort changes. */
@@ -160,7 +162,9 @@ export function TopicDetailPage() {
     return () => {
       active = false;
     };
-  }, [slug, sort, limit, topic?.id, reloadKey]);
+    // 不依赖 topic?.id：它从 undefined 变为真值时会让首屏内容请求跑两次。
+    // 内容列表只由 slug / sort / limit / 独立 reload 决定。
+  }, [slug, sort, limit, contentReloadKey]);
 
   useEffect(() => {
     if (!slug) return;
@@ -297,10 +301,30 @@ export function TopicDetailPage() {
         />
       }
       /*
-       * 右栏只在创作者的请求成功且有内容时出现：失败或空态下这一列整块不渲染
-       * （`TopicCreatorsPanel` 空数组也返回 null），主列自然吃满内容宽。
+       * 右栏只在创作者请求成功且有内容时出真数据；loading 阶段给同轨宽的轻量
+       * 骨架，避免主列一开始满宽、请求回来突然收窄 300px 造成文字重排（CLS）。
+       * 空态/失败没有内容可展示，才让这一列收起、主列吃满。
        */
-      rail={creatorsStatus === "ready" ? <TopicCreatorsPanel creators={creators} /> : null}
+      rail={
+        creatorsStatus === "ready" ? (
+          <TopicCreatorsPanel creators={creators} />
+        ) : creatorsStatus === "loading" ? (
+          <div
+            aria-hidden
+            className="animate-pulse rounded-card border border-border/60 bg-card p-4"
+          >
+            <div className="h-3 w-20 rounded bg-muted" />
+            <div className="mt-4 flex flex-col gap-3">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="flex items-center gap-2.5">
+                  <div className="h-7 w-7 shrink-0 rounded-full bg-muted" />
+                  <div className="h-3 w-24 rounded bg-muted" />
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null
+      }
       /* landmark 名与面板标题不同名，否则「活跃创作者」会在无障碍树里出现两次。 */
       railLabel="话题侧栏"
     >
@@ -361,7 +385,10 @@ export function TopicDetailPage() {
             <>
               <PageState kind="error" className="border-0 bg-transparent py-6" />
               <div className="text-center pb-6">
-                <Button variant="outline" onClick={() => setReloadKey((key) => key + 1)}>
+                <Button
+                  variant="outline"
+                  onClick={() => setContentReloadKey((key) => key + 1)}
+                >
                   重新加载
                 </Button>
               </div>

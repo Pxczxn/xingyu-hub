@@ -21,6 +21,7 @@ describe("ARTICLE_EDITOR_TOOLBAR_SEGMENTS", () => {
         "ol",
         "redo",
         "strike",
+        "table",
         "taskList",
         "ul",
         "undo",
@@ -65,6 +66,7 @@ describe("ARTICLE_EDITOR_TOOLBAR_SEGMENTS", () => {
     expect(list && list.kind === "menu" ? list.items : []).toEqual(["ul", "ol", "taskList"]);
     expect(insert && insert.kind === "menu" ? insert.items : []).toEqual([
       "codeBlock",
+      "table",
       "hr",
       "imageUpload",
     ]);

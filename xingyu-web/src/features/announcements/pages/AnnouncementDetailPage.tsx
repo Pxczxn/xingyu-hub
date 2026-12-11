@@ -18,6 +18,7 @@ import {
 } from "@/components/layout";
 import { PageState } from "@/components/shared/PageState";
 import { Button } from "@/components/ui/button";
+import { formatRelativeTime } from "@/lib/relative-time";
 import { announcementParagraphs } from "../announcement-paragraphs";
 
 type LoadState =
@@ -234,12 +235,5 @@ function BackToList() {
 }
 
 function formatPublishedAt(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString("zh-CN", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-    timeZone: "UTC",
-  });
+  return formatRelativeTime(value) ?? value;
 }

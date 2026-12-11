@@ -1,12 +1,11 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useCallback, useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
-  AlertCircle,
+  ArrowLeft,
   ArrowRight,
+  BookOpen,
   Check,
   ChevronRight,
-  Compass,
-  Library,
   PenLine,
   Sparkles,
 } from "lucide-react";
@@ -17,13 +16,13 @@ import type {
   PublicSeriesSummary,
   SeriesReadingProgress,
 } from "@/api/series/series.types";
-import { ArchetypeFrame } from "@/components/layout";
+import { usersApi } from "@/api/users/users.api";
+import type { ProfileDetail } from "@/api/users/users.types";
 import { PageState } from "@/components/shared/PageState";
 import { Button } from "@/components/ui/button";
 import { SeriesCover } from "@/components/visual/SeriesCover";
 import { useAuth } from "@/features/auth/auth.store";
-import readingNook from "@/assets/series-reading-nook.webp";
-import "../series-detail.css";
+import { cn } from "@/lib/cn";
 
 type LoadState =
   | { kind: "loading" }
@@ -31,25 +30,13 @@ type LoadState =
   | { kind: "error" }
   | { kind: "ready"; series: PublicSeriesDetail };
 
-/*
- * The private progress read has its own lifecycle, separate from the public
- * series: a failure here must never stop a guest or a signed-in reader from
- * opening the work, and "no record" is not an error.
- */
 type ProgressState = "idle" | "loading" | "ready" | "error";
 
-/*
- * The discovery panels read the public catalogue in one request and split it
- * locally. That is a deliberate trade: there is no "series by this author"
- * endpoint, and the public collection is small enough that one bounded page
- * covers it. When it outgrows `listPublic`'s limit the split silently thins out
- * instead of erroring — so the panels treat "few items" as normal, not as a
- * failure worth alarming the reader about.
- */
 type DiscoverState =
-  { kind: "loading" } | { kind: "failed" } | { kind: "ready"; all: PublicSeriesSummary[] };
+  | { kind: "loading" }
+  | { kind: "failed" }
+  | { kind: "ready"; all: PublicSeriesSummary[] };
 
-const DISCOVER_LIMIT = 50;
 const PANEL_ITEM_LIMIT = 3;
 
 function isNotFound(err: unknown): boolean {
@@ -62,55 +49,23 @@ function authorLabel(series: PublicSeriesSummary | PublicSeriesDetail): string {
   return series.author.displayName?.trim() || `@${series.author.username}`;
 }
 
-/**
- * Public series detail — the WORK page (V4 layout).
- *
- * Backend: GET /api/v1/series/{id} -> PublicSeriesDetail, 404 for a missing or
- * non-ACTIVE series. Chapters come back ordered by `position`.
- *
- * The page is a work head plus its catalogue, with a discovery rail beside it:
- *
- *   head       the jacket, the work's facts, the primary action, and the
- *              reader's position — one band, read left to right
- *   catalogue  the chapters, as a single card of hairline rows
- *   rail       the author's other works and related series, both described as
- *              offers rather than requirements: each panel can be empty or
- *              unreadable without touching the work itself
- *
- * Reading is the P1 action; subscribing is secondary and independent of
- * progress — a reader who never subscribes can still resume.
- *
- * The resume position comes from `GET /me/series/{id}/reading-progress` only
- * for a signed-in viewer. It is a chapter reference, never a percentage: the
- * backend stores the last-read article and nothing about how far into it the
- * reader got. When the recorded chapter no longer exists or is unreadable the
- * endpoint omits it, and this page falls back to "开始阅读" without inventing a
- * chapter number.
- *
- * Chapter rows open the series reader at that chapter
- * (`/series/:id/read?chapter=<articleId>`), not the standalone article page, so
- * the reader stays inside the work.
- *
- * Subscription: `hasSubscribed` is viewer-scoped (true/false signed in, null for
- * guests), so the control starts in the right state after a refresh. Toggle uses
- * optimistic update + duplicate-click guard + snapshot rollback.
- */
 export function PublicSeriesDetailPage() {
   const { seriesId = "" } = useParams<{ seriesId: string }>();
+  const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
   const [state, setState] = useState<LoadState>({ kind: "loading" });
+  const [reloadKey, setReloadKey] = useState(0);
   const [subscribed, setSubscribed] = useState<boolean | null>(null);
   const [subscribePending, setSubscribePending] = useState(false);
   const [subscribeError, setSubscribeError] = useState<string | null>(null);
   const [progress, setProgress] = useState<SeriesReadingProgress | null>(null);
   const [progressState, setProgressState] = useState<ProgressState>("idle");
   const [discover, setDiscover] = useState<DiscoverState>({ kind: "loading" });
-  /* Bumping the key replays the load effects — the retry mechanism for the
-     error branch below. The effects keep their per-run `active` guard. */
-  const [reloadKey, setReloadKey] = useState(0);
-  /* The rail has its own reload: retrying a failed panel must not refetch the
-     work and throw away the reader's scroll position. */
   const [discoverKey, setDiscoverKey] = useState(0);
+
+  const [authorProfile, setAuthorProfile] = useState<ProfileDetail | null>(null);
+  const [followPending, setFollowPending] = useState(false);
+  const [followError, setFollowError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!seriesId) {
@@ -126,7 +81,7 @@ export function PublicSeriesDetailPage() {
       .then((series) => {
         if (!active) return;
         setState({ kind: "ready", series });
-        setSubscribed(typeof series.hasSubscribed === "boolean" ? series.hasSubscribed : null);
+        setSubscribed(series.hasSubscribed ?? null);
       })
       .catch((err: unknown) => {
         if (!active) return;
@@ -137,9 +92,29 @@ export function PublicSeriesDetailPage() {
     };
   }, [seriesId, reloadKey]);
 
+  const seriesAuthorUsername = state.kind === "ready" ? state.series.author.username : null;
+
   useEffect(() => {
-    if (!seriesId || !isAuthenticated) {
-      /* Guests have no private progress and must not ask for it. */
+    if (!seriesAuthorUsername) {
+      setAuthorProfile(null);
+      return;
+    }
+    let active = true;
+    usersApi
+      .getProfile(seriesAuthorUsername)
+      .then((profile) => {
+        if (active) setAuthorProfile(profile);
+      })
+      .catch(() => {
+        if (active) setAuthorProfile(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [seriesAuthorUsername]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !seriesId || state.kind !== "ready") {
       setProgress(null);
       setProgressState("idle");
       return;
@@ -148,68 +123,95 @@ export function PublicSeriesDetailPage() {
     setProgressState("loading");
     seriesApi
       .getReadingProgress(seriesId)
-      .then((data) => {
+      .then((next) => {
         if (!active) return;
-        setProgress(data);
+        setProgress(next);
         setProgressState("ready");
       })
       .catch(() => {
         if (!active) return;
-        /* A failed read degrades to "no resume" — never blocks the work. */
         setProgress(null);
         setProgressState("error");
       });
     return () => {
       active = false;
     };
-  }, [seriesId, isAuthenticated, reloadKey]);
+  }, [isAuthenticated, seriesId, state.kind]);
 
-  /*
-   * Fired in parallel with the work itself: the rail does not need to know
-   * which series we are on to download the catalogue, and waiting for the
-   * series would serialise two independent reads.
-   */
   useEffect(() => {
     let active = true;
     setDiscover({ kind: "loading" });
     seriesApi
-      .listPublic(DISCOVER_LIMIT)
-      .then((items) => {
-        if (!active) return;
-        setDiscover({ kind: "ready", all: items ?? [] });
+      .searchPublic({ limit: 30 })
+      .then((page) => {
+        if (active) setDiscover({ kind: "ready", all: page.items ?? [] });
       })
       .catch(() => {
-        if (!active) return;
-        setDiscover({ kind: "failed" });
+        if (active) setDiscover({ kind: "failed" });
       });
     return () => {
       active = false;
     };
   }, [discoverKey]);
 
-  async function onToggleSubscribe() {
-    if (subscribePending || subscribed === null) return; // duplicate-click guard
-    setSubscribeError(null);
-    // Snapshot + restore, not `!next`. They are the same value here because
-    // this is the only writer, but naming the snapshot makes the invariant
-    // visible: the rollback restores the pre-click state, it does not recompute
-    // it from the state the click produced.
-    const previous = subscribed;
+  const onToggleSubscribe = useCallback(async () => {
+    if (state.kind !== "ready" || subscribed === null || subscribePending) return;
     const next = !subscribed;
-    setSubscribed(next);
     setSubscribePending(true);
+    setSubscribeError(null);
     try {
-      if (next) await seriesApi.subscribe(seriesId);
-      else await seriesApi.unsubscribe(seriesId);
+      if (next) await seriesApi.subscribe(state.series.id);
+      else await seriesApi.unsubscribe(state.series.id);
+      setSubscribed(next);
     } catch {
-      setSubscribed(previous);
-      setSubscribeError(next ? "订阅失败，请重试。" : "取消订阅失败，请重试。");
+      setSubscribeError("订阅状态未能保存，请稍后重试。");
     } finally {
       setSubscribePending(false);
     }
-  }
+  }, [state, subscribed, subscribePending]);
+
+  const handleToggleFollow = useCallback(async () => {
+    if (state.kind !== "ready") return;
+    if (!isAuthenticated) {
+      navigate(`/login?returnTo=${encodeURIComponent(`/series/${state.series.id}`)}`);
+      return;
+    }
+    if (followPending) return;
+    const wasFollowing = authorProfile?.following === true;
+    setFollowError(null);
+    setFollowPending(true);
+    try {
+      if (wasFollowing) {
+        await usersApi.unfollowUser(state.series.author.username);
+      } else {
+        await usersApi.followUser(state.series.author.username);
+      }
+      setAuthorProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              following: !wasFollowing,
+              followerCount: Math.max(0, (prev.followerCount ?? 0) + (wasFollowing ? -1 : 1)),
+            }
+          : prev,
+      );
+    } catch {
+      setFollowError("关注操作未完成，请稍后重试。");
+    } finally {
+      setFollowPending(false);
+    }
+  }, [authorProfile?.following, followPending, isAuthenticated, navigate, state]);
 
   if (state.kind === "loading") return <PageState kind="loading" />;
+  if (state.kind === "unavailable") {
+    return (
+      <PageState
+        kind="empty"
+        title="该星册不存在或尚未公开"
+        description="可能已归档或链接有误。"
+      />
+    );
+  }
   if (state.kind === "error") {
     return (
       <div className="section-gap">
@@ -222,9 +224,6 @@ export function PublicSeriesDetailPage() {
       </div>
     );
   }
-  if (state.kind === "unavailable") {
-    return <PageState kind="empty" title="系列不存在或尚未公开" />;
-  }
 
   const { series } = state;
   const chapters = [...(series.chapters ?? [])].sort((a, b) => a.position - b.position);
@@ -236,13 +235,6 @@ export function PublicSeriesDetailPage() {
     ? `/series/${encodeURIComponent(series.id)}/read?chapter=${encodeURIComponent(resumeArticleId)}`
     : `/series/${encodeURIComponent(series.id)}/read`;
 
-  /*
-   * The position answers "where am I in this work" for every viewer, so it is
-   * never blank: a guest is told the position is not recorded yet, a signed-in
-   * reader with no history is told they have not started. Only the recorded
-   * case names a chapter number — the backend knows the chapter, not the offset
-   * inside it.
-   */
   const positionLine =
     resumeArticleId && resumeIndex !== null
       ? `上次读到第 ${resumeIndex} / ${progress?.chapterCount ?? chapters.length} 章`
@@ -254,381 +246,209 @@ export function PublicSeriesDetailPage() {
             ? "正在读取阅读进度"
             : "尚未开始阅读";
 
-  /*
-   * The bar counts chapters read, so it only exists when a chapter is recorded:
-   * an empty track for a guest would assert 0% progress the backend never made.
-   * No percentage is printed anywhere — the sentence above already says "第 2 / 2
-   * 章", and repeating it as "100%" would say the same thing twice.
-   */
   const resumeChapterCount = resumeIndex !== null ? (progress?.chapterCount ?? chapters.length) : 0;
   const resumePercent =
     resumeIndex !== null && resumeChapterCount > 0
       ? Math.min(100, Math.round((resumeIndex / resumeChapterCount) * 100))
       : null;
 
-  /*
-   * The rail splits one catalogue into two questions: "what else did this
-   * author write" and "what else is worth reading". Both exclude the work we
-   * are already on — offering the current page is not a suggestion.
-   */
   const catalogue = discover.kind === "ready" ? discover.all : [];
   const others = catalogue
     .filter((item) => item.id !== series.id && item.author.username === series.author.username)
     .slice(0, PANEL_ITEM_LIMIT);
-  const related = catalogue
-    .filter((item) => item.id !== series.id && item.author.username !== series.author.username)
-    .slice(0, PANEL_ITEM_LIMIT);
+
+  const relatedPool = catalogue.filter(
+    (item) => item.id !== series.id && item.author.username !== series.author.username,
+  );
+  const sameCategory = series.category
+    ? relatedPool.filter((item) => item.category === series.category)
+    : [];
+  const otherCategory = series.category
+    ? relatedPool.filter((item) => item.category !== series.category)
+    : relatedPool;
+  const related = [...sameCategory, ...otherCategory].slice(0, PANEL_ITEM_LIMIT);
 
   const authorName = authorLabel(series);
   const authorInitial = authorName.replace(/^@/, "").charAt(0).toUpperCase();
 
-  /*
-   * SK1 阅读栏 · H=线 / D=松 / R=错（A §3 的 /series/* 域 PublicSeriesDetail 行）。
-   *
-   * 骨架由 `ArchetypeFrame skeleton="SK1"` 给出 `[measure | 220 侧轨]`：主列被
-   * `--reading-measure` 锁住——那是 SK1 的定义特征（正文宽度固定、是页面主角），
-   * 侧轨交给 `SectionRail` 粘住（`lg:sticky lg:self-start` + 有界 `max-h`）。
-   * 这两件事原来写在 `series-detail.css` 的 `.series-detail-grid`
-   * （`minmax(0,1fr) 351px`、不粘）里，所以本页当时和一个普通两栏页没有区别。
-   *
-   * H=线：页头槽只放面包屑这条**无面**的线；可见标题仍是内容列首块的那个 `<h1>`
-   * （SK1 §1「标题是正文首块、位于内容列上，不作横幅」），也是本路由唯一的 h1。
-   * D=松：`density="loose"` 只负责「作品头 → 章节目录」这一段块间节奏（两个块
-   * 各自已经是独立表面，不需要再加卡面）。
-   * R=错：主列 + 侧轨，侧轨在 `lg` 起粘住并独立滚动。
-   *
-   * 侧轨从页面内的 `<aside className="series-detail-side">` 改成 frame 的 `rail`，
-   * 因为它现在由 `SectionRail` 自己出 landmark（`<aside aria-labelledby>` +
-   * sr-only h2），页面里再套一个 `<aside>` 会让「延伸发现」在无障碍树里出现两次。
-   */
   return (
-    <article className="series-detail-page">
-      <ArchetypeFrame
-        skeleton="SK1"
-        header="line"
-        density="loose"
-        railLabel="延伸发现"
-        headerSlot={
-          <nav aria-label="面包屑" className="series-detail-crumb text-muted-foreground">
-            <Link
-              to="/series"
-              className="focus-ring rounded-sm transition-colors hover:text-accent-strong"
-            >
-              系列广场
-            </Link>
-            <span aria-hidden className="text-border">
-              /
-            </span>
-            <span className="text-foreground">{series.title}</span>
-          </nav>
-        }
-        rail={
-          <div className="series-detail-side">
-            <section className="series-detail-panel" aria-labelledby="series-author-panel">
-              <div className="series-detail-panel-head">
-                <h2
-                  id="series-author-panel"
-                  className="flex items-center gap-2 text-h3 text-primary"
-                >
-                  <PenLine aria-hidden className="h-4 w-4 text-accent-strong" />
-                  创作者的更多系列
-                </h2>
-                <Link
-                  to={`/u/${encodeURIComponent(series.author.username)}`}
-                  className="focus-ring shrink-0 rounded-sm text-caption text-accent-strong hover:underline"
-                >
-                  创作者主页 ↗
-                </Link>
-              </div>
-
-              <div className="mt-[17px] flex items-center gap-3">
-                {series.author.avatar ? (
-                  <img
-                    src={series.author.avatar}
-                    alt=""
-                    className="h-11 w-11 shrink-0 rounded-full border-2 border-card object-cover ring-1 ring-border"
-                  />
-                ) : (
-                  <span
-                    aria-hidden
-                    className="grid h-11 w-11 shrink-0 place-items-center rounded-full border-2 border-card bg-primary text-[length:var(--type-h2)] font-bold leading-none text-primary-foreground ring-1 ring-border"
-                  >
-                    {authorInitial}
-                  </span>
-                )}
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-bold text-primary">{authorName}</div>
-                  <p className="mt-1 text-caption !leading-6 text-muted-foreground">
-                    当前系列创作者 · 更多分享与个人介绍
-                  </p>
-                </div>
-              </div>
-
-              <div aria-live="polite">
-                {discover.kind === "loading" ? (
-                  <p className="mt-4 text-caption text-muted-foreground">正在读取其他系列…</p>
-                ) : discover.kind === "failed" ? (
-                  <EmptyPanel
-                    icon={<AlertCircle className="h-[18px] w-[18px]" />}
-                    tone="error"
-                    title="暂时无法加载，请重试。"
-                    description="创作者信息仍可正常查看。"
-                    onRetry={() => setDiscoverKey((key) => key + 1)}
-                  />
-                ) : others.length === 0 ? (
-                  <EmptyPanel
-                    icon={<Library className="h-[18px] w-[18px]" />}
-                    title="暂时还没有其他公开系列"
-                    description="也可以前往创作者主页，了解更多分享。"
-                  />
-                ) : (
-                  <div className="series-detail-panel-list">
-                    {others.map((item) => (
-                      <WorkRow key={item.id} item={item} subtitle={`共 ${item.chapterCount} 章`} />
-                    ))}
-                  </div>
-                )}
-              </div>
-            </section>
-
-            <section className="series-detail-panel" aria-labelledby="series-related-panel">
-              <div className="series-detail-panel-head items-start">
-                <div className="min-w-0">
-                  <h2
-                    id="series-related-panel"
-                    className="flex items-center gap-2 text-h3 text-primary"
-                  >
-                    <Sparkles aria-hidden className="h-4 w-4 text-accent-strong" />
-                    继续探索
-                  </h2>
-                  {/*
-                    The blurb says what this panel actually is. It reads the public
-                    series list and splits it by author, so there is no relevance
-                    ranking behind the door and the copy must not imply one.
-                  */}
-                  <p className="mt-1 text-caption !leading-6 text-muted-foreground">
-                    发现更多值得阅读的系列。
-                  </p>
-                </div>
-                <Link
-                  to="/series"
-                  className="focus-ring mt-0.5 shrink-0 rounded-sm text-caption text-accent-strong hover:underline"
-                >
-                  全部系列 ↗
-                </Link>
-              </div>
-
-              <div aria-live="polite">
-                {discover.kind === "loading" ? (
-                  <p className="mt-4 text-caption text-muted-foreground">正在读取公开系列…</p>
-                ) : discover.kind === "failed" ? (
-                  <EmptyPanel
-                    icon={<AlertCircle className="h-[18px] w-[18px]" />}
-                    tone="error"
-                    title="暂时无法加载，请重试。"
-                    description="不影响当前系列的阅读。"
-                    onRetry={() => setDiscoverKey((key) => key + 1)}
-                  />
-                ) : related.length === 0 ? (
-                  <EmptyPanel
-                    icon={<Compass className="h-[18px] w-[18px]" />}
-                    title="暂时没有更多公开系列"
-                    description="可以返回系列列表继续浏览。"
-                  />
-                ) : (
-                  <div className="series-detail-panel-list">
-                    {related.map((item) => (
-                      <WorkRow
-                        key={item.id}
-                        item={item}
-                        subtitle={`${authorLabel(item)} · 共 ${item.chapterCount} 章`}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-            </section>
-          </div>
-        }
-      >
-          {/*
-            One band, three columns: the jacket, the facts, the illustration.
-            The illustration is the third column only while there is room for
-            it; below 1290px it becomes a watermark and below 650px it is gone,
-            because at that width it would sit on top of the copy it is meant to
-            warm up.
-          */}
-          <section className="series-detail-head" aria-label="当前系列">
-            <div className="series-detail-cover">
-              <SeriesCover
-                stableKey={`${series.id}:${series.slug}`}
-                title={series.title}
-                variant="jacket"
-              />
+    <article className="pb-10">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-8">
+        {/* 左主列：系列头卡 + 章节目录卡 */}
+        <div className="min-w-0 space-y-6">
+          {/* 系列头卡 */}
+          <section
+            aria-label="当前星册"
+            className="rounded-card border border-border/80 bg-card p-6 sm:p-8"
+          >
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+              <Link
+                to="/series"
+                className="focus-ring inline-flex items-center gap-1 rounded-sm text-caption text-muted-foreground transition-colors hover:text-primary"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
+                <span>返回星册广场</span>
+              </Link>
+              {series.category ? (
+                <span className="rounded-chip border border-border/70 bg-surface-sunken/70 px-2.5 py-0.5 text-caption text-foreground-soft">
+                  {series.category}
+                </span>
+              ) : null}
             </div>
 
-            <div className="series-detail-intro">
-              <p className="eyebrow">星语系列 · SERIES</p>
-
-              <h1 className="series-detail-title font-display text-primary">
-                {series.title}
-              </h1>
-
-              {/* Who wrote it and how long it is are the same kind of fact —
-                  one line, one weight, both true. No lifecycle status is shown:
-                  ACTIVE is not "连载中" and ARCHIVED is not "完结". */}
-              <div className="series-detail-meta text-muted-foreground">
-                <Link
-                  to={`/u/${encodeURIComponent(series.author.username)}`}
-                  className="focus-ring rounded-sm font-semibold text-foreground transition-colors hover:text-accent-strong"
-                >
-                  {authorName}
-                </Link>
-                <span aria-hidden className="text-border">
-                  ·
-                </span>
-                <span className="tabular-nums">{`共 ${chapters.length} 章`}</span>
+            <div className="flex flex-col gap-6 sm:flex-row sm:items-start">
+              <div className="w-[116px] shrink-0 sm:w-[132px]">
+                <SeriesCover
+                  stableKey={`${series.id}:${series.slug}`}
+                  title={series.title}
+                  coverUrl={series.coverUrl}
+                  variant="jacket"
+                />
               </div>
 
-              <p className="series-detail-description text-foreground-soft">
-                {series.description || "该系列暂未提供简介。"}
-              </p>
+              <div className="min-w-0 flex-1">
+                <h1 className="text-h1 leading-tight text-primary">{series.title}</h1>
 
-              <div className="series-detail-actions">
-                {chapters.length > 0 ? (
-                  <Button asChild className="h-10">
-                    <Link to={readHref}>
-                      {resumeArticleId ? "继续阅读" : "开始阅读"}
-                      <ArrowRight aria-hidden className="h-4 w-4" />
-                    </Link>
-                  </Button>
+                <p className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-caption text-muted-foreground">
+                  <Link
+                    to={`/u/${encodeURIComponent(series.author.username)}`}
+                    className="focus-ring rounded-sm font-medium text-foreground-soft transition-colors hover:text-accent-strong"
+                  >
+                    {authorName}
+                  </Link>
+                  <span aria-hidden className="text-border">
+                    ·
+                  </span>
+                  <span className="inline-flex items-center gap-1 tabular-nums">
+                    <BookOpen className="h-3.5 w-3.5 text-foreground-subtle" aria-hidden />
+                    共 {chapters.length} 章
+                  </span>
+                  <span aria-hidden className="text-border">
+                    ·
+                  </span>
+                  <span>{positionLine}</span>
+                </p>
+
+                <p className="mt-3.5 text-meta leading-relaxed text-foreground-soft">
+                  {series.description || "该星册暂未提供简介。"}
+                </p>
+
+                {resumePercent !== null ? (
+                  <div
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={resumeChapterCount}
+                    aria-valuenow={resumeIndex ?? 0}
+                    aria-label={`已读到第 ${resumeIndex} 章，共 ${resumeChapterCount} 章`}
+                    className="mt-4 h-1.5 w-full max-w-sm overflow-hidden rounded-full bg-surface-sunken"
+                  >
+                    <div
+                      className="h-full rounded-full bg-accent transition-all"
+                      style={{ width: `${resumePercent}%` }}
+                    />
+                  </div>
                 ) : null}
 
-                {/* A guest still sees the subscribe slot: it is the second of
-                    two buttons, so it takes the second button's shape rather
-                    than shrinking to a text link next to the primary. */}
-                {!isAuthenticated ? (
-                  <Button asChild variant="outline" className="h-10">
-                    <Link to={`/login?returnTo=${encodeURIComponent(`/series/${series.id}`)}`}>
-                      登录后订阅
-                    </Link>
-                  </Button>
-                ) : subscribed !== null ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-10"
-                    disabled={subscribePending}
-                    aria-pressed={subscribed}
-                    onClick={() => void onToggleSubscribe()}
-                  >
-                    {subscribed ? <Check aria-hidden className="h-4 w-4" /> : null}
-                    {subscribed ? "已订阅" : "订阅系列"}
-                  </Button>
-                ) : (
-                  <span className="text-meta text-muted-foreground">订阅状态不可用</span>
-                )}
-              </div>
+                <div className="mt-5 flex flex-wrap items-center gap-3">
+                  {chapters.length > 0 ? (
+                    <Button asChild className="h-9 px-4">
+                      <Link to={readHref}>
+                        {resumeArticleId ? "继续阅读" : "开始阅读"}
+                        <ArrowRight aria-hidden className="h-4 w-4" />
+                      </Link>
+                    </Button>
+                  ) : null}
 
-              {/* A failed toggle is not a page error: it belongs to the control
-                  that caused it, and it must be announced. */}
-              {subscribeError ? (
-                <p role="alert" className="mt-2 text-meta text-destructive">
-                  {subscribeError}
-                </p>
-              ) : null}
-
-              <p className="series-detail-hint text-muted-foreground">{positionLine}</p>
-
-              {resumePercent !== null ? (
-                <div
-                  role="progressbar"
-                  aria-valuemin={0}
-                  aria-valuemax={resumeChapterCount}
-                  aria-valuenow={resumeIndex ?? 0}
-                  aria-label={`已读到第 ${resumeIndex} 章，共 ${resumeChapterCount} 章`}
-                  className="series-detail-meter"
-                >
-                  <div
-                    className="series-detail-meter-fill"
-                    style={{ width: `${resumePercent}%` }}
-                  />
+                  {!isAuthenticated ? (
+                    <Button asChild variant="outline" className="h-9 px-4">
+                      <Link to={`/login?returnTo=${encodeURIComponent(`/series/${series.id}`)}`}>
+                        登录后订阅
+                      </Link>
+                    </Button>
+                  ) : subscribed !== null ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-9 px-4"
+                      disabled={subscribePending}
+                      aria-pressed={subscribed}
+                      onClick={() => void onToggleSubscribe()}
+                    >
+                      {subscribed ? <Check aria-hidden className="h-4 w-4" /> : null}
+                      {subscribed ? "已订阅" : "订阅星册"}
+                    </Button>
+                  ) : null}
                 </div>
-              ) : null}
-            </div>
 
-            <div className="series-detail-hero-art" aria-hidden="true">
-              <img data-testid="series-reading-nook" src={readingNook} alt="" />
+                {subscribeError ? (
+                  <p role="alert" className="mt-2.5 text-caption text-destructive">
+                    {subscribeError}
+                  </p>
+                ) : null}
+              </div>
             </div>
           </section>
 
-          {/*
-            The catalogue is this page's P0, so it builds its own structure
-            instead of using `PageSection`: a catalogue is not a section of
-            another page's content, and the tokens it needs (title step, meta
-            count, hairline rows inside one card) are used directly.
-          */}
+          {/* 章节目录卡 */}
           <section
             id="series-chapters"
-            className="series-detail-chapters"
             aria-labelledby="series-chapters-heading"
+            className="rounded-card border border-border/80 bg-card p-6 sm:p-8"
           >
-            <div className="series-detail-chapters-head">
-              <h2
-                id="series-chapters-heading"
-                className="text-h2 text-primary"
-              >
-                章节目录
-                <span className="ml-2 text-caption font-normal tabular-nums text-muted-foreground/80">
+            <div className="flex items-center justify-between gap-4 border-b border-border/70 pb-4">
+              <div className="flex items-center gap-2.5">
+                <h2 id="series-chapters-heading" className="text-h2 font-semibold text-primary">
+                  章节目录
+                </h2>
+                <span className="rounded-chip bg-surface-sunken px-2 py-0.5 text-caption tabular-nums text-muted-foreground">
                   {String(chapters.length).padStart(2, "0")} 章
                 </span>
-              </h2>
-              <p className="hidden text-caption text-muted-foreground/80 sm:block">
+              </div>
+              <span className="hidden text-caption text-muted-foreground sm:inline">
                 按作者编排顺序阅读
-              </p>
+              </span>
             </div>
 
             {chapters.length === 0 ? (
-              <PageState kind="empty" title="暂无章节" description="章节发布后会显示在这里。" />
+              <div className="pt-4">
+                <PageState kind="empty" title="暂无章节" description="章节发布后会显示在这里。" />
+              </div>
             ) : (
-              /*
-                Each row is ONE link. The destination is the series reader at
-                that chapter (`?chapter=<articleId>`), so a catalogue entry keeps
-                the reader inside the work and lets them highlight, refresh and
-                share the exact chapter. The ordinal is `aria-hidden` because the
-                title already states it ("第一章"); the resume marker is not, so a
-                screen reader hears where the reader left off.
-              */
-              <ol className="series-detail-chapter-list">
+              <ol className="divide-y divide-border/50">
                 {chapters.map((chapter, index) => {
                   const isResume =
                     resumeArticleId !== null && chapter.articleId === resumeArticleId;
                   return (
-                    <li
-                      key={chapter.id}
-                      className="series-detail-chapter"
-                      data-active={isResume ? "true" : undefined}
-                    >
+                    <li key={chapter.id}>
                       <Link
                         to={`/series/${encodeURIComponent(series.id)}/read?chapter=${encodeURIComponent(chapter.articleId)}`}
-                        className="series-detail-chapter-link focus-ring"
+                        className={cn(
+                          "group focus-ring -mx-3 flex items-center gap-4 rounded-md px-3 py-3.5 transition-colors hover:bg-surface-sunken/70",
+                          isResume && "bg-accent-soft/40",
+                        )}
                       >
-                        <span aria-hidden className="series-detail-ordinal">
+                        <span
+                          aria-hidden
+                          className={cn(
+                            "w-7 shrink-0 text-meta font-semibold tabular-nums",
+                            isResume ? "text-accent-strong" : "text-muted-foreground/60",
+                          )}
+                        >
                           {String(index + 1).padStart(2, "0")}
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block text-h3 text-foreground">
+                          <span className="block truncate text-body font-medium text-primary transition-colors group-hover:text-accent-strong">
                             {chapter.title?.trim() || `第 ${chapter.position} 章`}
                           </span>
-                          {isResume ? (
-                            <span className="series-detail-notice text-accent-strong">
-                              上次阅读
-                            </span>
-                          ) : null}
                         </span>
+                        {isResume ? (
+                          <span className="shrink-0 rounded-chip bg-accent-soft px-2 py-0.5 text-caption font-medium text-accent-strong">
+                            上次阅读
+                          </span>
+                        ) : null}
                         <ChevronRight
                           aria-hidden
-                          className="series-detail-chevron h-5 w-5 text-accent-strong/70"
+                          className="h-4 w-4 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-accent-strong"
                         />
                       </Link>
                     </li>
@@ -636,90 +456,205 @@ export function PublicSeriesDetailPage() {
                 })}
               </ol>
             )}
+          </section>
+        </div>
 
-            {chapters.length > 0 ? (
-              <p className="mt-3 text-caption text-muted-foreground/80">
-                点击章节后，将在系列阅读器中打开对应内容。
+        {/* 右侧 300px 吸顶栏 */}
+        <aside
+          aria-label="作者与延伸发现"
+          className="space-y-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:sticky lg:top-[calc(var(--shell-header-height)+2rem)] lg:self-start lg:max-h-[calc(100vh-var(--shell-header-height)-3rem)] lg:overflow-y-auto"
+        >
+          {/* 作者名片卡 */}
+          <section className="rounded-card border border-border/70 bg-card p-5">
+            <div className="flex items-center gap-3">
+              <Link
+                to={`/u/${encodeURIComponent(series.author.username)}`}
+                aria-hidden="true"
+                tabIndex={-1}
+                className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-accent/10 text-meta font-semibold text-primary ring-1 ring-accent/10"
+              >
+                {series.author.avatar || authorProfile?.avatar ? (
+                  <img
+                    src={series.author.avatar || authorProfile?.avatar || ""}
+                    alt=""
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  authorInitial
+                )}
+              </Link>
+              <div className="min-w-0 flex-1">
+                <Link
+                  to={`/u/${encodeURIComponent(series.author.username)}`}
+                  className="focus-ring block truncate rounded-sm text-meta font-semibold text-primary transition-colors hover:text-accent-strong"
+                >
+                  {authorName}
+                </Link>
+                <p className="truncate text-caption text-muted-foreground">
+                  @{series.author.username}
+                </p>
+              </div>
+            </div>
+
+            {authorProfile?.bio ? (
+              <p className="mt-3 line-clamp-2 text-caption leading-relaxed text-foreground-soft">
+                {authorProfile.bio}
+              </p>
+            ) : null}
+
+            <div className="mt-4 grid grid-cols-3 divide-x divide-border/60 rounded-md bg-surface-sunken/60 py-2 text-center">
+              <div>
+                <div className="text-caption font-semibold tabular-nums text-primary">
+                  {authorProfile?.articleCount ?? "—"}
+                </div>
+                <div className="text-[11px] text-muted-foreground">文章</div>
+              </div>
+              <div>
+                <div className="text-caption font-semibold tabular-nums text-primary">
+                  {authorProfile?.seriesCount ?? "—"}
+                </div>
+                <div className="text-[11px] text-muted-foreground">星册</div>
+              </div>
+              <div>
+                <div className="text-caption font-semibold tabular-nums text-primary">
+                  {authorProfile?.followerCount ?? "—"}
+                </div>
+                <div className="text-[11px] text-muted-foreground">粉丝</div>
+              </div>
+            </div>
+
+            {authorProfile?.owner !== true ? (
+              <Button
+                type="button"
+                size="sm"
+                variant={authorProfile?.following ? "outline" : "default"}
+                className="mt-4 w-full"
+                disabled={followPending}
+                onClick={() => void handleToggleFollow()}
+              >
+                {authorProfile?.following ? "已关注" : "关注作者"}
+              </Button>
+            ) : null}
+
+            {followError ? (
+              <p role="alert" className="mt-2 text-caption text-destructive">
+                {followError}
               </p>
             ) : null}
           </section>
-      </ArchetypeFrame>
+
+          {/* 单卡双区：TA 的其他系列 + 继续探索 */}
+          <section className="overflow-hidden rounded-card border border-border/70 bg-card">
+            <div className="p-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="flex items-center gap-1.5 text-caption font-medium tracking-[0.06em] text-muted-foreground">
+                  <PenLine className="h-3.5 w-3.5 text-accent-strong" aria-hidden />
+                  <span>创作者的更多星册</span>
+                </h2>
+                <Link
+                  to={`/u/${encodeURIComponent(series.author.username)}`}
+                  className="focus-ring shrink-0 rounded-sm text-caption text-muted-foreground transition-colors hover:text-accent-strong"
+                >
+                  主页 ↗
+                </Link>
+              </div>
+
+              {discover.kind === "loading" ? (
+                <p className="mt-3 text-caption text-muted-foreground">加载中…</p>
+              ) : discover.kind === "failed" ? (
+                <div className="mt-3 flex items-center justify-between gap-2 text-caption text-muted-foreground">
+                  <span>加载失败</span>
+                  <button
+                    type="button"
+                    onClick={() => setDiscoverKey((k) => k + 1)}
+                    className="text-accent-strong hover:underline"
+                  >
+                    重试
+                  </button>
+                </div>
+              ) : others.length === 0 ? (
+                <p className="mt-3 text-caption text-muted-foreground">暂无其他公开星册</p>
+              ) : (
+                <div className="mt-2.5 divide-y divide-border/50">
+                  {others.map((item) => (
+                    <WorkRow key={item.id} item={item} subtitle={`共 ${item.chapterCount} 章`} />
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="border-t border-border-strong/35 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="flex items-center gap-1.5 text-caption font-medium tracking-[0.06em] text-muted-foreground">
+                  <Sparkles className="h-3.5 w-3.5 text-accent-strong" aria-hidden />
+                  <span>继续探索</span>
+                </h2>
+                <Link
+                  to="/series"
+                  className="focus-ring shrink-0 rounded-sm text-caption text-muted-foreground transition-colors hover:text-accent-strong"
+                >
+                  全部 ↗
+                </Link>
+              </div>
+
+              {discover.kind === "loading" ? (
+                <p className="mt-3 text-caption text-muted-foreground">加载中…</p>
+              ) : discover.kind === "failed" ? (
+                <div className="mt-3 flex items-center justify-between gap-2 text-caption text-muted-foreground">
+                  <span>加载失败</span>
+                  <button
+                    type="button"
+                    onClick={() => setDiscoverKey((k) => k + 1)}
+                    className="text-accent-strong hover:underline"
+                  >
+                    重试
+                  </button>
+                </div>
+              ) : related.length === 0 ? (
+                <p className="mt-3 text-caption text-muted-foreground">暂无更多公开星册</p>
+              ) : (
+                <div className="mt-2.5 divide-y divide-border/50">
+                  {related.map((item) => (
+                    <WorkRow
+                      key={item.id}
+                      item={item}
+                      subtitle={`${authorLabel(item)} · ${item.chapterCount} 章`}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
+        </aside>
+      </div>
     </article>
   );
 }
 
-/**
- * One series in a rail panel: the cover, the title, one supporting line.
- *
- * The whole row is the link — there is no nested control — and the cover is
- * the shared `SeriesCover` poster, so a series wears the same jacket here as it
- * does in the plaza and in the panel's own head.
- */
 function WorkRow({ item, subtitle }: { item: PublicSeriesSummary; subtitle: string }) {
   return (
     <Link
       to={`/series/${encodeURIComponent(item.id)}`}
       data-testid="series-rail-item"
-      className="series-detail-work-row group focus-ring rounded-sm"
+      className="group focus-ring flex items-center gap-3 py-2.5 first:pt-1 last:pb-0"
     >
       <SeriesCover
         stableKey={`${item.id}:${item.slug}`}
         title={item.title}
+        coverUrl={item.coverUrl}
         variant="poster"
-        className="w-[41px]"
+        className="w-[38px] shrink-0"
       />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-meta font-bold text-primary transition-colors group-hover:text-accent-strong">
+        <span className="block truncate text-meta font-medium text-primary transition-colors group-hover:text-accent-strong">
           {item.title}
         </span>
-        <span className="mt-1 block truncate text-caption text-muted-foreground">{subtitle}</span>
+        <span className="mt-0.5 block truncate text-caption text-muted-foreground">{subtitle}</span>
       </span>
-      <span aria-hidden className="shrink-0 pl-1 text-[length:var(--type-h2)] leading-none text-muted-foreground/60">
-        ›
-      </span>
+      <ChevronRight
+        aria-hidden
+        className="h-4 w-4 shrink-0 text-muted-foreground/50 transition-transform group-hover:translate-x-0.5 group-hover:text-accent-strong"
+      />
     </Link>
-  );
-}
-
-/**
- * A rail panel with nothing to show.
- *
- * Two different things wear the same box: "there is nothing here" (a dashed
- * neutral frame — the shelf is empty) and "this could not be read" (a warmer
- * frame and a retry, because the difference matters to a reader deciding
- * whether to refresh). Neither is a page error, so neither uses `PageState`.
- */
-function EmptyPanel({
-  icon,
-  tone,
-  title,
-  description,
-  onRetry,
-}: {
-  icon: ReactNode;
-  tone?: "error";
-  title: string;
-  description: string;
-  onRetry?: () => void;
-}) {
-  return (
-    <div className="series-detail-blank" data-tone={tone} role={tone ? "alert" : "status"}>
-      <span aria-hidden className="series-detail-blank-icon">
-        {icon}
-      </span>
-      <strong className="block text-meta font-semibold text-primary">{title}</strong>
-      <p className="mx-auto mt-[7px] max-w-[25ch] text-caption !leading-7 text-muted-foreground">
-        {description}
-      </p>
-      {onRetry ? (
-        <button
-          type="button"
-          onClick={onRetry}
-          className="focus-ring mt-2.5 rounded-lg border border-accent-line bg-card px-3.5 py-2 text-caption text-accent-strong transition-colors hover:border-accent/60"
-        >
-          重试加载
-        </button>
-      ) : null}
-    </div>
   );
 }

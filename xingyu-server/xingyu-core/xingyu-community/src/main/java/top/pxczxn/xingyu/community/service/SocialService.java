@@ -25,6 +25,7 @@ import top.pxczxn.xingyu.community.mapper.UserFollowMapper;
 import top.pxczxn.xingyu.community.mapper.TopicFollowMapper;
 import top.pxczxn.xingyu.community.mapper.SearchDocumentMapper;
 import top.pxczxn.xingyu.community.config.CommunityProperties;
+import top.pxczxn.xingyu.community.support.ProfileSettingsSupport;
 import top.pxczxn.xingyu.community.support.TokenSupport;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -441,6 +442,7 @@ public class SocialService {
                 .id(comment.getId())
                 .authorId(comment.getAuthorId())
                 .authorUsername(profile == null ? null : profile.getUsername())
+                .authorAvatar(ProfileSettingsSupport.resolveAvatar(profile))
                 .parentId(comment.getParentId())
                 .body(comment.getBody())
                 .createdAt(comment.getCreatedAt())

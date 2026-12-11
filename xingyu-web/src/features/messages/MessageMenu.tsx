@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ChevronLeft, Mail } from "lucide-react";
+import { Bookmark, ChevronLeft, Mail, PenLine, Search } from "lucide-react";
+import { buttonVariants } from "@/components/ui/button";
 import { setMessagePanelFocus, subscribeMessagePanel } from "./message-panel-focus";
 import { conversationLabel, type ChatMessage, type Conversation } from "@/api/messages/messages.types";
 import { HeaderMenu } from "@/components/shared/HeaderMenu";
@@ -113,11 +114,14 @@ export function MessageMenu() {
       bodyClassName={PANEL_BODY}
       headerAction={
         view === "list" ? (
+          /* 2026-12-08：与面板底部工具统一为同形态幽灵按钮 + 图标，
+             可访问名「新建」保留（测试钉住）。 */
           <button
             type="button"
-            className="focus-ring shrink-0 text-meta text-accent-strong hover:underline"
+            className={buttonVariants({ variant: "ghost", size: "sm", className: "focus-ring shrink-0 gap-1.5 text-meta" })}
             onClick={() => setView("compose")}
           >
+            <PenLine className="h-3.5 w-3.5" aria-hidden />
             新建
           </button>
         ) : (
@@ -133,22 +137,25 @@ export function MessageMenu() {
       }
       footer={
         view === "list" ? (
-          <div className="flex items-center gap-4">
+          /* 面板工具统一：三个动作同形态、同字号、同间距，靠图标区分语义。 */
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
-              className="focus-ring text-meta text-foreground hover:underline"
+              className={buttonVariants({ variant: "ghost", size: "sm", className: "focus-ring gap-1.5 text-meta" })}
               onClick={() => {
                 setSearchQuery("");
                 setView("search");
               }}
             >
+              <Search className="h-3.5 w-3.5" aria-hidden />
               搜索消息
             </button>
             <Link
               to="/messages/saved"
-              className="focus-ring text-meta text-muted-foreground hover:text-foreground hover:underline"
+              className={buttonVariants({ variant: "ghost", size: "sm", className: "focus-ring gap-1.5 text-meta" })}
               onClick={() => setOpen(false)}
             >
+              <Bookmark className="h-3.5 w-3.5" aria-hidden />
               收藏
             </Link>
           </div>
@@ -173,7 +180,21 @@ export function MessageMenu() {
             </div>
           ) : null}
           {conversationsStatus === "ready" && items.length === 0 ? (
-            <p className="px-4 py-8 text-center text-meta text-muted-foreground">还没有私信</p>
+            /* 空态是邀请：说清现状，再给一条能走的路（可访问名「还没有私信」保留）。 */
+            <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
+              <span className="grid h-10 w-10 place-items-center rounded-full bg-surface-sunken text-foreground-soft">
+                <Mail className="h-5 w-5" aria-hidden />
+              </span>
+              <p className="text-meta text-foreground-soft">还没有私信</p>
+              <p className="text-caption text-foreground-soft">从创作者主页发起对话，消息会出现在这里。</p>
+              <Link
+                to="/creators"
+                className={buttonVariants({ variant: "outline", size: "sm", className: "focus-ring mt-1" })}
+                onClick={() => setOpen(false)}
+              >
+                去认识创作者
+              </Link>
+            </div>
           ) : null}
           {conversationsStatus === "ready" && items.length > 0 ? (
             <ul className="divide-y divide-border">

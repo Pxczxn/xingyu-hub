@@ -22,6 +22,13 @@ public interface SeriesMapper extends BaseMapper<Series> {
     List<Series> listByOwnerId(String ownerId);
 
     @Select("""
+            SELECT * FROM series
+            WHERE owner_id = #{ownerId} AND title = #{title}
+            LIMIT 1
+            """)
+    Series findByOwnerIdAndTitle(@Param("ownerId") String ownerId, @Param("title") String title);
+
+    @Select("""
             <script>
             SELECT * FROM series
             WHERE owner_id IN
@@ -111,6 +118,90 @@ public interface SeriesMapper extends BaseMapper<Series> {
             </script>
             """)
     long countPublic(@Param("keyword") String keyword);
+
+    @Select("""
+            <script>
+            SELECT s.* FROM series s
+            INNER JOIN community_profile p ON p.user_id = s.owner_id
+            <if test="sort == 'hot'">
+              LEFT JOIN (
+                SELECT series_id, COUNT(*) AS sub_cnt FROM series_subscription GROUP BY series_id
+              ) sub ON sub.series_id = s.id
+            </if>
+            <if test="sort == 'chapters'">
+              LEFT JOIN (
+                SELECT series_id, COUNT(*) AS ch_cnt FROM series_chapter GROUP BY series_id
+              ) ch ON ch.series_id = s.id
+            </if>
+            WHERE s.status = 'ACTIVE'
+            <if test="ownerId != null">
+              AND s.owner_id = #{ownerId}
+            </if>
+            <if test="category != null">
+              AND s.category = #{category}
+            </if>
+            <if test="keyword != null">
+              AND (s.title LIKE CONCAT('%', #{keyword}, '%') ESCAPE '!'
+                OR s.description LIKE CONCAT('%', #{keyword}, '%') ESCAPE '!'
+                OR p.username LIKE CONCAT('%', #{keyword}, '%') ESCAPE '!'
+                OR p.display_name LIKE CONCAT('%', #{keyword}, '%') ESCAPE '!')
+            </if>
+            <if test="sort == 'latest' and cursorUpdatedAt != null">
+              AND (s.updated_at &lt; #{cursorUpdatedAt}
+                   OR (s.updated_at = #{cursorUpdatedAt} AND s.id &lt; #{cursorId}))
+            </if>
+            <choose>
+              <when test="sort == 'hot'">
+                ORDER BY COALESCE(sub.sub_cnt, 0) DESC, s.updated_at DESC, s.id DESC
+              </when>
+              <when test="sort == 'chapters'">
+                ORDER BY COALESCE(ch.ch_cnt, 0) DESC, s.updated_at DESC, s.id DESC
+              </when>
+              <otherwise>
+                ORDER BY s.updated_at DESC, s.id DESC
+              </otherwise>
+            </choose>
+            LIMIT #{limit}
+            </script>
+            """)
+    List<Series> searchPublicFiltered(
+            @Param("keyword") String keyword,
+            @Param("ownerId") String ownerId,
+            @Param("category") String category,
+            @Param("sort") String sort,
+            @Param("cursorUpdatedAt") Instant cursorUpdatedAt,
+            @Param("cursorId") String cursorId,
+            @Param("limit") int limit);
+
+    @Select("""
+            <script>
+            SELECT COUNT(*) FROM series s
+            INNER JOIN community_profile p ON p.user_id = s.owner_id
+            WHERE s.status = 'ACTIVE'
+            <if test="category != null">
+              AND s.category = #{category}
+            </if>
+            <if test="keyword != null">
+              AND (s.title LIKE CONCAT('%', #{keyword}, '%') ESCAPE '!'
+                OR s.description LIKE CONCAT('%', #{keyword}, '%') ESCAPE '!'
+                OR p.username LIKE CONCAT('%', #{keyword}, '%') ESCAPE '!'
+                OR p.display_name LIKE CONCAT('%', #{keyword}, '%') ESCAPE '!')
+            </if>
+            </script>
+            """)
+    long countPublicFiltered(@Param("keyword") String keyword, @Param("category") String category);
+
+    @Select("""
+            SELECT s.category AS name, COUNT(*) AS cnt
+            FROM series s
+            INNER JOIN community_profile p ON p.user_id = s.owner_id
+            WHERE s.status = 'ACTIVE'
+              AND s.category IS NOT NULL
+              AND s.category <> ''
+            GROUP BY s.category
+            ORDER BY cnt DESC, s.category ASC
+            """)
+    List<java.util.Map<String, Object>> listPublicCategories();
 
     @Select("""
             SELECT * FROM series

@@ -45,8 +45,8 @@ const topicPressureItems: TopicSummary[] = Array.from({ length: 20 }, (_, index)
 const seriesPressureItems: PublicSeriesSummary[] = Array.from({ length: 24 }, (_, index) => ({
   id: `pressure-series-${index}`,
   slug: `pressure-series-${index}`,
-  title: `连续阅读路径 ${index}：一个较长的系列标题`,
-  description: "用于验证系列目录在 24 条数据和较长描述下不会出现布局溢出。",
+  title: `连续阅读路径 ${index}：一个较长的星册标题`,
+  description: "用于验证星册目录在 24 条数据和较长描述下不会出现布局溢出。",
   chapterCount: index + 1,
   author: { username: `author-${index}`, displayName: `作者 ${index}`, avatar: null },
 }));

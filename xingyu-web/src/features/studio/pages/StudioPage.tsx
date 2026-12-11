@@ -1,6 +1,27 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, PenLine } from "lucide-react";
+import {
+  ArrowRight,
+  BarChart3,
+  ChevronDown,
+  FileText,
+  Heart,
+  Layers,
+  Library,
+  MessageSquare,
+  PenLine,
+  Plus,
+  Settings2,
+  User,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import type { ContentSummary } from "@/api/common.types";
 import { homeApi } from "@/api/home/home.api";
 import { meInsightsApi } from "@/api/moments/moments.api";
@@ -12,108 +33,53 @@ import {
   submissionStatusLabel,
   submissionTitle,
 } from "@/api/submissions/submissions.types";
-import { ArchetypeFrame } from "@/components/layout";
 import { useAuth } from "@/features/auth/auth.store";
-import { formatArticleTime } from "@/features/studio/content-list";
+import { formatRelativeTime } from "@/lib/relative-time";
 import { staggerDelay } from "@/lib/stagger";
 
-/*
- * Creation studio — entry hub.
- * Access is protected by the RequireAuth guard in the router (raised to the
- * pathless parent in 批次 06), so this page only renders for signed-in users.
- *
- * 骨架迁移（批次 D）：SK3 控制台 · H 壳 / D 松 / R 齐
- * ------------------------------------------------
- *   SK3  `ArchetypeFrame skeleton="SK3"` 给出控制台栅格。这一页不传 `rail`，
- *        于是 frame 走 `SOLO.SK3`（单列、与内容列同宽同边）—— 那就是 R=齐。
- *   H=壳  `WorkbenchShell.tsx:15-29` 明写它只渲染 `[StudioNav | Outlet]`、
- *        **不输出任何 heading**（并被 `studio-2n-routes.test.tsx` 的反向断言钉住）。
- *        因此本页不能靠壳层拿标题，必须自己给恰好 1 个 `h1`；而 B 类壳的意义
- *        是「首块即内容」，视觉上不设大标题位，所以这个 h1 是 `sr-only`
- *        （A §7.2 / A §7.4 判定 5′，样板见 `StudioAnalyticsPage.tsx:164`）。
- *   D=松  每个可独立理解的东西是一张独立卡面，首屏不超过 3 块；卡内 padding 与
- *        卡间距走 `--density-card-pad` / `--density-list-gap`，由 frame 的
- *        `density="loose"` 重新指向 24 / 16 —— 也就是说 D 轴是这套变量在生效，
- *        不是各页各写一套数字（B §2 三档表是唯一来源）。
- *
- * 页面结构（P0 → P3）保持不变，这一批只改呈现层：
- *
- *   P0  继续创作 (most recent draft) + 写新文章  — same band, side by side
- *   P1  待处理事项 — compact rows, only when there is something waiting
- *   P2  数据概览 — one line of numbers, not six stat cards
- *   P3  (功能入口) — deliberately ABSENT, see the note at the foot of the file
- *
- * ⚠️ THREE INDEPENDENT READS, THREE INDEPENDENT DEGRADATIONS.
- * `getMyHome` / `listMine` / `meInsights` are fired in parallel and each keeps
- * its own state. A failed submissions list must not blank the draft card, and a
- * failed insights call must not blank either. This is the discipline
- * StudioAnalyticsPage documents for its secondary source, applied to all three.
- *
- * ⚠️ A FAILED READ SAYS SO. "loading" renders nothing (transient — announcing
- * it makes the page flicker), "error" renders a sentence naming what could not
- * be read. Folding the two together would make "you have nothing" and "we could
- * not find out" look identical, which is the exact Legacy failure the analytics
- * page was rewritten to fix.
- *
- * 2026-10-13 (批次 06, 设计方案 §3.6) — TASK-DRIVEN, not a card matrix. The page
- * used to be a welcome banner followed by SIX identical cards, one per
- * destination; a studio hub is opened to DO something, so it is ordered by what
- * the reader came to do and the six destinations stay in `StudioNav`.
- */
-
-/** A remote read in one of exactly three states. See the degradation note above. */
 type Remote<T> = { kind: "loading" } | { kind: "error" } | { kind: "ready"; data: T };
 
-/** 数据概览的四格。放在量化带上而不是六张卡：同一把尺子才可比（SK3 的量化带）。 */
-const OVERVIEW: ReadonlyArray<{ key: keyof InsightsView; label: string; unit?: string }> = [
-  // 口径：articleCount 只算 PUBLISHED（draftCount 才是 DRAFT，且含回收站），
-  // 所以这里不摆草稿数 —— 同一页里出现两个不同口径的「文章数」比少一个数字更糟。
-  // 完整六个数字在 /studio/analytics。
-  { key: "articleCount", label: "已发布文章", unit: "篇" },
-  { key: "likeCount", label: "获得喜欢" },
-  { key: "commentCount", label: "收到评论" },
-  { key: "followerCount", label: "粉丝" },
+const OVERVIEW: ReadonlyArray<{
+  key: keyof InsightsView;
+  label: string;
+  unit?: string;
+  icon: LucideIcon;
+}> = [
+  { key: "articleCount", label: "已发布文章", unit: "篇", icon: FileText },
+  { key: "likeCount", label: "获得喜欢", icon: Heart },
+  { key: "commentCount", label: "收到评论", icon: MessageSquare },
+  { key: "followerCount", label: "粉丝", icon: Users },
 ];
 
-/**
- * Empty-string titles are real: `HomeService` falls back to 「未命名草稿」 only
- * when the draft ROW is missing, and `draft.getTitle()` itself can still be
- * blank. Never render an empty heading.
- */
 function draftTitle(draft: ContentSummary): string {
   return draft.title?.trim() || "未命名草稿";
 }
 
-/** 松档卡面：白底 + 1px 发丝线，E0 无阴影（B §3 判据 2/3 —— 文档流内的卡永远不带 E1）。 */
-const SURFACE = "rounded-card border border-border/70 bg-card p-[var(--density-card-pad)]";
+function formatUpdatedLabel(value: string | null | undefined): string | null {
+  const trimmed = value?.trim();
+  if (!trimmed) return null;
+  return formatRelativeTime(trimmed) ?? trimmed;
+}
 
 export function StudioPage() {
   const { user } = useAuth();
 
-  const [draft, setDraft] = useState<Remote<ContentSummary | null>>({ kind: "loading" });
+  const [drafts, setDrafts] = useState<Remote<ContentSummary[]>>({ kind: "loading" });
   const [pending, setPending] = useState<Remote<ReviewSubmissionDetailView[]>>({ kind: "loading" });
   const [insights, setInsights] = useState<Remote<InsightsView>>({ kind: "loading" });
 
   useEffect(() => {
     let active = true;
 
-    // P0 source. `draftArticles` is filtered to active-lifecycle DRAFT rows and
-    // ordered `updated_at DESC` server-side (ArticleMapper.listByOwnerId), so
-    // index 0 IS the most recently edited draft — no client-side sorting.
     homeApi
       .getMyHome()
       .then((home) => {
-        if (active) setDraft({ kind: "ready", data: home.draftArticles[0] ?? null });
+        if (active) setDrafts({ kind: "ready", data: home.draftArticles ?? [] });
       })
       .catch(() => {
-        if (active) setDraft({ kind: "error" });
+        if (active) setDrafts({ kind: "error" });
       });
 
-    // P1 source. NOT `getMyHome().pendingActions`: that array holds one entry
-    // per IN_REVIEW article with a hardcoded title 「文章审核中」, no id, and
-    // `href="/studio/reviewing"` — a route this app does not have. See
-    // home.types.ts. Submissions carry the real title, a real id and a live
-    // destination.
     submissionsApi
       .listMine()
       .then((rows) => {
@@ -123,7 +89,6 @@ export function StudioPage() {
         if (active) setPending({ kind: "error" });
       });
 
-    // P2 source. Secondary by definition: its failure degrades to one sentence.
     meInsightsApi
       .get()
       .then((data) => {
@@ -138,198 +103,313 @@ export function StudioPage() {
     };
   }, []);
 
-  const recentDraft = draft.kind === "ready" ? draft.data : null;
-  const draftUpdatedAt = recentDraft?.updatedAt?.trim();
-  // PENDING only — a decided submission is not "待处理". Empty ⇒ the whole
-  // band is not rendered (see below).
+  const recentDrafts = drafts.kind === "ready" ? drafts.data.slice(0, 3) : [];
+  const primaryDraft = recentDrafts[0] ?? null;
+  const secondaryDrafts = recentDrafts.slice(1);
   const waiting =
     pending.kind === "ready" ? pending.data.filter((item) => isSubmissionPending(item.status)) : [];
 
   return (
-    <ArchetypeFrame skeleton="SK3" header="shell" density="loose">
-      {/* B 类壳：壳层没有 heading，页内必须恰好 1 个。视觉首块仍然是内容。 */}
-      <h1 id="studio-title" className="sr-only">
-        创作中心
-      </h1>
-
-      {/* ── P0 · 继续创作 + 新建 ─────────────────────────────────────────── */}
-      <section className="flex flex-col gap-[var(--density-list-gap)]" aria-labelledby="studio-title">
-        <p className="max-w-prose text-meta leading-6 text-muted-foreground">
-          {user?.username ? `${user.username}，欢迎回来。` : "欢迎回来。"}
-          在这里管理你的文章、系列与投稿。
-        </p>
-
-        <div className="grid gap-[var(--density-grid-gap)] lg:grid-cols-[minmax(0,1fr)_minmax(0,272px)]">
-          {draft.kind === "loading" ? (
-            <div className={`flex flex-col justify-center ${SURFACE}`}>
-              <p className="text-meta text-muted-foreground" role="status">
-                正在读取草稿…
-              </p>
-            </div>
-          ) : draft.kind === "error" ? (
-            <div
-              className={`flex flex-col justify-center gap-1.5 ${SURFACE}`}
-              data-testid="draft-unavailable"
-            >
-              <p className="eyebrow">继续创作</p>
-              <p className="text-meta leading-6 text-muted-foreground">
-                暂时无法读取你的草稿，因此这里不显示最近编辑的一篇。你仍然可以直接写新文章。
-              </p>
-            </div>
-          ) : recentDraft ? (
-            // Whole card is the target. The action inside is a <span> styled as a
-            // button — an <a> cannot nest inside an <a>.
-            //
-            // 这一张卡是整屏唯一「可点/继续」的独立卡面，所以给它唯一的强调面
-            // （`bg-muted` 底 + 更实的边），而不是给页头调色。B §4：强调只做
-            // 功能性的指示，不做整块彩色。
-            <Link
-              to={`/studio/content/${encodeURIComponent(recentDraft.id)}`}
-              className="group card-lift focus-ring flex flex-col justify-between gap-4 rounded-card border border-border-strong/40 bg-muted/60 p-[var(--density-card-pad)] transition-colors hover:border-border-strong/70"
-            >
-              <div className="flex min-w-0 flex-col gap-1.5">
-                <p className="eyebrow">继续创作</p>
-                <p className="text-h3 break-words text-primary">{draftTitle(recentDraft)}</p>
-                {draftUpdatedAt ? (
-                  <p className="text-meta text-muted-foreground">
-                    最近更新于 {formatArticleTime(draftUpdatedAt)}
-                  </p>
-                ) : null}
-              </div>
-              <span className="inline-flex w-fit items-center gap-1.5 rounded-chip border border-border-strong/50 bg-card px-3 py-1.5 text-meta font-medium text-primary">
-                继续编辑
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden />
-              </span>
-            </Link>
-          ) : (
-            <div className={`flex flex-col justify-center gap-1.5 border-dashed ${SURFACE}`}>
-              <p className="eyebrow">继续创作</p>
-              <p className="text-meta leading-6 text-muted-foreground">
-                还没有草稿。写下第一篇文章，它会出现在这里。
-              </p>
-            </div>
-          )}
-
-          <div className={`flex flex-col justify-center gap-4 ${SURFACE}`}>
-            <p className="text-meta leading-6 text-muted-foreground">
-              从一张空白页开始，写好后再决定什么时候提交。
+    <div className="flex flex-col gap-6">
+      {/* ── 顶卡：欢迎头 + 4 格核心数据 ─────────────────────────────────── */}
+      <section
+        aria-labelledby="studio-title"
+        className="overflow-hidden rounded-card border border-border/70 bg-card"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-5 sm:px-6">
+          <div className="min-w-0">
+            <h1 id="studio-title" className="text-h2 font-semibold text-primary">
+              星坊
+            </h1>
+            <p className="mt-1 text-meta text-muted-foreground">
+              {user?.username ? `${user.username}，欢迎回来` : "欢迎回来"}
             </p>
-            <Link
-              to="/studio/content/new"
-              className="focus-ring inline-flex items-center justify-center gap-2 rounded-control bg-primary px-4 py-2.5 text-meta font-medium text-primary-foreground transition-colors hover:bg-primary-hover"
-            >
-              <PenLine className="h-4 w-4" aria-hidden />
-              写新文章
-            </Link>
           </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  className="focus-ring inline-flex items-center gap-1.5 rounded-control bg-primary px-4 py-2 text-meta font-medium text-primary-foreground transition-colors hover:bg-primary-hover"
+                >
+                  <Plus className="h-4 w-4" aria-hidden />
+                  新建
+                  <ChevronDown className="h-3.5 w-3.5 opacity-80" aria-hidden />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-40">
+                <DropdownMenuItem asChild>
+                  <Link to="/studio/content/new" className="flex items-center gap-2">
+                    <PenLine className="h-4 w-4" aria-hidden />
+                    写新文章
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link to="/studio/series/new" className="flex items-center gap-2">
+                    <Layers className="h-4 w-4" aria-hidden />
+                    创建星册
+                  </Link>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+
+        <div className="border-t border-border/60">
+          {insights.kind === "ready" ? (
+            <ul
+              aria-label="数据概览"
+              className="grid grid-cols-2 gap-px bg-border/60 sm:grid-cols-4"
+            >
+              {OVERVIEW.map((metric) => {
+                const Icon = metric.icon;
+                return (
+                  <li key={metric.key} className="bg-card px-5 py-4">
+                    <div className="flex items-center gap-1.5 text-caption text-muted-foreground">
+                      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                      <span>{metric.label}</span>
+                    </div>
+                    <p className="mt-1.5 flex items-baseline gap-1">
+                      <span className="text-h2 font-semibold tabular-nums text-primary">
+                        {insights.data[metric.key]}
+                      </span>
+                      {metric.unit ? (
+                        <span className="text-caption text-muted-foreground">{metric.unit}</span>
+                      ) : null}
+                    </p>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : insights.kind === "error" ? (
+            <p
+              className="px-5 py-4 text-meta text-muted-foreground sm:px-6"
+              data-testid="insights-unavailable"
+            >
+              暂时无法读取数据概览。
+            </p>
+          ) : (
+            <p className="px-5 py-4 text-meta text-muted-foreground sm:px-6" role="status">
+              正在读取数据…
+            </p>
+          )}
         </div>
       </section>
 
-      {/* ── P1 · 待处理事项 ─────────────────────────────────────────────── */}
-      {pending.kind === "error" ? (
-        <p className="text-meta text-muted-foreground" data-testid="pending-unavailable">
-          暂时无法读取审核进度，因此这里不显示待处理事项。
-        </p>
-      ) : waiting.length > 0 ? (
-        <section
-          className="flex flex-col gap-[var(--density-heading-gap)]"
-          aria-labelledby="studio-pending-title"
-        >
-          <h2 id="studio-pending-title" className="section-heading">
-            待处理事项
-          </h2>
-          <ul
-            aria-label="待处理事项"
-            className="flex list-none flex-col gap-[var(--density-list-gap)] p-0"
+      {/* ── 主体两栏：左（继续创作 + 待处理事项），右（快速入口） ──────────── */}
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_272px]">
+        <div className="flex min-w-0 flex-col gap-6">
+          {/* 继续创作 */}
+          <section
+            aria-labelledby="studio-drafts-title"
+            className="rounded-card border border-border/70 bg-card p-5 sm:p-6"
           >
-            {waiting.map((item, index) => (
-              <li
-                key={item.id}
-                className="animate-rise-in flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-control border border-border/70 bg-card px-4 py-3"
-                /* Inline, not a class: `animate-rise-in` resets `animation-delay`
-                   whenever both land on the same element (lib/stagger.ts). */
-                style={{ animationDelay: staggerDelay(index) }}
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <h2 id="studio-drafts-title" className="text-h3 font-semibold text-primary">
+                继续创作
+              </h2>
+              <Link
+                to="/studio/content?tab=drafts"
+                className="focus-ring inline-flex items-center gap-1 rounded-sm text-caption text-muted-foreground transition-colors hover:text-accent-strong"
               >
-                <span className="min-w-0 truncate text-meta text-primary">
-                  {submissionTitle(item)}
-                </span>
-                <span className="flex shrink-0 items-center gap-3 text-caption text-muted-foreground">
-                  <span className="rounded-pill border border-border px-2 py-0.5">
-                    {submissionStatusLabel(item.status)}
-                  </span>
-                  <Link
-                    to={`/studio/submissions/${encodeURIComponent(item.id)}`}
-                    className="focus-ring rounded-sm text-accent-strong hover:underline"
-                  >
-                    查看详情
-                  </Link>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+                管理草稿
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+              </Link>
+            </div>
 
-      {/* ── P2 · 数据概览 ───────────────────────────────────────────────── */}
-      <section
-        className="flex flex-col gap-[var(--density-heading-gap)]"
-        aria-labelledby="studio-insights-title"
-      >
-        <h2 id="studio-insights-title" className="section-heading">
-          数据概览
-        </h2>
-        {insights.kind === "ready" ? (
-          /* SK3 的量化带：一个面、被发丝线切开的格子（`gap-px` 压在边框色的底上，
-             列数怎么变都不用逐格补边），而不是四张各自悬浮的卡。 */
-          <div className="overflow-hidden rounded-card border border-border/70 bg-border/60">
-            <ul aria-label="数据概览" className="grid grid-cols-2 gap-px sm:grid-cols-4">
-              {OVERVIEW.map((metric) => (
-                <li
-                  key={metric.key}
-                  className="bg-card px-4 py-3"
+            {drafts.kind === "loading" ? (
+              <p className="py-4 text-meta text-muted-foreground" role="status">
+                正在读取草稿…
+              </p>
+            ) : drafts.kind === "error" ? (
+              <p
+                className="rounded-control border border-border/60 bg-surface-sunken/50 px-4 py-3 text-meta leading-6 text-muted-foreground"
+                data-testid="draft-unavailable"
+              >
+                暂时无法读取你的草稿，因此这里不显示最近编辑的一篇。你仍然可以直接写新文章。
+              </p>
+            ) : primaryDraft ? (
+              <div className="flex flex-col gap-3">
+                <Link
+                  to={`/studio/content/${encodeURIComponent(primaryDraft.id)}`}
+                  className="group focus-ring flex flex-wrap items-center justify-between gap-4 rounded-control border border-border-strong/35 bg-muted/50 px-4 py-3.5 transition-colors hover:border-border-strong/60 hover:bg-muted/70"
                 >
-                  <p className="text-meta text-muted-foreground">{metric.label}</p>
-                  <p className="mt-1 flex items-baseline gap-1">
-                    <span className="text-h2 tabular-nums text-primary">
-                      {insights.data[metric.key]}
-                    </span>
-                    {metric.unit ? (
-                      <span className="text-caption text-muted-foreground">{metric.unit}</span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-meta font-semibold text-primary">
+                      {draftTitle(primaryDraft)}
+                    </p>
+                    {formatUpdatedLabel(primaryDraft.updatedAt) ? (
+                      <p className="mt-1 text-caption text-muted-foreground">
+                        最近更新于 {formatUpdatedLabel(primaryDraft.updatedAt)}
+                      </p>
                     ) : null}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : insights.kind === "error" ? (
-          <p className="text-meta text-muted-foreground" data-testid="insights-unavailable">
-            暂时无法读取数据概览。
-          </p>
-        ) : (
-          <p className="text-meta text-muted-foreground" role="status">
-            正在读取数据…
-          </p>
-        )}
-      </section>
+                  </div>
+                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-chip border border-border-strong/40 bg-card px-3 py-1.5 text-caption font-medium text-primary transition-colors group-hover:border-primary/40">
+                    继续编辑
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                  </span>
+                </Link>
 
-      {/*
-        P3 · 功能入口 — NOT RENDERED, deliberately.
+                {secondaryDrafts.length > 0 ? (
+                  <ul className="divide-y divide-border/60 border-t border-border/60">
+                    {secondaryDrafts.map((item) => {
+                      const updated = formatUpdatedLabel(item.updatedAt);
+                      return (
+                        <li
+                          key={item.id}
+                          className="flex items-center justify-between gap-3 py-2.5"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <Link
+                              to={`/studio/content/${encodeURIComponent(item.id)}`}
+                              className="focus-ring block truncate rounded-sm text-meta text-foreground hover:text-accent-strong"
+                            >
+                              {draftTitle(item)}
+                            </Link>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-3 text-caption text-muted-foreground">
+                            {updated ? <span className="tabular-nums">{updated}</span> : null}
+                            <Link
+                              to={`/studio/content/${encodeURIComponent(item.id)}`}
+                              className="focus-ring rounded-sm text-accent-strong hover:underline"
+                            >
+                              编辑
+                            </Link>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : null}
+              </div>
+            ) : (
+              <div className="rounded-control border border-dashed border-border px-4 py-5">
+                <p className="text-meta text-muted-foreground">
+                  还没有草稿，点击右上角「新建」开始创作。
+                </p>
+              </div>
+            )}
+          </section>
 
-        设计方案 §3.6 asked for the six destinations to survive as "列表行或小按钮组，
-        不再卡片矩阵". They do survive — in `StudioNav`, which the WorkbenchShell
-        renders on this page and every other /studio route, in frequency order.
+          {/* 待处理事项 */}
+          {pending.kind === "error" ? (
+            <div
+              className="rounded-card border border-border/70 bg-card px-5 py-4 text-meta text-muted-foreground"
+              data-testid="pending-unavailable"
+            >
+              暂时无法读取审核进度，因此这里不显示待处理事项。
+            </div>
+          ) : waiting.length > 0 ? (
+            <section
+              aria-labelledby="studio-pending-title"
+              className="rounded-card border border-border/70 bg-card p-5 sm:p-6"
+            >
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <h2 id="studio-pending-title" className="text-h3 font-semibold text-primary">
+                    待处理事项
+                  </h2>
+                  <span className="rounded-pill border border-border bg-muted/60 px-2 py-0.5 text-caption tabular-nums text-muted-foreground">
+                    {waiting.length}
+                  </span>
+                </div>
+                <Link
+                  to="/studio/submissions"
+                  className="focus-ring inline-flex items-center gap-1 rounded-sm text-caption text-muted-foreground transition-colors hover:text-accent-strong"
+                >
+                  全部投稿
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                </Link>
+              </div>
 
-        Listing them again here would be the same information a second time, and
-        would give the two copies identical accessible names ("我的系列" twice),
-        which is both a duplicate-link annoyance for screen readers and an
-        ambiguity for any role-based query.
-      */}
-      <Link
-        to="/"
-        className="focus-ring w-fit rounded-sm text-meta text-muted-foreground transition-colors hover:text-accent-strong"
-      >
-        返回首页
-      </Link>
-    </ArchetypeFrame>
+              <ul aria-label="待处理事项" className="divide-y divide-border/60">
+                {waiting.map((item, index) => (
+                  <li
+                    key={item.id}
+                    className="animate-rise-in flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 first:pt-1 last:pb-0"
+                    style={{ animationDelay: staggerDelay(index) }}
+                  >
+                    <span className="min-w-0 truncate text-meta font-medium text-primary">
+                      {submissionTitle(item)}
+                    </span>
+                    <span className="flex shrink-0 items-center gap-3 text-caption text-muted-foreground">
+                      <span className="rounded-pill border border-border px-2 py-0.5">
+                        {submissionStatusLabel(item.status)}
+                      </span>
+                      <Link
+                        to={`/studio/submissions/${encodeURIComponent(item.id)}`}
+                        className="focus-ring rounded-sm text-accent-strong hover:underline"
+                      >
+                        查看详情
+                      </Link>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+        </div>
+
+        {/* 右侧快捷入口 */}
+        <aside
+          aria-label="快速入口"
+          className="rounded-card border border-border/70 bg-card p-4 xl:sticky xl:top-[calc(var(--shell-header-height)+2rem)]"
+        >
+          <h2 className="mb-3 text-meta font-semibold text-primary">快速入口</h2>
+          <ul className="flex flex-col gap-1">
+            <li>
+              <Link
+                to="/studio/content"
+                className="focus-ring flex items-center justify-between rounded-control px-3 py-2 text-meta text-foreground transition-colors hover:bg-muted/70"
+              >
+                <span className="flex items-center gap-2">
+                  <Library className="h-4 w-4 text-muted-foreground" aria-hidden />
+                  管理我的内容
+                </span>
+                <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+              </Link>
+            </li>
+            <li>
+              <Link
+                to="/studio/categories"
+                className="focus-ring flex items-center justify-between rounded-control px-3 py-2 text-meta text-foreground transition-colors hover:bg-muted/70"
+              >
+                <span className="flex items-center gap-2">
+                  <Settings2 className="h-4 w-4 text-muted-foreground" aria-hidden />
+                  创作设置
+                </span>
+                <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+              </Link>
+            </li>
+            {user?.username ? (
+              <li>
+                <Link
+                  to={`/u/${encodeURIComponent(user.username)}`}
+                  className="focus-ring flex items-center justify-between rounded-control px-3 py-2 text-meta text-foreground transition-colors hover:bg-muted/70"
+                >
+                  <span className="flex items-center gap-2">
+                    <User className="h-4 w-4 text-muted-foreground" aria-hidden />
+                    查看我的主页
+                  </span>
+                  <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+                </Link>
+              </li>
+            ) : null}
+            <li>
+              <Link
+                to="/studio/analytics"
+                className="focus-ring flex items-center justify-between rounded-control px-3 py-2 text-meta text-foreground transition-colors hover:bg-muted/70"
+              >
+                <span className="flex items-center gap-2">
+                  <BarChart3 className="h-4 w-4 text-muted-foreground" aria-hidden />
+                  查看数据分析
+                </span>
+                <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+              </Link>
+            </li>
+          </ul>
+        </aside>
+      </div>
+    </div>
   );
 }

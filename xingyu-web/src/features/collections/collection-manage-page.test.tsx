@@ -31,7 +31,7 @@ const DETAIL = {
   visibility: "PRIVATE",
   items: [
     { id: "it-1", title: "一篇文章", objectType: "ARTICLE", objectId: "art-1" },
-    { id: "it-2", title: "一个系列", objectType: "SERIES", objectId: "ser-1" },
+    { id: "it-2", title: "一个星册", objectType: "SERIES", objectId: "ser-1" },
   ],
 };
 
@@ -102,7 +102,7 @@ describe("CollectionManagePage", () => {
     expect(await screen.findByRole("heading", { name: "夜间读物" })).toBeInTheDocument();
     expect(screen.queryByText("记录我喜欢的内容")).not.toBeInTheDocument();
     expect(screen.getByText("一篇文章")).toBeInTheDocument();
-    expect(screen.getByText("系列")).toBeInTheDocument();
+    expect(screen.getByText("星册")).toBeInTheDocument();
     expect(mocked.getById).toHaveBeenCalledWith("col-1");
   });
 

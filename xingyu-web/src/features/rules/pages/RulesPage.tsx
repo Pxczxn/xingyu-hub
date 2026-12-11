@@ -1,61 +1,45 @@
 import { useEffect, useMemo, useState } from "react";
+import type { CSSProperties } from "react";
 import { Link } from "react-router-dom";
+import { ChevronRight } from "lucide-react";
 import { guideApi } from "@/api/guide/guide.api";
-import { guideOutline } from "@/api/guide/guide.types";
-import type { GuidePage } from "@/api/guide/guide.types";
-import { ArticleOutline } from "@/features/article/components/ArticleOutline";
+import type { GuideBlock, GuidePage } from "@/api/guide/guide.types";
 import { ReaderOutlineButton } from "@/features/article/components/ReaderOutlineButton";
-import { GuideTutorialBody } from "@/features/guide/components/GuideTutorial";
-import { segmentGuideDocument } from "@/features/guide/guide-steps";
-import {
-  READER_DEFAULT_FONT_SIZE,
-  READER_DEFAULT_LINE_HEIGHT,
-  READER_FONT_SIZES,
-  READER_LINE_HEIGHT_STEPS,
-  ReaderCompactToolCluster,
-  ReaderDocInfo,
-  ReaderFrame,
-  ReaderProgress,
-  ReaderSettingsButton,
-  ReaderSourceCard,
-  ReaderTools,
-  readerDocumentStats,
-} from "@/components/layout";
+import { ArticleMarkdownBody, extractArticleOutline } from "@/lib/article-markdown";
+import { READER_BODY_TYPOGRAPHY } from "@/lib/reader-body-typography";
+import { useReaderPreferences } from "@/lib/reader-preferences";
+import { cn } from "@/lib/cn";
+import { ReaderCompactToolCluster, ReaderSettingsButton } from "@/components/layout";
 import { PageState } from "@/components/shared/PageState";
 import { Button } from "@/components/ui/button";
-import type { ArticleOutlineItem } from "@/lib/article-markdown";
+import { GuideDocsShell } from "@/features/guide/components/GuideDocsShell";
+import { GuidePager } from "@/features/guide/components/GuideTutorial";
+import { adjacentGuides } from "@/features/guide/guide-catalog";
+import { useGuideCatalog } from "@/features/guide/use-guide-catalog";
 
 type LoadState = { kind: "loading" } | { kind: "unavailable" } | { kind: "ready"; page: GuidePage };
 
-/*
- * 内容阅读页（规则）— `/rules`。
- *
- * 与 `/articles/:id`、`/guide/:slug`、`/announcements/:id`、`/series/:id/read`
- * 共用同一个 `ReaderFrame` 模板（用户 2026-11-10 口径：不按内容类型分叉版式，
- * 都是看内容的地方，公用的）。
- *
- *   栏位   三轨 `[元信息 | 正文 | 工具/目录/进度]`；1910 下正文列仍是
- *          `--reading-measure`（596.1–1313.9），两侧栏各 297、栏距 64。
- *   纸面   正文列包 `rounded-card border bg-card`：<768 水平 12px、垂直 24px；768–1023 仍为 24px；≥1024 仍为水平 3.5rem、垂直 3rem。
- *   左栏   「关于这份内容」：来源（星语官方）、最后更新日期、字数 / 段落 ——
- *          全部由本页已有字段派生，没有日期就不放那一行。
- *   右栏   块序固定：工具（A−/A+ 16/18/20 + 行距 3 档，真实生效）→ 本文信息
- *          （有标题块时是目录，没有时是「本文共 N 段 · 约 M 字」）→ 进度。
- *   标题   eyebrow → h1 44/700/1.15 → meta（来源 · 最后更新 · 约 N 字）→
- *          1px 发丝线 → 48px → 正文。本页没有封面数据，所以没有头图。
- *   正文   与 `/guide/:slug` 同一个渲染器（`GuideTutorialBody`）：段距 1.15em、
- *          连续编号/项目行合并成真正的 `<ol>/<ul>`、h2 28/600 上 48 下 16、
- *          引用 3px 左竖线、代码块浅灰底。
- *   移动端 左右栏折叠成标题下的 meta 行 + 右上角 44×44 工具按钮 + 底部 Sheet。
- *
- * 行为未变：api、加载 / 404 / 错误三态、重试、`GuidePage` 契约、正文回退到
- * 纯文本 `body`（没有 `blocks` 时）全部原样保留；换掉的只有呈现层与本页的
- * 本地字号/行距设置（默认 18 / 1.9，与全站内容阅读页一致，不写 storage）。
- */
+function blocksToMarkdown(blocks: GuideBlock[]): string {
+  return blocks
+    .map((block) => {
+      if (block.type === "heading") return `${"#".repeat(Math.min(Math.max(block.level, 2), 3))} ${block.text}`;
+      if (block.type === "quote") return `> ${block.text}`;
+      if (block.type === "code") {
+        const fence = block.lang?.trim() ? `\`\`\`${block.lang}` : "```";
+        return `${fence}\n${block.text}\n\`\`\``;
+      }
+      return block.text;
+    })
+    .join("\n\n");
+}
+
+function rulesMarkdown(page: GuidePage): string {
+  if (page.blocks && page.blocks.length > 0) return blocksToMarkdown(page.blocks);
+  return page.body;
+}
+
 export function RulesPage() {
   const [state, setState] = useState<LoadState>({ kind: "loading" });
-  /* Bumping the key replays the load effect — the retry mechanism for the
-     error branch below. The effect keeps its per-run `active` guard. */
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -81,7 +65,7 @@ export function RulesPage() {
         <PageState
           kind="error"
           title="社区规则暂不可用"
-          description="请稍后重试，或先查看使用指南。"
+          description="请稍后重试，或先查看星语指南。"
         />
         <div className="text-center">
           <Button variant="outline" onClick={() => setReloadKey((key) => key + 1)}>
@@ -90,7 +74,7 @@ export function RulesPage() {
         </div>
         <p className="text-center">
           <Link to="/guide" className="text-sm text-accent-strong hover:underline">
-            查看使用指南
+            查看星语指南
           </Link>
         </p>
       </div>
@@ -101,155 +85,82 @@ export function RulesPage() {
 }
 
 function RulesReading({ page }: { page: GuidePage }) {
-  const rulesDocument = useMemo(
-    () => segmentGuideDocument({ blocks: page.blocks, body: page.body }),
-    [page],
+  const { fontSize, lineHeight, setFontSize, setLineHeight } = useReaderPreferences();
+  const markdown = useMemo(() => rulesMarkdown(page), [page]);
+  const outline = useMemo(() => extractArticleOutline(markdown), [markdown]);
+  const { catalog } = useGuideCatalog();
+  const { previous, next } = adjacentGuides("community-rules", catalog);
+  const bodyStyle = {
+    "--reading-body-size": `${fontSize}px`,
+    "--reader-line-height": String(lineHeight),
+  } as CSSProperties;
+
+  const settings = (
+    <ReaderSettingsButton
+      fontSize={fontSize}
+      onFontSize={setFontSize}
+      lineHeight={lineHeight}
+      onLineHeight={setLineHeight}
+    />
   );
-  /* The index comes from the server's heading blocks only. A document authored
-     without `## ` markers has no headings, so no index is shown at all — a
-     fabricated table of contents is exactly what this page must not do. */
-  const outline = useMemo<ArticleOutlineItem[]>(
-    () =>
-      guideOutline(page.blocks).map((block) => ({
-        id: block.id ?? "",
-        text: block.text,
-        level: block.level >= 3 ? 3 : 2,
-      })),
-    [page.blocks],
-  );
-  /* Real numbers from the document body: the backend has no word count, so the
-     right rail's fallback and the header's "约 N 字" are computed here. */
-  const stats = useMemo(() => readerDocumentStats(page.body), [page.body]);
-  /* Local reading settings — the SAME ladder and defaults as every content
-     reading page. Nothing is persisted: the rules page is checked, not read
-     cover to cover, and the shared defaults are 18 / 1.9. */
-  const [fontSize, setFontSize] = useState(READER_DEFAULT_FONT_SIZE);
-  const [lineHeight, setLineHeight] = useState(READER_DEFAULT_LINE_HEIGHT);
 
   return (
-    <>
-      <ReaderFrame
-        asideLeftLabel="关于这份内容"
-        asideLeft={
-          <ReaderSourceCard
-            name="星语官方"
-            rows={[
-              ...(page.publishedAt
-                ? [
-                    {
-                      label: "更新",
-                      value: (
-                        <time dateTime={page.publishedAt}>
-                          {formatPublishedAt(page.publishedAt)}
-                        </time>
-                      ),
-                    },
-                  ]
-                : []),
-              { label: "字数", value: `约 ${stats.characters} 字` },
-              { label: "段落", value: `${stats.paragraphs} 段` },
-            ]}
-          />
-        }
-        asideRightLabel="阅读工具与本文信息"
+    <article>
+      <GuideDocsShell
+        outline={outline}
         asideRight={
-          <div className="flex flex-col gap-6">
-            <ReaderTools
+          <div className="flex justify-end">
+            <ReaderSettingsButton
+              size="sm"
               fontSize={fontSize}
-              fontSizeSteps={READER_FONT_SIZES}
               onFontSize={setFontSize}
               lineHeight={lineHeight}
-              lineHeightSteps={READER_LINE_HEIGHT_STEPS}
               onLineHeight={setLineHeight}
             />
-            {outline.length > 0 ? (
-              <ArticleOutline items={outline} label="规则目录" rail />
-            ) : (
-              <ReaderDocInfo body={page.body} />
-            )}
-            <ReaderProgress />
           </div>
         }
       >
         <div className="rounded-card border border-border bg-card px-3 py-6 max-md:-mx-4 md:p-6 min-[1024px]:px-14 min-[1024px]:py-12">
-          <article className="w-full max-w-[var(--reading-measure)]">
-            <header>
-              <div className="flex items-start justify-between gap-4">
-                <p className="eyebrow">规则</p>
-                <ReaderCompactToolCluster placement="header">
-                  <ReaderOutlineButton items={outline} label="规则目录" />
-                  <ReaderSettingsButton
-                    fontSize={fontSize}
-                    onFontSize={setFontSize}
-                    lineHeight={lineHeight}
-                    onLineHeight={setLineHeight}
-                  />
-                </ReaderCompactToolCluster>
-              </div>
-              <h1 className="mt-3 text-h1 text-primary">
-                {page.title}
-              </h1>
-              <p className="mt-5 flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-muted-foreground">
-                <span className="font-medium text-foreground-soft">星语官方</span>
-                {page.publishedAt ? (
-                  <>
-                    <span aria-hidden>·</span>
-                    <span>
-                      最后更新于{" "}
-                      <time dateTime={page.publishedAt} className="tabular-nums">
-                        {formatPublishedAt(page.publishedAt)}
-                      </time>
-                    </span>
-                  </>
-                ) : null}
-                <span aria-hidden>·</span>
-                <span className="tabular-nums">约 {stats.characters} 字</span>
-              </p>
-              {/* 1px 发丝线：宽 = 正文列。 */}
-              <div aria-hidden className="mt-6 border-b border-border" />
-            </header>
-
-            <div className="mt-12">
-              <GuideTutorialBody
-                segments={rulesDocument.segments}
-                fontSize={fontSize}
-                lineHeight={lineHeight}
-              />
-            </div>
-
-            {/* 规则页唯一的交叉入口：看完条款去哪里。行式，不做第二个导航块。 */}
-            <footer className="mt-12 border-t border-border pt-8">
+          <header>
+            <nav
+              aria-label="指南路径"
+              className="mb-4 flex flex-wrap items-center gap-1.5 text-meta text-muted-foreground"
+            >
               <Link
                 to="/guide"
-                className="focus-ring inline-flex items-center gap-1 rounded-sm text-sm font-medium text-accent-strong transition-colors hover:underline"
+                className="focus-ring rounded-sm transition-colors hover:text-accent-strong"
               >
-                查看使用指南
+                指南
               </Link>
+              <ChevronRight aria-hidden className="h-3.5 w-3.5 shrink-0 text-border" />
+              <span className="min-w-0 truncate">{page.title}</span>
+            </nav>
+            <div className="flex items-start justify-between gap-4">
+              <p className="eyebrow">规则</p>
+              <ReaderCompactToolCluster placement="header">
+                <ReaderOutlineButton items={outline} label="指南目录" />
+                {settings}
+              </ReaderCompactToolCluster>
+            </div>
+            <h1 className="mt-3 text-h1 text-primary">{page.title}</h1>
+          </header>
+
+          <div className={cn("mt-8", READER_BODY_TYPOGRAPHY)} style={bodyStyle}>
+            <ArticleMarkdownBody body={markdown} />
+          </div>
+
+          {previous || next ? (
+            <footer className="mt-14 border-t border-border pt-8">
+              <GuidePager previous={previous} next={next} />
             </footer>
-          </article>
+          ) : null}
         </div>
-      </ReaderFrame>
+      </GuideDocsShell>
 
       <ReaderCompactToolCluster placement="column">
-        <ReaderOutlineButton items={outline} label="规则目录" />
-        <ReaderSettingsButton
-          fontSize={fontSize}
-          onFontSize={setFontSize}
-          lineHeight={lineHeight}
-          onLineHeight={setLineHeight}
-        />
+        <ReaderOutlineButton items={outline} label="指南目录" />
+        {settings}
       </ReaderCompactToolCluster>
-    </>
+    </article>
   );
-}
-
-function formatPublishedAt(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString("zh-CN", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-    timeZone: "UTC",
-  });
 }

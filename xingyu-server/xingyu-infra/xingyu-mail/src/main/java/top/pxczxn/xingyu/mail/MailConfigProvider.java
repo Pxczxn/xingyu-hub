@@ -27,6 +27,10 @@ public interface MailConfigProvider {
 
     String getEmailTemplatePasswordResetLink();
 
+    String getEmailTemplateEmailChangeAlert();
+
+    String getEmailTemplateAccountDeactivation();
+
     String getEmailTemplateWelcome();
 
     String getSiteName();

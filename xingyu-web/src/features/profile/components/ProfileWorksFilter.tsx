@@ -1,5 +1,8 @@
 import type { SpaceWorks } from "@/api/users/users.types";
-import { Button } from "@/components/ui/button";
+import {
+  underlineTabClassName,
+  underlineTabListClassName,
+} from "@/components/ui/underline-tabs";
 
 /*
  * 作品流的分类筛选（批次 06 / S4）。
@@ -25,7 +28,8 @@ import { Button } from "@/components/ui/button";
  * 消失，标题与列表之间自动回到 `mb-3`。放在调用方就要多包一层 div 才能达到
  * 同样效果，而多出来的一层在无分类时仍会占位。
  *
- * 视觉沿用既有筛选 chip：`Button variant={active ? "default" : "outline"} size="sm"`。
+ * 2026-12-08：视觉接入全站下划线 tab（首页/发现/星系同款），语义仍是
+ * `role="group" + aria-pressed` 开关——下划线只是外观，不改变它是筛选的契约。
  */
 export function ProfileWorksFilter({
   categories,
@@ -40,27 +44,29 @@ export function ProfileWorksFilter({
   if (categories.length === 0) return null;
 
   return (
-    <div role="group" aria-label="按分类筛选文章" className="mb-4 flex flex-wrap gap-2">
-      <Button
+    <div
+      role="group"
+      aria-label="按分类筛选文章"
+      className={`${underlineTabListClassName} mb-4`}
+    >
+      <button
         type="button"
-        variant={active === null ? "default" : "outline"}
-        size="sm"
+        className={underlineTabClassName(active === null)}
         aria-pressed={active === null}
         onClick={() => onSelect(null)}
       >
         全部
-      </Button>
+      </button>
       {categories.map((category) => (
-        <Button
+        <button
           key={category.id}
           type="button"
-          variant={active === category.slug ? "default" : "outline"}
-          size="sm"
+          className={underlineTabClassName(active === category.slug)}
           aria-pressed={active === category.slug}
           onClick={() => onSelect(category.slug)}
         >
           {category.name}
-        </Button>
+        </button>
       ))}
     </div>
   );

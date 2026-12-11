@@ -3,6 +3,7 @@ package top.pxczxn.xingyu.admin.controller.community;
 import top.pxczxn.xingyu.common.result.Result;
 import top.pxczxn.xingyu.community.dto.GalaxyContentView;
 import top.pxczxn.xingyu.community.dto.GalaxyContentSubmissionView;
+import top.pxczxn.xingyu.community.dto.GalaxyCreationApplicationView;
 import top.pxczxn.xingyu.community.dto.GalaxyMemberView;
 import top.pxczxn.xingyu.community.dto.GalaxyJoinRequestView;
 import top.pxczxn.xingyu.community.dto.GalaxyView;
@@ -117,6 +118,33 @@ public class AdminGalaxyController {
             @RequestBody(required = false) Map<String, Object> body) {
         galaxyService.rejectContentSubmissionForAdmin(
                 submissionId,
+                body == null ? null : String.valueOf(body.get("reason")),
+                String.valueOf(StpUtil.getLoginId()));
+        return Result.ok();
+    }
+
+    /** 待审社区建系申请。 */
+    @GetMapping("/applications")
+    public Result<List<GalaxyCreationApplicationView>> listCreationApplications(
+            @RequestParam(defaultValue = "50") int limit) {
+        return Result.ok(galaxyService.listPendingCreationApplicationsForAdmin(limit));
+    }
+
+    /** 审批通过建系申请：自动创建星系并赋予申请人 OWNER 角色。 */
+    @PostMapping("/applications/{applicationId}/approve")
+    public Result<Void> approveCreationApplication(@PathVariable String applicationId) {
+        galaxyService.approveCreationApplicationForAdmin(
+                applicationId, String.valueOf(StpUtil.getLoginId()));
+        return Result.ok();
+    }
+
+    /** 拒绝建系申请：理由必填。 */
+    @PostMapping("/applications/{applicationId}/reject")
+    public Result<Void> rejectCreationApplication(
+            @PathVariable String applicationId,
+            @RequestBody(required = false) Map<String, Object> body) {
+        galaxyService.rejectCreationApplicationForAdmin(
+                applicationId,
                 body == null ? null : String.valueOf(body.get("reason")),
                 String.valueOf(StpUtil.getLoginId()));
         return Result.ok();

@@ -11,6 +11,7 @@ public class CommentView {
     String id;
     String authorId;
     String authorUsername;
+    String authorAvatar;
     String parentId;
     String body;
     Instant createdAt;

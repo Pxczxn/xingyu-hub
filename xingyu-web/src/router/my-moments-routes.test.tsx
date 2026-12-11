@@ -93,18 +93,18 @@ describe("phase 2I-5 route resolution", () => {
     renderAt("/me/moments", true);
 
     // The owner page's own section heading; the public feed does not render it.
-    expect(await screen.findByText("全部动态")).toBeInTheDocument();
-    expect(screen.getByText("还没有动态")).toBeInTheDocument();
+    expect(await screen.findByText("全部此刻")).toBeInTheDocument();
+    expect(screen.getByText("还没有此刻")).toBeInTheDocument();
     // The feed's compose form must not appear here — publishing lives on /moments.
-    expect(screen.queryByRole("heading", { name: "动态概览" })).toBeInTheDocument();
-    expect(screen.queryByLabelText("动态正文")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "此刻概览" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("此刻正文")).not.toBeInTheDocument();
   });
 
   it("still routes /moments to the public feed", async () => {
     renderAt("/moments", false);
 
-    expect(await screen.findByRole("heading", { name: "动态" })).toBeInTheDocument();
-    expect(screen.queryByText("动态概览")).not.toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "此刻" })).toBeInTheDocument();
+    expect(screen.queryByText("此刻概览")).not.toBeInTheDocument();
   });
 });
 
@@ -113,12 +113,12 @@ describe("phase 2I-5 route guards", () => {
     renderAt("/me/moments", false);
 
     expect(await screen.findByRole("heading", { name: "登录星语" })).toBeInTheDocument();
-    expect(screen.queryByText("还没有动态")).not.toBeInTheDocument();
+    expect(screen.queryByText("还没有此刻")).not.toBeInTheDocument();
   });
 
   it("lets a signed-in user into /me/moments", async () => {
     renderAt("/me/moments", true);
 
-    expect(await screen.findByText("全部动态")).toBeInTheDocument();
+    expect(await screen.findByText("全部此刻")).toBeInTheDocument();
   });
 });

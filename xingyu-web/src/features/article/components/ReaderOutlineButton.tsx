@@ -65,7 +65,7 @@ export function ReaderOutlineButton({
           <SheetTitle className="text-primary">目录</SheetTitle>
           <SheetDescription className="text-meta text-muted-foreground">{label}</SheetDescription>
         </SheetHeader>
-        <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-4 pb-[env(safe-area-inset-bottom)]">
+        <div className="scrollbar-none min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-4 pb-[env(safe-area-inset-bottom)]">
           <ArticleOutline
             items={[...items]}
             label={label}

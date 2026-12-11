@@ -387,16 +387,18 @@ describe("SettingsProfilePage — visibility is honest about privacy", () => {
     expect(await screen.findByLabelText("仅自己")).toBeChecked();
     expect(screen.getByLabelText("公开")).not.toBeChecked();
     expect(screen.getByLabelText("不列出")).not.toBeChecked();
-    expect(screen.queryByLabelText("资料可见性")).toBeNull(); // the old <select> is gone
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.queryByText("谁能看到")).toBeNull();
   });
 
-  it("explains that a private profile is visible only to its owner", async () => {
+  it("does not print the private-profile hint as body copy", async () => {
     mocked.getMyProfile.mockResolvedValue(profile({ visibility: "PRIVATE" }));
 
-    const { container } = render(<SettingsProfilePage />);
+    render(<SettingsProfilePage />);
 
     await screen.findByLabelText("仅自己");
-    expect(container.textContent ?? "").toContain("只有你自己");
+    expect(screen.queryByText("谁能看到")).toBeNull();
+    expect(screen.queryByText(/只有你自己/)).toBeNull();
   });
 
   it("does NOT silently rewrite a stored PRIVATE when only text changed", async () => {
@@ -420,5 +422,56 @@ describe("SettingsProfilePage — visibility is honest about privacy", () => {
     });
     const payload = mocked.updateMyProfile.mock.calls.at(-1)?.[0] as Record<string, unknown>;
     expect("visibility" in payload).toBe(false);
+  });
+});
+
+describe("SettingsProfilePage — live preview rail", () => {
+  it("puts the homepage preview in the settings side rail and sticks it", async () => {
+    mocked.getMyProfile.mockResolvedValue(profile());
+    const { container } = render(<SettingsProfilePage />);
+
+    const preview = await screen.findByTestId("profile-preview");
+    const rail = screen.getByRole("complementary", { name: "预览与保存" });
+    expect(rail).toContainElement(preview);
+    expect(rail.className).toContain("lg:sticky");
+    expect(rail.className).toContain("top-[calc(var(--shell-header-height)+2rem)]");
+    expect(container.firstElementChild?.className).toContain(
+      "min-[1176px]:grid-cols-[minmax(0,1fr)_280px]",
+    );
+  });
+
+  it("keeps save with the preview instead of under the form", async () => {
+    mocked.getMyProfile.mockResolvedValue(profile());
+    render(<SettingsProfilePage />);
+
+    const save = await screen.findByRole("button", { name: "保存" });
+    expect(screen.getByTestId("profile-preview-actions")).toContainElement(save);
+    expect(save).toHaveAttribute("form", "settings-profile-form");
+    expect(screen.getAllByRole("button", { name: "保存" })).toHaveLength(1);
+  });
+
+  it("sets visibility from buttons on the preview card", async () => {
+    mocked.getMyProfile.mockResolvedValue(profile());
+    mocked.updateMyProfile.mockResolvedValue(profile({ visibility: "PRIVATE", lockVersion: 4 }));
+    render(<SettingsProfilePage />);
+
+    const preview = await screen.findByTestId("profile-preview");
+    const visibility = screen.getByTestId("profile-visibility");
+    expect(preview).toContainElement(visibility);
+    expect(screen.getByRole("complementary", { name: "预览与保存" })).toContainElement(visibility);
+
+    await userEvent.click(screen.getByLabelText("仅自己"));
+    expect(screen.getByLabelText("仅自己")).toBeChecked();
+    expect(screen.getByLabelText("公开")).not.toBeChecked();
+    expect(visibility).not.toHaveTextContent("只有你自己");
+    expect(visibility).not.toHaveTextContent("谁能看到");
+
+    await userEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => {
+      expect(mocked.updateMyProfile).toHaveBeenCalledWith({
+        lockVersion: 3,
+        visibility: "PRIVATE",
+      });
+    });
   });
 });

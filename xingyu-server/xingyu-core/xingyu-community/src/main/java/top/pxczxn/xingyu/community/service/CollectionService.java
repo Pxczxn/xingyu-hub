@@ -196,6 +196,10 @@ public class CollectionService {
         return toItemView(entry);
     }
 
+    public long countBookmarks(String objectType, String objectId) {
+        return collectionEntryMapper.countByObject(objectType, objectId);
+    }
+
     private UserCollection requireOwnedCollection(CommunityUser user, String collectionId) {
         UserCollection collection = collectionMapper.selectById(collectionId);
         if (collection == null || !user.getId().equals(collection.getOwnerId())) {

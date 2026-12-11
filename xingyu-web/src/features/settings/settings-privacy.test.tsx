@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { usersApi } from "@/api/users/users.api";
 import type { ProfileDetail } from "@/api/users/users.types";
+import { sessionsApi } from "@/api/settings/sessions.api";
 import { ApiError } from "@/api/client";
 import { SettingsPrivacyPage } from "./pages/SettingsPrivacyPage";
 
 /*
- * /settings/privacy behaviour: load, modify, save payload, error handling.
+ * /settings/privacy behaviour: load, instant PATCH, error handling.
  *
  * The page renders exactly ONE privacy control (followersVisibility) because it
  * is the only one with a working contract. Dead preference keys are covered by
@@ -26,6 +27,11 @@ vi.mock("@/api/users/users.api", () => ({
   },
 }));
 
+// 登录会话已并入本页，会话区块会请求 sessionsApi.list，需一并 mock。
+vi.mock("@/api/settings/sessions.api", () => ({
+  sessionsApi: { list: vi.fn(), revoke: vi.fn(), revokeOthers: vi.fn() },
+}));
+
 const mocked = vi.mocked(usersApi);
 
 function profile(overrides: Partial<ProfileDetail> = {}): ProfileDetail {
@@ -41,6 +47,8 @@ function profile(overrides: Partial<ProfileDetail> = {}): ProfileDetail {
 beforeEach(() => {
   mocked.getMyProfile.mockReset();
   mocked.updateMyPrivacy.mockReset();
+  vi.mocked(sessionsApi.list).mockReset();
+  vi.mocked(sessionsApi.list).mockResolvedValue([]);
 });
 
 describe("SettingsPrivacyPage — load", () => {
@@ -61,13 +69,13 @@ describe("SettingsPrivacyPage — load", () => {
     expect(await screen.findByLabelText("仅自己")).toBeChecked();
   });
 
-  it("starts clean — save disabled until something changes", async () => {
+  it("has no save button — the control is the commitment", async () => {
     mocked.getMyProfile.mockResolvedValue(profile());
 
     render(<SettingsPrivacyPage />);
 
     await screen.findByLabelText("仅自己");
-    expect(screen.getByRole("button", { name: "保存" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "保存" })).not.toBeInTheDocument();
   });
 
   it("surfaces a load failure and offers a retry", async () => {
@@ -91,47 +99,32 @@ describe("SettingsPrivacyPage — load", () => {
   });
 });
 
-describe("SettingsPrivacyPage — save", () => {
-  it("sends the changed followers visibility", async () => {
+describe("SettingsPrivacyPage — instant apply", () => {
+  it("sends the changed followers visibility on select", async () => {
     mocked.getMyProfile.mockResolvedValue(profile({ followersVisibility: "PRIVATE" }));
     mocked.updateMyPrivacy.mockResolvedValue(profile({ followersVisibility: "PUBLIC" }));
 
     render(<SettingsPrivacyPage />);
 
     await userEvent.click(await screen.findByLabelText("公开"));
-    expect(screen.getByRole("button", { name: "保存" })).toBeEnabled();
-    await userEvent.click(screen.getByRole("button", { name: "保存" }));
 
     await waitFor(() => {
       expect(mocked.updateMyPrivacy).toHaveBeenCalledWith({ followersVisibility: "PUBLIC" });
     });
-    expect(await screen.findByTestId("privacy-saved")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "保存" })).not.toBeInTheDocument();
   });
 
-  it("does not send a request when nothing changed", async () => {
+  it("does not send a request when the already-selected value is clicked", async () => {
     mocked.getMyProfile.mockResolvedValue(profile({ followersVisibility: "PUBLIC" }));
 
     render(<SettingsPrivacyPage />);
 
-    await screen.findByLabelText("公开");
-    await userEvent.click(screen.getByLabelText("公开"));
-    await userEvent.click(screen.getByRole("button", { name: "保存" }));
+    await userEvent.click(await screen.findByLabelText("公开"));
 
     expect(mocked.updateMyPrivacy).not.toHaveBeenCalled();
   });
 
-  it("refuses a no-op save even when the form is submitted directly", async () => {
-    mocked.getMyProfile.mockResolvedValue(profile({ followersVisibility: "PUBLIC" }));
-    const { container } = render(<SettingsPrivacyPage />);
-
-    await screen.findByLabelText("公开");
-    fireEvent.submit(container.querySelector("form") as HTMLFormElement);
-
-    await waitFor(() => expect(screen.queryByTestId("privacy-saved")).toBeNull());
-    expect(mocked.updateMyPrivacy).not.toHaveBeenCalled();
-  });
-
-  it("keeps the selection and explains a save failure", async () => {
+  it("reverts the selection and explains a save failure", async () => {
     mocked.getMyProfile.mockResolvedValue(profile({ followersVisibility: "PRIVATE" }));
     mocked.updateMyPrivacy.mockRejectedValue(
       new ApiError({
@@ -146,27 +139,11 @@ describe("SettingsPrivacyPage — save", () => {
     render(<SettingsPrivacyPage />);
 
     await userEvent.click(await screen.findByLabelText("公开"));
-    await userEvent.click(screen.getByRole("button", { name: "保存" }));
 
     const error = await screen.findByTestId("privacy-save-error");
     expect(error).toHaveTextContent("可见性值无效");
-    // The user's choice survives the failure.
-    expect(screen.getByLabelText("公开")).toBeChecked();
-    expect(screen.queryByTestId("privacy-saved")).not.toBeInTheDocument();
-  });
-
-  it("clears a previous success badge when the value is edited again", async () => {
-    mocked.getMyProfile.mockResolvedValue(profile({ followersVisibility: "PRIVATE" }));
-    mocked.updateMyPrivacy.mockResolvedValue(profile({ followersVisibility: "PUBLIC" }));
-
-    render(<SettingsPrivacyPage />);
-
-    await userEvent.click(await screen.findByLabelText("公开"));
-    await userEvent.click(screen.getByRole("button", { name: "保存" }));
-    await screen.findByTestId("privacy-saved");
-
-    await userEvent.click(screen.getByLabelText("仅自己"));
-    expect(screen.queryByTestId("privacy-saved")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("仅自己")).toBeChecked();
+    expect(screen.getByLabelText("公开")).not.toBeChecked();
   });
 });
 
@@ -181,7 +158,12 @@ describe("SettingsPrivacyPage — no fake controls", () => {
     expect(screen.queryByText(/搜索历史/)).not.toBeInTheDocument();
     expect(screen.queryByText(/个性化推荐/)).not.toBeInTheDocument();
     expect(screen.queryByText(/通知/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/修改密码/)).not.toBeInTheDocument();
+    // 不再有「修改密码」入口（后端无自助改密接口）。会话区描述里出现的
+    // 「修改密码」只是引导文案，不是控件，故按可交互元素断言。
+    expect(
+      screen.queryByRole("button", { name: /修改密码/ }) ??
+        screen.queryByRole("link", { name: /修改密码/ }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText(/邮箱/)).not.toBeInTheDocument();
   });
 });

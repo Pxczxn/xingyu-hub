@@ -26,7 +26,11 @@ import {
   wrapInBulletListCommand,
   wrapInOrderedListCommand,
 } from "@milkdown/kit/preset/commonmark";
-import { strikethroughSchema, toggleStrikethroughCommand } from "@milkdown/kit/preset/gfm";
+import {
+  insertTableCommand,
+  strikethroughSchema,
+  toggleStrikethroughCommand,
+} from "@milkdown/kit/preset/gfm";
 import { redo, undo } from "@milkdown/kit/prose/history";
 import { callCommand } from "@milkdown/kit/utils";
 import type { EditorFormatAction } from "@/lib/article-editor-body-controller";
@@ -161,6 +165,9 @@ export function runMilkdownFormatAction(editor: Editor, action: EditorFormatActi
       return;
     case "codeBlock":
       setMilkdownBlockType(editor, "codeBlock");
+      return;
+    case "table":
+      editor.action(callCommand(insertTableCommand.key, { row: 3, col: 3 }));
       return;
     case "clearInlineFormat":
       clearMilkdownInlineFormat(editor);

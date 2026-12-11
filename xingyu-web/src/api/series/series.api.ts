@@ -4,8 +4,10 @@ import type {
   PublicSeriesDetail,
   PublicSeriesPage,
   PublicSeriesSummary,
+  SeriesCategory,
   SeriesDetail,
   SeriesReadingProgress,
+  SeriesSort,
   SeriesSummary,
   UpdateSeriesPayload,
 } from "./series.types";
@@ -38,13 +40,19 @@ export const seriesApi = {
    * page. Paging is keyset: pass the previous page's `nextCursor` back as
    * `cursor`; a null/absent cursor starts from the first page.
    */
+  listCategories: (): Promise<SeriesCategory[]> =>
+    apiRequest<SeriesCategory[]>("/api/v1/series/categories"),
+
   searchPublic: (
-    input: { q?: string; limit?: number; cursor?: string } = {},
+    input: { q?: string; category?: string; sort?: SeriesSort; limit?: number; cursor?: string } = {},
   ): Promise<PublicSeriesPage> => {
     const params = new URLSearchParams();
     params.set("limit", String(input.limit ?? 20));
     const keyword = input.q?.trim();
     if (keyword) params.set("q", keyword);
+    const category = input.category?.trim();
+    if (category) params.set("category", category);
+    if (input.sort && input.sort !== "latest") params.set("sort", input.sort);
     if (input.cursor) params.set("cursor", input.cursor);
     return apiRequest<PublicSeriesPage>(`/api/v1/series/search?${params.toString()}`);
   },

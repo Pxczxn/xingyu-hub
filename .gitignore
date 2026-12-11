@@ -94,6 +94,9 @@ tmp/
 temp/
 *.tmp
 .tmp-*
+# 根目录一次性审计脚本（tmp-5.19-audit.py 等），不是 tmp/ 目录
+/tmp-*.sh
+/tmp-*.py
 *.pid
 *.bak
 *.swp
@@ -200,6 +203,10 @@ page-summaries.txt
 /信息优先级.md
 /erroe.txt
 /阅读器.html
+/测试账号.txt
+xingyu-web/test-markdown-styles.html
+xingyu-server/submit.json
+xingyu-server/xingyu-starter/pom-*-experiment.xml
 xingyu-web-frontend-analysis.md
 xingyu-web-pc-ux-analysis.md
 xingyu-web-ux-analysis.md

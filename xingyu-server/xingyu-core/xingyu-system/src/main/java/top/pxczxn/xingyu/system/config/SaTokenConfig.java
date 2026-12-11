@@ -109,6 +109,10 @@ public class SaTokenConfig implements WebMvcConfigurer {
                             "/api/v1/auth/re-authenticate",
                             "/api/v1/auth/email/verify",
                             "/api/v1/auth/email/resend",
+                            "/api/v1/auth/email/change/report",
+                            "/api/v1/auth/account/deactivate/confirm",
+                            "/api/v1/auth/account/deactivation/cancel",
+                            "/api/v1/auth/account/deactivation/reactivation-request",
                             "/api/v1/auth/password-recovery",
                             "/api/v1/auth/password-reset"
                     )

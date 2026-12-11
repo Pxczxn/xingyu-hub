@@ -465,7 +465,8 @@ it("collapses the open row when content type changes", async () => {
   await screen.findByText("正文 a");
   fireEvent.click(screen.getByRole("button", { name: "文章" }));
   await waitFor(() => expect(variants()).toEqual(["normal", "normal"]));
-  expect(document.querySelector(".discover-layout")).toHaveAttribute("data-focused", "false");
+  /* 2026-12-07：左轨撤销后单列布局，`.discover-layout` 网格已移除。 */
+  expect(document.querySelector(".discover-layout")).toBeNull();
 });
 
 it("collapses the open row when the filter changes", async () => {
@@ -475,7 +476,9 @@ it("collapses the open row when the filter changes", async () => {
   fireEvent.click(screen.getByText("第一篇"));
   expect(await screen.findByText("正文 a")).toBeInTheDocument();
   discover.mockResolvedValueOnce({ items: rows, nextCursor: null });
-  fireEvent.click(screen.getByRole("button", { name: /^设计/ }));
+  /* 2026-12-07：筛选入口在排序条右端的弹窗里，点选即关。 */
+  fireEvent.click(screen.getByRole("button", { name: "按话题筛选" }));
+  fireEvent.click(await screen.findByRole("button", { name: /设计/ }));
   await waitFor(() =>
     expect(expandableRows().map((row) => row.getAttribute("aria-expanded"))).toEqual([
       "false",

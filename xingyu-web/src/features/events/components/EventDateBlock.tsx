@@ -52,51 +52,51 @@ export function EventDateBlock({
 }) {
   const parts = eventDateParts(startsAt);
   const large = size === "large";
+  const dayNumber = parts ? parts.day.replace(/日$/, "") : "—";
+  const hasDaySuffix = Boolean(parts && parts.day.endsWith("日"));
+
   return (
     <span
       className={cn(
-        "grid shrink-0 place-items-center rounded-lg border bg-card",
+        "inline-flex shrink-0 flex-col overflow-hidden rounded-lg border bg-card text-center shadow-[0_1px_2px_rgba(17,24,39,0.04)]",
         muted ? "border-border" : "border-accent-line/60",
-        large ? "w-[76px] gap-0.5 py-3" : "w-14 gap-0 py-1.5",
+        large ? "w-[74px]" : "w-14",
         className,
       )}
     >
-      {/*
-        The compact month label uses the caption token (12px) with its own
-        weight. `text-caption` also sets weight 400, which would wipe
-        `font-medium`, so the size is taken from `--type-caption` alone.
-        `text-meta` makes this three-line stack taller than the card beside it.
-      */}
       <span
         className={cn(
-          "font-medium",
-          muted ? "text-muted-foreground" : "text-accent-strong",
-          large ? "text-meta" : "text-[length:var(--type-caption)]",
+          "w-full border-b px-1 py-1 text-[11px] font-semibold tracking-wider",
+          muted
+            ? "border-border/60 bg-surface-sunken/70 text-muted-foreground"
+            : "border-accent-line/40 bg-accent-soft/80 text-accent-strong",
         )}
       >
         {parts ? parts.month : "待定"}
       </span>
       <span
         className={cn(
-          "font-semibold tabular-nums leading-none text-primary",
-          /*
-           * `text-[30px]` stays arbitrary instead of becoming `text-display`. The
-           * token carries its own `line-height` and `letter-spacing: -0.022em`,
-           * which would then fight the `leading-none` next to it — decided by
-           * stylesheet order rather than by intent. A display numeral wants to be
-           * exactly one size with no tracking and no leading, so it is written as
-           * exactly that.
-           */
-          large ? "text-[30px]" : "text-[length:var(--type-h3)]",
+          "flex flex-col items-center justify-center",
+          large ? "gap-0.5 py-2" : "gap-0 py-1.5",
         )}
       >
-        {parts ? parts.day : "—"}
-      </span>
-      {parts ? (
-        <span className={cn("text-muted-foreground", large ? "text-meta" : "text-caption")}>
-          {parts.weekday}
+        <span className="inline-flex items-baseline justify-center">
+          <span
+            className={cn(
+              "font-bold tabular-nums leading-none text-primary",
+              large ? "text-[26px]" : "text-[length:var(--type-h3)]",
+            )}
+          >
+            {dayNumber}
+          </span>
+          {hasDaySuffix ? (
+            <span className="ml-0.5 text-[11px] font-normal text-muted-foreground">日</span>
+          ) : null}
         </span>
-      ) : null}
+        {parts ? (
+          <span className="text-[11px] leading-tight text-muted-foreground">{parts.weekday}</span>
+        ) : null}
+      </span>
     </span>
   );
 }

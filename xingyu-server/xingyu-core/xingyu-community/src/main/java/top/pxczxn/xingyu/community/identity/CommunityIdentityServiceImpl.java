@@ -91,6 +91,7 @@ public class CommunityIdentityServiceImpl implements CommunityIdentityService, A
             case PENDING_REVIEW -> "您的账号正在审核中，请等待管理员审核通过后再登录";
             case REJECTED -> "您的注册申请未通过审核，如有疑问请联系管理员";
             case EMAIL_UNVERIFIED -> "请先完成邮箱验证后再登录";
+            case BANNED -> "因多次无效操作已被封禁，请申请解禁。";
             case SUSPENDED, NOT_FOUND -> "用户已被禁用";
             case NONE -> "";
         };

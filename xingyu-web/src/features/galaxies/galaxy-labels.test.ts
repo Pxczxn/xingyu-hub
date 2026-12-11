@@ -38,9 +38,9 @@ describe("galaxyMemberRoleLabel", () => {
 describe("galaxyContentTypeLabel", () => {
   it("translates the object types the backend emits", () => {
     expect(galaxyContentTypeLabel("ARTICLE")).toBe("文章");
-    expect(galaxyContentTypeLabel("SERIES")).toBe("系列");
-    expect(galaxyContentTypeLabel("MOMENT")).toBe("动态");
-    expect(galaxyContentTypeLabel("USER")).toBe("用户");
+    expect(galaxyContentTypeLabel("SERIES")).toBe("星册");
+    expect(galaxyContentTypeLabel("MOMENT")).toBe("此刻");
+    expect(galaxyContentTypeLabel("USER")).toBe("星友");
   });
 
   it("falls back to 内容 for a missing type", () => {
@@ -68,8 +68,8 @@ describe("GALAXY_CONTENT_FILTERS", () => {
     expect(GALAXY_CONTENT_FILTERS.map((item) => item.label)).toEqual([
       "全部",
       "文章",
-      "系列",
-      "动态",
+      "星册",
+      "此刻",
     ]);
     expect(GALAXY_CONTENT_FILTERS[0].value).toBeNull();
   });

@@ -27,6 +27,11 @@ export type ContentSummary = {
   likeCount?: number;
   /** Visible comments only — matches what the detail page will list. */
   commentCount?: number;
+  /**
+   * SERIES only：订阅数——系列的热度证据（榜单页系列榜的口径）。
+   * 与 likeCount 不同质，两者不互相替代；其它类型恒 undefined。
+   */
+  subscriberCount?: number;
   /** Topic names this content is filed under. Empty for series / moments. */
   tags?: string[];
   /**

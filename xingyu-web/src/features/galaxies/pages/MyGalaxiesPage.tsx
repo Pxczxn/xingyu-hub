@@ -3,11 +3,11 @@ import { Link } from "react-router-dom";
 import { ApiError } from "@/api/client";
 import { galaxiesApi } from "@/api/galaxies/galaxies.api";
 import type { GalaxySummary } from "@/api/galaxies/galaxies.types";
-import { ArchetypeFrame, BleedBand } from "@/components/layout";
+import { ArchetypeFrame } from "@/components/layout";
 import { PageMasthead } from "@/components/shared/PageMasthead";
 import { PageState } from "@/components/shared/PageState";
 import { Button } from "@/components/ui/button";
-import { galaxyKindLabel } from "../galaxy-labels";
+import { GalaxyTile } from "../components/GalaxyTile";
 
 /*
  * 我加入的星系 (Phase 3I).
@@ -136,28 +136,26 @@ export function MyGalaxiesPage() {
       }
     >
       {items.length > 0 ? (
-        <BleedBand tone="sunken" motif="orbit" contentClassName="px-4 py-8 md:px-6 md:py-10">
-          <dl className="grid gap-4 sm:grid-cols-3">
-            <div>
-              <dt className="text-caption text-muted-foreground">已加入</dt>
-              <dd className="mt-1 text-metric font-bold tabular-nums text-primary">
-                {items.length}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-caption text-muted-foreground">官方星系</dt>
-              <dd className="mt-1 text-metric font-bold tabular-nums text-primary">
-                {officialCount}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-caption text-muted-foreground">社区星系</dt>
-              <dd className="mt-1 text-metric font-bold tabular-nums text-primary">
-                {items.length - officialCount}
-              </dd>
-            </div>
-          </dl>
-        </BleedBand>
+        <dl className="grid gap-4 rounded-card border border-border/70 bg-card p-4 sm:grid-cols-3">
+          <div>
+            <dt className="text-caption text-muted-foreground">已加入</dt>
+            <dd className="mt-1 text-title font-semibold tabular-nums text-primary">
+              {items.length}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-caption text-muted-foreground">官方星系</dt>
+            <dd className="mt-1 text-title font-semibold tabular-nums text-primary">
+              {officialCount}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-caption text-muted-foreground">社区星系</dt>
+            <dd className="mt-1 text-title font-semibold tabular-nums text-primary">
+              {items.length - officialCount}
+            </dd>
+          </div>
+        </dl>
       ) : null}
 
       {items.length === 0 ? (
@@ -173,22 +171,7 @@ export function MyGalaxiesPage() {
         >
           {items.map((item) => (
             <li key={item.id} className="flex">
-              {/*
-                Same shape as the member roster: a whole-card `<Link>` in a grid,
-                so `.card-lift` is honest and the old `hover:border-accent` is
-                dropped — the lift's own edge-sharpening is the hover language
-                every other whole-card link in the app now speaks.
-              */}
-              <Link
-                to={`/galaxies/${encodeURIComponent(item.slug)}`}
-                className="card-lift focus-ring flex h-full w-full flex-col rounded-card border border-border/70 bg-card p-[var(--density-card-pad)]"
-              >
-                <p className="text-card font-semibold text-primary">{item.name}</p>
-                <p className="mt-auto flex flex-wrap gap-x-3 gap-y-1 pt-2 text-meta text-muted-foreground">
-                  <span>{galaxyKindLabel(item.official)}</span>
-                  <span className="tabular-nums">{`${item.memberCount} 位成员`}</span>
-                </p>
-              </Link>
+              <GalaxyTile galaxy={item} variant="mine" />
             </li>
           ))}
         </ul>

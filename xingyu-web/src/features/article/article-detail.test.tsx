@@ -6,6 +6,11 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { articlesApi } from "@/api/articles/articles.api";
 import { ApiError } from "@/api/client";
 import { AuthProvider } from "@/features/auth/auth.store";
+import {
+  READER_DEFAULT_FONT_SIZE,
+  READER_DEFAULT_LINE_HEIGHT,
+  setReaderPreferences,
+} from "@/lib/reader-preferences";
 import { ArticleDetailPage } from "./pages/ArticleDetailPage";
 
 /* Article detail tests: success / 404 / error / legacy Markdown rendering. */
@@ -91,6 +96,13 @@ const ARTICLE = {
 
 beforeEach(() => {
   localStorage.clear();
+  /* The reading settings are a device-level store now (`lib/reader-preferences`),
+     so a test that moves the ladder would leak into the next one. Reset to the
+     defaults instead of assuming order. */
+  setReaderPreferences({
+    fontSize: READER_DEFAULT_FONT_SIZE,
+    lineHeight: READER_DEFAULT_LINE_HEIGHT,
+  });
   vi.clearAllMocks();
 });
 
@@ -233,10 +245,10 @@ describe("article detail", () => {
   });
 
   /*
-   * 用户 2026-11-10 修正：右栏必须永远有内容（工具 → 目录/本文信息 → 进度）。
-   * 没有 h2/h3 时目录跳过，但工具与「本文信息」必须替换上来，不能出现空栏。
+   * 用户 2026-11-10 修正：栏必须永远有内容，不能出现空栏。目录/进度/工具搬到
+   * 左轨以后，这条不变量跟着搬家：没有 h2/h3 时「本文信息」必须补上目录的位置。
    */
-  it("keeps the right track full when the article has no outline", async () => {
+  it("keeps the left track full when the article has no outline", async () => {
     mocked.getArticle.mockResolvedValue({
       ...ARTICLE,
       body: "只有一段正文。\n\n第二段。",
@@ -245,11 +257,66 @@ describe("article detail", () => {
 
     await screen.findByRole("heading", { name: "真实文章标题" });
 
-    expect(screen.getByRole("group", { name: "阅读工具" })).toBeInTheDocument();
     expect(screen.getByText(/本文共 2 段/)).toBeInTheDocument();
-    expect(screen.getByRole("progressbar", { name: "阅读进度" })).toBeInTheDocument();
+    /* The rail no longer carries 阅读进度 or the A−/A+ block; it keeps ONE
+       settings trigger, because ≥1440 is exactly the band where the compact
+       cluster is `min-[1440px]:hidden` — without it the desktop has no font
+       control at all. */
+    expect(screen.getAllByRole("button", { name: "阅读设置" }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("progressbar", { name: "阅读进度" })).not.toBeInTheDocument();
     expect(container.querySelectorAll("[data-reader-track]")).toHaveLength(3);
+    expect(
+      container.querySelector('[data-reader-track="left"]')?.textContent,
+    ).toContain("本文共 2 段");
     expect(screen.queryByRole("button", { name: "目录" })).not.toBeInTheDocument();
+  });
+
+  /*
+   * 评论的位置随断点走：≥1440 在右轨（`variant="rail"`），<1440 在正文末尾。
+   * 只能挂一份 —— 两份会各发一次评论请求，也会出现两个 `#comments-heading`，
+   * 发现页浮层的 `/articles/:id#comments-heading` 就不知道落在哪一个。
+   */
+  it("moves the comment thread into the right track at ≥1440", async () => {
+    mocked.getArticle.mockResolvedValue(ARTICLE);
+    vi.spyOn(window, "matchMedia").mockImplementation((query: string) => {
+      const matches = query === "(min-width: 1440px)";
+      return {
+        matches,
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      } as unknown as MediaQueryList;
+    });
+
+    const { container } = renderAt("a1");
+    await screen.findByRole("heading", { name: "真实文章标题" });
+
+    await waitFor(() =>
+      expect(container.querySelector('[data-reader-track="right"] [data-comments-section]')).not
+        .toBeNull(),
+    );
+    expect(container.querySelectorAll("[data-comments-section]")).toHaveLength(1);
+    expect(container.querySelector("footer [data-comments-section]")).toBeNull();
+    expect(
+      container.querySelector('[data-reader-track="right"] [data-comments-section]')
+        ?.querySelector("#comments-heading"),
+    ).not.toBeNull();
+
+    vi.mocked(window.matchMedia).mockRestore();
+  });
+
+  it("keeps the comment thread at the end of the body below 1440", async () => {
+    mocked.getArticle.mockResolvedValue(ARTICLE);
+    const { container } = renderAt("a1");
+
+    await screen.findByRole("heading", { name: "真实文章标题" });
+
+    expect(container.querySelectorAll("[data-comments-section]")).toHaveLength(1);
+    expect(container.querySelector('[data-reader-track="right"] [data-comments-section]')).toBeNull();
   });
 
   it("exposes a compact table-of-contents entry that opens the same outline", async () => {
@@ -270,18 +337,21 @@ describe("article detail", () => {
     );
     expect(dialog.querySelector(".article-body")).toBeNull();
 
-    const rail = document.querySelector('[data-reader-track="right"] nav[aria-label="文章目录"]');
+    const rail = document.querySelector('[data-reader-track="left"] nav[aria-label="文章目录"]');
     expect(rail).not.toBeNull();
   });
 
-  it("applies the reading tools to the real body", async () => {
+  it("applies the reading settings to the real body", async () => {
     mocked.getArticle.mockResolvedValue(ARTICLE);
     const { container } = renderAt("a1");
 
     await screen.findByRole("heading", { name: "真实文章标题" });
 
-    fireEvent.click(screen.getByRole("button", { name: "增大字号" }));
-    fireEvent.click(screen.getByRole("button", { name: "宽" }));
+    /* The ladder lives in the 阅读设置 sheet now — the rail only opens it. */
+    fireEvent.click(screen.getAllByRole("button", { name: "阅读设置" })[0]!);
+    const panel = await screen.findByRole("dialog", { name: "阅读设置" });
+    fireEvent.click(within(panel).getByRole("button", { name: "增大字号" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "宽" }));
 
     const column = container.querySelector(".article-body")?.parentElement as HTMLElement | null;
     expect(column?.className).toContain("[&_.article-body_h2]:text-[1.5556em]");
@@ -289,11 +359,14 @@ describe("article detail", () => {
     expect(column?.className).toContain(
       "margin-top:max(3rem,calc(var(--reading-body-size)*2.667))",
     );
-    expect(screen.getByRole("heading", { level: 1 }).style.fontSize).toBe("");
+    /* Radix hides the page behind the sheet (`aria-hidden`), so query the title
+       directly instead of by role. */
+    const title = container.querySelector("h1") as HTMLElement;
+    expect(title.style.fontSize).toBe("");
     expect(column?.style.getPropertyValue("--reading-body-size")).toBe("20px");
     expect(column?.style.getPropertyValue("--reader-line-height")).toBe("2");
 
-    fireEvent.click(screen.getByRole("button", { name: "标准" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "标准" }));
     expect(column?.style.getPropertyValue("--reader-line-height")).toBe("1.9");
     expect(column?.style.getPropertyValue("--reading-body-size")).toBe("20px");
   });

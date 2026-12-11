@@ -1,7 +1,7 @@
 <template>
   <div class="system-workspace page-container">
     <header class="admin-page-heading">
-      <div><p class="admin-page-heading__kicker">MESSAGE DELIVERY</p><h1>系统通知</h1><span class="admin-page-heading__description">管理端收件箱只投递给有后台资格的社区账号。邮件和 Webhook 仍按历史 sys_user 档案解析，人群不必相同。</span></div>
+      <div><p class="admin-page-heading__kicker">MESSAGE DELIVERY</p><h1>系统通知</h1><span class="admin-page-heading__description">投递给有后台资格的社区账号。面向全体成员的公告请到 <router-link class="admin-page-heading__link" to="/community/operations/announcements">公告中心</router-link>。邮件和 Webhook 仍按历史 sys_user 档案解析。</span></div>
     </header>
     <n-card :bordered="false" class="page-layout page-list-card">
       <div class="page-list-body">
@@ -10,15 +10,6 @@
         <n-form inline :model="searchForm" label-placement="left">
           <n-form-item label="标题">
             <n-input v-model:value="searchForm.title" placeholder="请输入标题" clearable />
-          </n-form-item>
-          <n-form-item label="类型">
-            <n-select
-              v-model:value="searchForm.noticeType"
-              placeholder="请选择类型"
-              :options="noticeTypeOptions"
-              clearable
-              style="width: 120px"
-            />
           </n-form-item>
           <n-form-item label="状态">
             <n-select
@@ -100,13 +91,6 @@
         <n-form-item label="通知标题" path="title">
           <n-input v-model:value="formData.title" placeholder="请输入通知标题" />
         </n-form-item>
-        <n-form-item label="通知类型" path="noticeType">
-          <n-select
-            v-model:value="formData.noticeType"
-            placeholder="请选择通知类型"
-            :options="noticeTypeOptions"
-          />
-        </n-form-item>
         <n-form-item label="推送渠道" path="channels">
           <div class="channel-options">
             <n-space vertical>
@@ -150,14 +134,14 @@
         <n-alert type="info" :bordered="false" style="margin-bottom: 12px">
           站内信进入管理端收件箱，只发给当前有后台资格的社区账号。
           全员站内信 = 全部 admin 社区账号；指定用户 = 下列后台账号。
-          邮件 / Webhook 仍按历史 sys_user 档案（含按部门）解析，与站内信人群不同。
-          按部门不能用于站内信。
+          邮件 / Webhook 仍按历史 sys_user 档案（含按组织）解析，与站内信人群不同。
+          按组织不能用于站内信。
         </n-alert>
         <n-form-item label="推送对象" path="targetType">
           <n-radio-group v-model:value="formData.targetType">
             <n-space>
               <n-radio :value="1">指定后台账号</n-radio>
-              <n-radio :value="2" :disabled="stationSelected">按部门（仅邮件/Webhook）</n-radio>
+              <n-radio :value="2" :disabled="stationSelected">按组织（仅邮件/Webhook）</n-radio>
               <n-radio :value="3">全部后台账号</n-radio>
             </n-space>
           </n-radio-group>
@@ -173,12 +157,12 @@
             style="width: 100%"
           />
         </n-form-item>
-        <n-form-item v-if="formData.targetType === 2" label="选择部门">
+        <n-form-item v-if="formData.targetType === 2" label="选择组织">
           <n-select
             v-model:value="formData.targetIds"
             multiple
             filterable
-            placeholder="仅用于邮件/Webhook 的档案部门"
+            placeholder="仅用于邮件/Webhook 的档案组织"
             :options="deptOptions"
             style="width: 100%"
           />
@@ -246,9 +230,8 @@ import { noticeApi, type SysNotice, type NoticeChannelOption, type NoticeSendLog
 import { deptApi } from '@/api/org'
 import { useUserStore } from '@/stores/user'
 import EmptyState from '@/components/EmptyState.vue'
-import { renderDateTime, renderTableLink } from '@/utils/table-cells'
+import { renderDateTime, renderDangerAction, renderEditAction, renderTableActionButton, renderTableActionCell, renderTableLink } from '@/utils/table-cells'
 import { colLayout, tableScrollFromColumns, tableListProps } from '@/utils/table-layout'
-import { renderTableActionCell } from '@/utils/table-cells'
 
 const message = useMessage()
 const dialog = useDialog()
@@ -258,15 +241,8 @@ const hasPermission = (permission: string) => userStore.hasPermission(permission
 // 搜索表单
 const searchForm = reactive({
   title: '',
-  noticeType: null as number | null,
   status: null as number | null
 })
-
-// 选项
-const noticeTypeOptions = [
-  { label: '通知', value: 1 },
-  { label: '公告', value: 2 }
-]
 
 const statusOptions = [
   { label: '草稿', value: 0 },
@@ -311,19 +287,6 @@ const columns: DataTableColumns<SysNotice> = [
   { title: 'ID', key: 'id', ...colLayout('id') },
   { title: '标题', key: 'title', ...colLayout('title'), render: (row) => renderTableLink(row.title || '(无标题)', () => handleView(row)) },
   {
-    title: '类型',
-    key: 'noticeType',
-    ...colLayout('type'),
-    render(row) {
-      const typeMap: Record<number, { text: string; type: 'info' | 'warning' }> = {
-        1: { text: '通知', type: 'info' },
-        2: { text: '公告', type: 'warning' }
-      }
-      const config = typeMap[row.noticeType] || { text: '未知', type: 'info' as const }
-      return h(NTag, { type: config.type, size: 'small' }, { default: () => config.text })
-    }
-  },
-  {
     title: '状态',
     key: 'status',
     ...colLayout('status'),
@@ -341,18 +304,18 @@ const columns: DataTableColumns<SysNotice> = [
     key: 'actions',
     ...colLayout('action4'),
     render(row) {
-      const buttons = [h(NButton, { size: 'small', onClick: () => handleView(row) }, { default: () => '查看' })]
+      const buttons = [renderTableActionButton('查看', () => handleView(row))]
       if (row.status === 1 && hasPermission('sys:notice:list')) {
-        buttons.push(h(NButton, { size: 'small',  onClick: () => handleShowSendLogs(row) }, { default: () => '通知记录' }))
+        buttons.push(renderTableActionButton('通知记录', () => handleShowSendLogs(row)))
       }
       if (hasPermission('sys:notice:edit')) {
-        buttons.push(h(NButton, { size: 'small', onClick: () => handleEdit(row) }, { default: () => '编辑' }))
+        buttons.push(renderEditAction(() => handleEdit(row)))
         if (row.status === 0) {
-          buttons.push(h(NButton, { size: 'small',  onClick: () => handlePublish(row) }, { default: () => '发布' }))
+          buttons.push(renderTableActionButton('发布', () => handlePublish(row), { type: 'primary' }))
         }
       }
       if (hasPermission('sys:notice:delete')) {
-        buttons.push(h(NButton, { size: 'small', type: 'error', onClick: () => handleDelete(row) }, { default: () => '删除' }))
+        buttons.push(renderDangerAction(() => handleDelete(row), '删除'))
       }
       return renderTableActionCell(buttons)
     }
@@ -390,7 +353,6 @@ watch(stationSelected, (selected) => {
 
 const rules: FormRules = {
   title: [{ required: true, message: '请输入通知标题', trigger: 'blur' }],
-  noticeType: [{ required: true, type: 'number', message: '请选择通知类型', trigger: 'change' }],
   content: [{ required: true, message: '请输入通知内容', trigger: 'blur' }]
 }
 
@@ -445,12 +407,12 @@ const sendLogColumns: DataTableColumns<NoticeSendLog> = [
     ...colLayout('action1'),
     render: (row) =>
       row.status === 2 && hasPermission('sys:notice:edit')
-        ? h(NButton, {
-            size: 'small',
-            type: 'primary',
-            loading: retryingChannel.value === row.channel,
-            onClick: () => handleRetry(row.channel)
-          }, { default: () => '重试' })
+        ? renderTableActionCell([
+            renderTableActionButton('重试', () => handleRetry(row.channel), {
+              type: 'primary',
+              loading: retryingChannel.value === row.channel
+            })
+          ])
         : null
   }
 ]
@@ -465,7 +427,6 @@ async function loadData() {
       page: pagination.page,
       pageSize: pagination.pageSize,
       title: searchForm.title || undefined,
-      noticeType: searchForm.noticeType ?? undefined,
       status: searchForm.status ?? undefined
     })
     tableData.value = res.list
@@ -486,7 +447,6 @@ function handleSearch() {
 // 重置
 function handleReset() {
   searchForm.title = ''
-  searchForm.noticeType = null
   searchForm.status = null
   handleSearch()
 }
@@ -650,7 +610,7 @@ async function handleSubmit() {
     await formRef.value?.validate()
     const channels = formData.channels?.length ? formData.channels : ['station']
     if (channels.includes('station') && formData.targetType === 2) {
-      message.error('按部门站内信暂不支持，请改用指定后台账号或全部推送')
+      message.error('按组织站内信暂不支持，请改用指定后台账号或全部推送')
       return
     }
     if (channels.includes('station') && formData.targetType === 1 && !(formData.targetIds || []).length) {
@@ -660,6 +620,7 @@ async function handleSubmit() {
     submitLoading.value = true
     const payload = {
       ...formData,
+      noticeType: 1,
       channels: formData.channels?.length ? formData.channels : ['station'],
       targetIds: formData.targetType === 3 ? [] : (formData.targetIds || [])
     }

@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { ArrowRight, BadgeCheck, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { GalaxySummary } from "@/api/galaxies/galaxies.types";
@@ -8,6 +9,47 @@ export type GalaxyTileVariant = "mine" | "official" | "community";
 
 function memberLabel(memberCount: number): string {
   return memberCount > 0 ? `${memberCount} 位成员` : "暂无成员";
+}
+
+function GalaxyTileMark({
+  galaxy,
+  featured,
+}: {
+  galaxy: GalaxySummary;
+  featured: boolean;
+}) {
+  const [coverBroken, setCoverBroken] = useState(false);
+  useEffect(() => {
+    setCoverBroken(false);
+  }, [galaxy.slug, galaxy.coverUrl]);
+
+  const frameClass = featured
+    ? "h-24 w-full shrink-0 sm:h-28 sm:w-44"
+    : "h-14 w-14 shrink-0 sm:h-16 sm:w-16";
+
+  if (galaxy.coverUrl && !coverBroken) {
+    return (
+      <img
+        src={galaxy.coverUrl}
+        alt=""
+        onError={() => setCoverBroken(true)}
+        className={cn(
+          "border border-border/60 object-cover",
+          featured ? "rounded-lg" : "rounded-md",
+          frameClass,
+        )}
+      />
+    );
+  }
+
+  return (
+    <GalaxyVisual
+      stableKey={galaxy.slug}
+      official={galaxy.official}
+      variant={featured ? "official" : "compact"}
+      className={frameClass}
+    />
+  );
 }
 
 /*
@@ -71,17 +113,12 @@ export function GalaxyTile({
         featured
           ? "flex-col gap-4 p-4 hover:border-accent-line sm:flex-row sm:items-start sm:gap-5 sm:p-5"
           : "items-start gap-3.5 p-4 hover:border-accent-line sm:gap-4",
-        variant === "mine" && "border-accent-line/60 bg-accent-soft/50 hover:bg-accent-soft",
-        variant === "official" && "border-accent bg-card shadow-sm",
-        variant === "community" && "border-border/60 bg-card/70 hover:bg-card",
+        variant === "mine" && "border-border/70 bg-card hover:border-border",
+        variant === "official" && "border-border/70 bg-card hover:border-border",
+        variant === "community" && "border-border/70 bg-card hover:border-border",
       )}
     >
-      <GalaxyVisual
-        stableKey={galaxy.slug}
-        official={galaxy.official}
-        variant={featured ? "official" : "compact"}
-        className={featured ? "h-24 w-full sm:h-28 sm:w-44" : "h-14 w-14 sm:h-16 sm:w-16"}
-      />
+      <GalaxyTileMark galaxy={galaxy} featured={featured} />
 
       <span className="flex min-w-0 flex-1 flex-col gap-1.5">
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -116,9 +153,14 @@ export function GalaxyTile({
           sits at the meta step rather than at 12px grey. Its own element, so the
           text node is exactly the label and nothing else.
         */}
-        <span className="inline-flex items-center gap-1.5 text-meta text-foreground-soft">
-          <Users className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" aria-hidden />
-          <span>{memberLabel(galaxy.memberCount)}</span>
+        <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-foreground-soft">
+          <span className="inline-flex items-center gap-1.5">
+            <Users className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" aria-hidden />
+            <span>{memberLabel(galaxy.memberCount)}</span>
+          </span>
+          {galaxy.joinMode === "APPROVAL" ? (
+            <span className="text-muted-foreground">需申请</span>
+          ) : null}
         </span>
 
         {/* `mt-auto` keeps the exit on the card's floor when a neighbour in the

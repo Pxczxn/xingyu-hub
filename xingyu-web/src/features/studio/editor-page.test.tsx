@@ -105,7 +105,7 @@ function renderEditor(articleId = DRAFT_ID) {
             <LocationProbe />
             <Routes>
               <Route path="/studio/content/:articleId" element={<EditorPage />} />
-              <Route path="/studio" element={<div data-testid="studio-page">创作中心</div>} />
+              <Route path="/studio" element={<div data-testid="studio-page">星坊</div>} />
             </Routes>
           </>
         ),

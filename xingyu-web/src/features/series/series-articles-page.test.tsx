@@ -66,7 +66,7 @@ function renderPage(entry = "/studio/series/ser-1/articles") {
   const router = createMemoryRouter(
     [
       { path: "/studio/series/:id/articles", element: <SeriesArticlesPage /> },
-      { path: "/studio/series", element: <div data-testid="list-page">系列列表</div> },
+      { path: "/studio/series", element: <div data-testid="list-page">星册列表</div> },
     ],
     { initialEntries: [entry] },
   );
@@ -117,14 +117,14 @@ describe("SeriesArticlesPage", () => {
     const first = deferred<SeriesDetail>();
     mockedSeries.getMine
       .mockReturnValueOnce(first.promise)
-      .mockResolvedValueOnce({ ...DETAIL, id: "ser-2", title: "另一个系列", chapters: [] });
+      .mockResolvedValueOnce({ ...DETAIL, id: "ser-2", title: "另一个星册", chapters: [] });
     mockedArticles.listMine.mockResolvedValue(ARTICLES);
     const router = renderPage();
     await act(() => router.navigate("/studio/series/ser-2/articles"));
-    await screen.findByRole("heading", { name: "另一个系列" });
+    await screen.findByRole("heading", { name: "另一个星册" });
     await act(async () => first.resolve(DETAIL));
     expect(screen.queryByRole("heading", { name: DETAIL.title })).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "另一个系列" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "另一个星册" })).toBeInTheDocument();
   });
 
   it("protects refresh only while dirty and removes protection after saving", async () => {
@@ -413,7 +413,7 @@ describe("SeriesArticlesPage", () => {
         type: "about:blank",
         title: "请求冲突",
         status: 409,
-        detail: "系列已被他人更新",
+        detail: "星册已被他人更新",
         code: "CONFLICT",
       }),
     );
@@ -439,7 +439,7 @@ describe("SeriesArticlesPage", () => {
   it("asks before leaving with an unsaved arrangement", async () => {
     const list = await loadPage();
     fireEvent.click(within(list).getByRole("button", { name: "移除：第一章" }));
-    fireEvent.click(screen.getByRole("link", { name: /返回系列管理/ }));
+    fireEvent.click(screen.getByRole("link", { name: /返回星册管理/ }));
 
     const dialog = await screen.findByRole("alertdialog", { name: "有未保存的章节编排" });
     expect(dialog).toHaveTextContent("放弃修改并离开");
@@ -447,7 +447,7 @@ describe("SeriesArticlesPage", () => {
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(within(list).queryByText("第一章")).toBeNull();
 
-    fireEvent.click(screen.getByRole("link", { name: /返回系列管理/ }));
+    fireEvent.click(screen.getByRole("link", { name: /返回星册管理/ }));
     await screen.findByRole("alertdialog", { name: "有未保存的章节编排" });
     fireEvent.click(screen.getByRole("button", { name: "放弃修改并离开" }));
     expect(await screen.findByTestId("list-page")).toBeInTheDocument();

@@ -50,7 +50,7 @@ function renderPage() {
     <MemoryRouter initialEntries={["/studio/categories"]}>
       <Routes>
         <Route path="/studio/categories" element={<StudioCategoriesPage />} />
-        <Route path="/studio" element={<p>创作中心</p>} />
+        <Route path="/studio" element={<p>星坊</p>} />
       </Routes>
     </MemoryRouter>,
   );

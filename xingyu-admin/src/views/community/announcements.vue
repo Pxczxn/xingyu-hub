@@ -1,7 +1,7 @@
 <template>
   <div class="announcements-page page-container page-container--scroll">
     <header class="admin-page-heading">
-      <div><p class="admin-page-heading__kicker">COMMUNITY NOTICE</p><h1>公告中心</h1><span class="admin-page-heading__description">发布并维护面向社区成员的官方信息。</span></div>
+      <div><p class="admin-page-heading__kicker">COMMUNITY NOTICE</p><h1>公告中心</h1><span class="admin-page-heading__description">发布并维护面向社区的星语公告。</span></div>
       <div class="admin-page-heading__actions"><span class="notice-count">{{ items.length }} 条公告</span><n-button secondary :loading="loading" @click="load">刷新</n-button><n-button type="primary" @click="openCreate">发布公告</n-button></div>
     </header>
     <n-card :bordered="false" class="page-list-card">

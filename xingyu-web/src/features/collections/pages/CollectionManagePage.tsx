@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { Pencil, Trash2 } from "lucide-react";
 import { collectionsApi } from "@/api/collections/collections.api";
 import {
   COLLECTION_VISIBILITIES,
@@ -21,26 +22,9 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-
-/*
- * /me/collections/:id — 收藏夹管理（所有者视图）
- *
- * 骨架（A §3 `/me/*` 表 · CollectionManage = SK3 · 线/紧/错）
- * -------------------------------------------------------
- * H=线：`PageMasthead` 用**收藏夹名**当标题（不是一个固定页面名：这一页的对象
- *       就是那个收藏夹），返回链接放 `actions` 槽，于是首屏省掉一行。
- * D=紧：收录内容是发丝线行（标题 + 类型），不是逐项卡面；表单是一块控制面板，
- *       它本身可以有面，因为它不是一个「条目」。
- * R=错：`rail` 存在 —— 右轨给只读概览（范围 / 收录项数 / 类型分布），编辑仍只在主列。
- *
- * 右轨刻意不与条目文本撞词：类型分布排成一行字符串（`文章 1 · 系列 1`），
- * 而不是一列「文章 / 系列」；条目列表里的类型标签才是那个文本的唯一一处
- * （`collection-manage-page.test.tsx` 用 `getByText("系列")` 断言）。
- *
- * 行为未变：`listMine()` 先做所有权校验、`getById()`、`reloadKey` 重试、四态
- * （loading / notfound / error / ready）、保存与删除、`role="alertdialog"` 的二次确认
- * 全部保留；`getByLabelText("名称")` 仍是表单里那个 label 包着 input 的结构。
- */
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/cn";
 
 type LoadState =
   | { kind: "loading" }
@@ -55,15 +39,18 @@ function isNotFound(err: unknown): boolean {
 }
 
 function objectTypeLabel(type: string): string {
-  if (type === "SERIES") return "系列";
-  if (type === "MOMENT") return "动态";
+  if (type === "SERIES") return "星册";
+  if (type === "MOMENT") return "此刻";
   if (type === "ARTICLE") return "文章";
   return type;
 }
 
 function itemHref(objectType: string, objectId: string): string | null {
-  if (objectType.toUpperCase() === "ARTICLE" && objectId)
-    return `/articles/${encodeURIComponent(objectId)}`;
+  const normalized = objectType.toUpperCase();
+  if (!objectId) return null;
+  if (normalized === "ARTICLE") return `/articles/${encodeURIComponent(objectId)}`;
+  if (normalized === "SERIES") return `/series/${encodeURIComponent(objectId)}`;
+  if (normalized === "MOMENT") return `/moments/${encodeURIComponent(objectId)}`;
   return null;
 }
 
@@ -71,14 +58,14 @@ export function CollectionManagePage() {
   const { id = "" } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [state, setState] = useState<LoadState>({ kind: "loading" });
+  const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState("");
   const [visibility, setVisibility] = useState<CollectionVisibility>("PRIVATE");
   const [titleError, setTitleError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [removingItemId, setRemovingItemId] = useState<string | null>(null);
   const pendingRef = useRef(false);
-  /* Bumping the key replays the load effect — the retry mechanism for the
-     error branch below. The effect keeps its per-run `active` guard. */
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -140,6 +127,7 @@ export function CollectionManagePage() {
       );
       setTitle(summary.title);
       if (isCollectionVisibility(summary.visibility)) setVisibility(summary.visibility);
+      setEditing(false);
     } catch (error) {
       setSaveError(error instanceof ApiError ? error.problem.detail : "保存失败，请稍后重试。");
     } finally {
@@ -158,6 +146,30 @@ export function CollectionManagePage() {
       setConfirmDelete(false);
       setSaveError(error instanceof ApiError ? error.problem.detail : "删除失败，请稍后重试。");
       pendingRef.current = false;
+    }
+  }
+
+  async function onRemoveItem(itemId: string) {
+    if (!id || removingItemId) return;
+    setRemovingItemId(itemId);
+    setSaveError(null);
+    try {
+      await collectionsApi.removeItem(id, itemId);
+      setState((current) =>
+        current.kind === "ready"
+          ? {
+              kind: "ready",
+              collection: {
+                ...current.collection,
+                items: (current.collection.items ?? []).filter((item) => item.id !== itemId),
+              },
+            }
+          : current,
+      );
+    } catch (error) {
+      setSaveError(error instanceof ApiError ? error.problem.detail : "移出失败，请稍后重试。");
+    } finally {
+      setRemovingItemId(null);
     }
   }
 
@@ -201,126 +213,179 @@ export function CollectionManagePage() {
       headerSlot={
         <PageMasthead
           title={collection.title}
-          description={`收录 ${items.length} 项`}
-          actions={<BackLink />}
+          description={`${visibilityLabel(collection.visibility)} · 收录 ${items.length} 项`}
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setTitle(collection.title);
+                  setVisibility(
+                    isCollectionVisibility(collection.visibility) ? collection.visibility : "PRIVATE",
+                  );
+                  setTitleError(null);
+                  setSaveError(null);
+                  setEditing(true);
+                }}
+              >
+                <Pencil className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                编辑信息
+              </Button>
+              <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+                <DialogTrigger asChild>
+                  <Button type="button" variant="outline" size="sm" className="text-destructive hover:text-destructive">
+                    <Trash2 className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                    删除收藏夹
+                  </Button>
+                </DialogTrigger>
+                <DialogContent role="alertdialog" className="max-w-sm rounded-card bg-card">
+                  <DialogTitle className="text-primary">删除收藏夹？</DialogTitle>
+                  <DialogDescription className="text-sm leading-6 text-muted-foreground">
+                    确定删除这个收藏夹吗？此操作无法撤销。
+                  </DialogDescription>
+                  <DialogFooter className="gap-2">
+                    <Button variant="outline" onClick={() => setConfirmDelete(false)}>
+                      取消
+                    </Button>
+                    <Button variant="destructive" onClick={() => void onDelete()}>
+                      确认删除
+                    </Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
+              <BackLink />
+            </div>
+          }
         />
       }
       rail={<ManageRail collection={collection} items={items} />}
       railLabel="收藏夹侧栏"
     >
-      <form
-        onSubmit={(event) => void onSave(event)}
-        className="space-y-3 rounded-card border border-border/70 bg-card p-4"
-      >
-        <label className="block text-meta font-semibold">
-          名称
-          <input
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            // Hand-written rather than the shared Input, so it carries its own
-            // focus ring — same recipe as the feedback textarea.
-            className="mt-1 w-full rounded-control border border-input bg-background px-3 py-2 text-body focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            name="title"
-          />
-        </label>
-        {titleError ? (
-          <p role="alert" className="text-meta text-destructive">
-            {titleError}
-          </p>
-        ) : null}
-        <fieldset>
-          <legend className="text-meta font-semibold">可见范围</legend>
-          <div className="mt-2 space-y-2">
-            {COLLECTION_VISIBILITIES.map((value) => (
-              <label key={value} className="flex items-center gap-2 text-meta">
-                <input
-                  type="radio"
-                  name="manage-visibility"
-                  value={value}
-                  checked={visibility === value}
-                  onChange={() => setVisibility(value)}
-                />
-                {visibilityLabel(value)}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        {saveError ? (
-          <p role="alert" className="text-meta text-destructive">
-            {saveError}
-          </p>
-        ) : null}
-        <Button type="submit">保存</Button>
-      </form>
+      <Dialog open={editing} onOpenChange={setEditing}>
+        <DialogContent className="max-w-md rounded-card bg-card">
+          <DialogTitle className="text-primary">编辑收藏夹</DialogTitle>
+          <DialogDescription className="text-meta text-muted-foreground">
+            修改收藏夹名称或调整可见范围。
+          </DialogDescription>
+          <form onSubmit={(event) => void onSave(event)} className="mt-2 space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="edit-collection-title">名称</Label>
+              <Input
+                id="edit-collection-title"
+                name="title"
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+              />
+              {titleError ? (
+                <p role="alert" className="text-meta text-destructive">
+                  {titleError}
+                </p>
+              ) : null}
+            </div>
+
+            <fieldset className="space-y-2">
+              <legend className="text-meta font-semibold text-foreground">可见范围</legend>
+              <div className="grid gap-2">
+                {COLLECTION_VISIBILITIES.map((value) => {
+                  const selected = visibility === value;
+                  return (
+                    <label
+                      key={value}
+                      className={cn(
+                        "flex cursor-pointer items-center gap-2.5 rounded-control border px-3 py-2 text-meta transition-colors",
+                        selected
+                          ? "border-primary bg-surface-sunken font-medium text-primary"
+                          : "border-border/70 bg-card text-foreground-soft hover:border-border-strong",
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name="manage-visibility"
+                        value={value}
+                        checked={selected}
+                        onChange={() => setVisibility(value)}
+                        className="accent-primary"
+                      />
+                      <span>{visibilityLabel(value)}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            {saveError ? (
+              <p role="alert" className="text-meta text-destructive">
+                {saveError}
+              </p>
+            ) : null}
+
+            <DialogFooter className="gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setEditing(false)}>
+                取消
+              </Button>
+              <Button type="submit">保存</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <section aria-labelledby="collection-items-heading" className="min-w-0">
         <h2 id="collection-items-heading" className="section-heading">
           收录内容
         </h2>
+        {saveError && !editing ? (
+          <p role="alert" className="mt-2 text-meta text-destructive">
+            {saveError}
+          </p>
+        ) : null}
         {items.length === 0 ? (
-          <p className="mt-2 text-meta text-muted-foreground">暂时没有收录内容</p>
+          <div className="mt-3 rounded-card border border-dashed border-border/70 bg-card/60 px-4 py-10 text-center text-meta text-muted-foreground">
+            暂时没有收录内容
+          </div>
         ) : (
-          /* D=紧：发丝线行，无逐项卡面。 */
-          <ul className="mt-2 border-t border-border/70">
+          <ul className="mt-3 divide-y divide-border/60 rounded-card border border-border/70 bg-card">
             {items.map((item) => {
               const href = itemHref(item.objectType, item.objectId);
               return (
                 <li
                   key={item.id}
-                  className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border/60 px-1 py-3 last:border-b-0"
+                  className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3"
                 >
                   {href ? (
                     <Link
                       to={href}
-                      className="focus-ring min-w-0 truncate text-body text-foreground hover:text-accent-strong"
+                      className="focus-ring min-w-0 flex-1 truncate text-body text-foreground hover:text-accent-strong"
                     >
                       {item.title}
                     </Link>
                   ) : (
-                    <p className="min-w-0 truncate text-body text-foreground">{item.title}</p>
+                    <p className="min-w-0 flex-1 truncate text-body text-foreground">{item.title}</p>
                   )}
-                  <span className="shrink-0 text-caption text-muted-foreground">
-                    {objectTypeLabel(item.objectType)}
-                  </span>
+                  <div className="flex shrink-0 items-center gap-3">
+                    <span className="rounded-chip bg-surface-sunken px-2 py-0.5 text-caption text-muted-foreground">
+                      {objectTypeLabel(item.objectType)}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={removingItemId === item.id}
+                      onClick={() => void onRemoveItem(item.id)}
+                      className="focus-ring text-caption text-muted-foreground transition-colors hover:text-destructive disabled:opacity-50"
+                    >
+                      {removingItemId === item.id ? "移出中…" : "移出"}
+                    </button>
+                  </div>
                 </li>
               );
             })}
           </ul>
         )}
       </section>
-
-      <div>
-        {/* 浮层统一：删除确认走 `components/ui/dialog`（role="alertdialog"），
-            不再用挂了 aria-modal 却没有遮罩的行内块。取消在左、破坏性动作在右，
-            关闭后 Radix 把焦点还给这个 DialogTrigger。 */}
-        <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-          <DialogTrigger asChild>
-            <Button variant="destructive">删除收藏夹</Button>
-          </DialogTrigger>
-          <DialogContent role="alertdialog" className="max-w-sm rounded-xl bg-card">
-            <DialogTitle className="text-primary">删除收藏夹？</DialogTitle>
-            <DialogDescription className="text-sm leading-6 text-muted-foreground">
-              确定删除这个收藏夹吗？此操作无法撤销。
-            </DialogDescription>
-            <DialogFooter className="gap-2">
-              <Button variant="outline" onClick={() => setConfirmDelete(false)}>
-                取消
-              </Button>
-              <Button variant="destructive" onClick={() => void onDelete()}>
-                确认删除
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      </div>
     </ArchetypeFrame>
   );
 }
 
-/**
- * 右栏（R=错）：只读概览。类型分布排成**一行字符串**，不排成一列类型名 ——
- * 见文件顶部注释（条目里的类型标签必须保持是那个文本的唯一一处）。
- */
 function ManageRail({
   collection,
   items,

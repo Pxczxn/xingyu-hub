@@ -21,16 +21,11 @@
 
 /* ---------------------------------------------------------------- page grid */
 
-.series-detail-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 351px;
-  gap: 31px;
-  align-items: start;
-}
-
-.series-detail-main {
-  min-width: 0;
-}
+/*
+ * `.series-detail-grid` / `.series-detail-main` 已删除：详情页的两栏网格由
+ * ArchetypeFrame SK1 承担（见 PublicSeriesDetailPage 的布局注释），这两个
+ * 类只剩 CSS、无任何 JSX 引用 —— 留着会让维护者以为页面仍靠它布局。
+ */
 
 .series-detail-crumb {
   display: flex;
@@ -327,11 +322,6 @@
 /* --------------------------------------------------------------- breakpoints */
 
 @media (max-width: 1290px) {
-  .series-detail-grid {
-    grid-template-columns: minmax(0, 1fr) 308px;
-    gap: 20px;
-  }
-
   .series-detail-head {
     grid-template-columns: 145px minmax(0, 1fr);
     gap: 26px;
@@ -369,10 +359,6 @@
 }
 
 @media (max-width: 1000px) {
-  .series-detail-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .series-detail-head {
     grid-template-columns: 165px minmax(0, 1fr);
     min-height: 260px;

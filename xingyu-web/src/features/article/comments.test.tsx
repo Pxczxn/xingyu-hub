@@ -94,6 +94,7 @@ describe("comments (guest)", () => {
     expect(screen.getByText("这篇的第三节讲得很清楚")).toBeInTheDocument();
     expect(screen.getByText("同感，准备照着做一遍")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "alice" })).toHaveAttribute("href", "/u/alice");
+    expect(screen.getByText("A")).toBeInTheDocument();
     expect(screen.getByText(/以上是最新几条评论/)).toBeInTheDocument();
     // Guests read the excerpt only — no composer, no report affordance, no full list.
     expect(screen.queryByLabelText("评论内容")).not.toBeInTheDocument();
@@ -126,6 +127,7 @@ describe("comments (authenticated)", () => {
         id: "c1",
         authorId: "u1",
         authorUsername: "alice",
+        authorAvatar: "https://cdn.example/alice.png",
         body: "很棒",
         createdAt: "2026-09-01T00:00:00Z",
       },
@@ -134,9 +136,12 @@ describe("comments (authenticated)", () => {
     renderSection();
 
     expect(await screen.findByTestId("comment-list")).toBeInTheDocument();
+    expect(document.querySelector('img[src="https://cdn.example/alice.png"]')).not.toBeNull();
     expect(screen.getByRole("heading", { name: /评论/ }).className).toContain("section-heading");
-    expect(screen.getByText("很棒").className).toContain("text-card");
+    expect(screen.getByText("很棒").className).toContain("text-foreground");
+    expect(screen.getByRole("textbox", { name: "评论内容" }).className).toContain("text-foreground");
     expect(screen.getByRole("textbox", { name: "评论内容" })).toHaveAttribute("rows", "4");
+    expect(screen.getByRole("textbox", { name: "评论内容" })).not.toHaveAttribute("placeholder");
     expect(screen.getByRole("link", { name: "alice" })).toHaveAttribute("href", "/u/alice");
     const time = document.querySelector('time[datetime="2026-09-01T00:00:00Z"]');
     expect(time).toHaveAttribute("title", "2026/09/01 08:00");

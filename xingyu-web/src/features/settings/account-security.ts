@@ -99,7 +99,7 @@ export function recentAuthNotice(): string {
  * vocabulary (`user.setStatus("SUSPENDED")`).
  */
 export const ACCOUNT_DEACTIVATION_WARNING =
-  "此操作会立即停用你的账号，你将无法继续登录。当前版本没有提供自助恢复入口，如需重新启用请联系管理员。";
+  "此操作会停用你的账号。24 小时内仍可登录并在本页取消；24 至 36 小时可在登录页取消；超过 36 小时只能申请恢复。";
 
 export const ACCOUNT_DEACTIVATION_CONFIRM_LABEL = "确认停用账号";
 

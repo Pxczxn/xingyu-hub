@@ -15,6 +15,7 @@ vi.mock("@/api/series/series.api", () => ({
     getMine: vi.fn(),
     update: vi.fn(),
     listPublic: vi.fn(),
+    searchPublic: vi.fn().mockResolvedValue({ items: [], nextCursor: null, hasMore: false }),
     getPublicById: vi.fn(),
     getPublicBySlug: vi.fn(),
     getReadingProgress: vi.fn(),
@@ -34,7 +35,7 @@ const SERIES = {
   id: "ser-1",
   title: "星语开发日志",
   slug: "xing-yu-kai-fa-ri-zhi",
-  description: "系列简介",
+  description: "星册简介",
   hasSubscribed: false,
   author: { username: "alice", displayName: "Alice", avatar: null },
   chapters: [
@@ -46,7 +47,7 @@ const SERIES = {
 /* A rail entry: the public summary shape, which is not the detail shape. */
 const SUMMARY = {
   id: "ser-2",
-  title: "另一本系列",
+  title: "另一本星册",
   slug: "another-series",
   description: null,
   chapterCount: 3,
@@ -74,6 +75,7 @@ beforeEach(() => {
      An empty catalogue is the neutral case: both panels get to prove they
      render their "nothing here" state instead of crashing on the read. */
   mocked.listPublic.mockResolvedValue([]);
+  mocked.searchPublic.mockResolvedValue({ items: [], nextCursor: null, total: 0 });
 });
 
 describe("PublicSeriesDetailPage", () => {
@@ -88,7 +90,7 @@ describe("PublicSeriesDetailPage", () => {
       }),
     );
     renderDetail();
-    expect(await screen.findByText("系列不存在或尚未公开")).toBeInTheDocument();
+    expect(await screen.findByText("星册不存在或尚未公开")).toBeInTheDocument();
   });
 
   it("renders title, description and chapters sorted by position", async () => {
@@ -99,7 +101,7 @@ describe("PublicSeriesDetailPage", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "星语开发日志" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("系列简介")).toBeInTheDocument();
+    expect(screen.getByText("星册简介")).toBeInTheDocument();
 
     const first = screen.getByRole("link", { name: "第一章" });
     expect(first.querySelector("span.text-h3")).toHaveTextContent("第一章");
@@ -139,7 +141,7 @@ describe("PublicSeriesDetailPage", () => {
     renderDetail();
     const link = await screen.findByRole("link", { name: "登录后订阅" });
     expect(link).toHaveAttribute("href", "/login?returnTo=%2Fseries%2Fser-1");
-    expect(screen.queryByRole("button", { name: "订阅系列" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "订阅星册" })).not.toBeInTheDocument();
   });
 
   it("shows the public author homepage link", async () => {
@@ -152,7 +154,7 @@ describe("PublicSeriesDetailPage", () => {
     authState.isAuthenticated = true;
     mocked.getPublicById.mockResolvedValue(SERIES);
     renderDetail();
-    expect(await screen.findByRole("button", { name: "订阅系列" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "订阅星册" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "登录后订阅" })).not.toBeInTheDocument();
   });
 
@@ -175,7 +177,7 @@ describe("PublicSeriesDetailPage", () => {
     const button = await screen.findByRole("button", { name: "已订阅" });
     await userEvent.click(button);
     await waitFor(() => expect(mocked.unsubscribe).toHaveBeenCalledWith("ser-1"));
-    expect(await screen.findByRole("button", { name: "订阅系列" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "订阅星册" })).toBeInTheDocument();
   });
 
   it("rolls back the optimistic subscription state on failure", async () => {
@@ -331,18 +333,18 @@ describe("PublicSeriesDetailPage", () => {
       /* The current work — offering this back would not be a suggestion. */
       { ...SUMMARY, id: "ser-1", title: "星语开发日志" },
       { ...SUMMARY, id: "ser-2", title: "同一作者的另一本" },
-      { ...SUMMARY, id: "ser-3", title: "别人写的系列", author: BOB },
+      { ...SUMMARY, id: "ser-3", title: "别人写的星册", author: BOB },
     ]);
     renderDetail();
 
-    const authorPanel = await screen.findByRole("region", { name: "创作者的更多系列" });
+    const authorPanel = await screen.findByRole("region", { name: "创作者的更多星册" });
     const relatedPanel = screen.getByRole("region", { name: "继续探索" });
 
     expect(within(authorPanel).getByText("同一作者的另一本")).toBeInTheDocument();
     expect(within(authorPanel).queryByText("星语开发日志")).not.toBeInTheDocument();
-    expect(within(authorPanel).queryByText("别人写的系列")).not.toBeInTheDocument();
+    expect(within(authorPanel).queryByText("别人写的星册")).not.toBeInTheDocument();
 
-    expect(within(relatedPanel).getByText("别人写的系列")).toBeInTheDocument();
+    expect(within(relatedPanel).getByText("别人写的星册")).toBeInTheDocument();
     expect(within(relatedPanel).queryByText("同一作者的另一本")).not.toBeInTheDocument();
     expect(within(relatedPanel).queryByText("星语开发日志")).not.toBeInTheDocument();
   });
@@ -361,7 +363,7 @@ describe("PublicSeriesDetailPage", () => {
     mocked.listPublic.mockResolvedValue([{ ...SUMMARY, id: "ser-1", title: "星语开发日志" }]);
     renderDetail();
 
-    expect(await screen.findByText("暂时还没有其他公开系列")).toBeInTheDocument();
+    expect(await screen.findByText("暂时还没有其他公开星册")).toBeInTheDocument();
   });
 
   it("says so when there is nothing else to recommend", async () => {
@@ -369,7 +371,7 @@ describe("PublicSeriesDetailPage", () => {
     mocked.listPublic.mockResolvedValue([{ ...SUMMARY, id: "ser-1", title: "星语开发日志" }]);
     renderDetail();
 
-    expect(await screen.findByText("暂时没有更多公开系列")).toBeInTheDocument();
+    expect(await screen.findByText("暂时没有更多公开星册")).toBeInTheDocument();
   });
 
   it("keeps the work readable when the rail cannot be read", async () => {

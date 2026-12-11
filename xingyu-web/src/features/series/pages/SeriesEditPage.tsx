@@ -1,22 +1,23 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ImagePlus, Trash2 } from "lucide-react";
+import { filesApi } from "@/api/files/files.api";
 import { seriesApi } from "@/api/series/series.api";
+import { SeriesCover } from "@/components/visual/SeriesCover";
 import type { SeriesDetail, SeriesStatus } from "@/api/series/series.types";
-import { ArchetypeFrame } from "@/components/layout";
-import { PageHero } from "@/components/shared/PageHero";
 import { PageState } from "@/components/shared/PageState";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/cn";
+import { SeriesEditorHeader } from "../components/SeriesEditorHeader";
 import { SeriesLeaveGuard } from "../components/SeriesLeaveGuard";
-import { SeriesStatusBadge } from "../components/SeriesStatusBadge";
 import {
   apiErrorDetail,
   isConflictError,
   isNotFoundError,
+  SERIES_CATEGORY_PRESETS,
   seriesStatusDescription,
 } from "../series-labels";
 
@@ -27,25 +28,15 @@ type ConflictReloadState = "idle" | "confirm" | "loading";
 type Baseline = {
   title: string;
   description: string;
+  category: string;
+  coverUrl: string;
   status: SeriesStatus;
 };
 
 const MAX_TITLE_LENGTH = 256;
 const MAX_DESCRIPTION_LENGTH = 1024;
+const MAX_CATEGORY_LENGTH = 32;
 
-/**
- * 编辑系列 — SK5 流程 · H 幅 / D 松 / R 齐（A §3 `/studio/*` 的 SeriesEdit 行）。
- *
- * H=幅：页头是 `PageHero`（有面横幅，自带 `h1`），页面不再手写标题，整页恰好
- *       1 个 h1；状态徽标与「管理章节 / 查看公开页」两个去向都在横幅里。
- * SK5：居中窄栏 + 粘底操作条 —— 终点是「保存修改」，所以保存按钮粘在底部，
- *      同一行里带 `role="status"` 的保存态文字，用户永远看得见"现在是什么状态"。
- * D=松：字段组、状态选择、冲突面板各是一块独立面（卡内 24 / 块间 24）。
- * R=齐：窄栏之内所有块同宽同边，没有侧轨、没有出血带。
- *
- * 不使用 `StepFlow`：它把子内容硬编码成 `density-compact`（`StepFlow.tsx:111`），
- * 会抹掉本页声明的 D=松；这里只沿用它那条粘底条的形状。
- */
 export function SeriesEditPage() {
   const { id = "" } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
@@ -54,6 +45,11 @@ export function SeriesEditPage() {
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
   const [description, setDescription] = useState("");
+  const [category, setCategory] = useState("");
+  const [coverUrl, setCoverUrl] = useState("");
+  const [uploadingCover, setUploadingCover] = useState(false);
+  const [coverError, setCoverError] = useState<string | null>(null);
+  const coverInputRef = useRef<HTMLInputElement | null>(null);
   const [status, setStatus] = useState<SeriesStatus>("ACTIVE");
   const [collaborationRole, setCollaborationRole] = useState<"OWNER" | "EDITOR">("OWNER");
   const [lockVersion, setLockVersion] = useState(0);
@@ -79,12 +75,16 @@ export function SeriesEditPage() {
     setTitle(detail.title);
     setSlug(detail.slug);
     setDescription(detail.description ?? "");
+    setCategory(detail.category ?? "");
+    setCoverUrl(detail.coverUrl ?? "");
     setStatus(detail.status);
     setCollaborationRole(detail.collaborationRole === "EDITOR" ? "EDITOR" : "OWNER");
     setLockVersion(detail.lockVersion);
     setBaseline({
       title: detail.title,
       description: detail.description ?? "",
+      category: detail.category ?? "",
+      coverUrl: detail.coverUrl ?? "",
       status: detail.status,
     });
     setLoadedId(detail.id);
@@ -133,6 +133,8 @@ export function SeriesEditPage() {
     baseline !== null &&
     (title !== baseline.title ||
       description !== baseline.description ||
+      category !== baseline.category ||
+      coverUrl.trim() !== baseline.coverUrl.trim() ||
       status !== baseline.status);
 
   function markEdited() {
@@ -178,6 +180,8 @@ export function SeriesEditPage() {
       updated = await seriesApi.update(requestSeriesId, {
         title: trimmedTitle,
         description: trimmedDescription,
+        category: category.trim(),
+        coverUrl: coverUrl.trim(),
         ...(collaborationRole === "OWNER" ? { status } : {}),
         lockVersion,
       });
@@ -198,6 +202,8 @@ export function SeriesEditPage() {
     const nextBaseline: Baseline = {
       title: updated.title,
       description: updated.description ?? "",
+      category: updated.category ?? "",
+      coverUrl: updated.coverUrl ?? "",
       status: updated.status,
     };
     setLockVersion(updated.lockVersion);
@@ -207,11 +213,12 @@ export function SeriesEditPage() {
     if (revisionRef.current === revisionAtStart) {
       setTitle(updated.title);
       setDescription(updated.description ?? "");
+      setCategory(updated.category ?? "");
+      setCoverUrl(updated.coverUrl ?? "");
       setStatus(updated.status);
       setSaveState("saved");
       setSaveMessage("已保存。");
     } else {
-      /* Keep the newer local edits; only the version and saved baseline move. */
       setSaveState("idle");
       setSaveMessage("已保存上一版内容；保存期间的修改尚未提交。");
     }
@@ -247,14 +254,20 @@ export function SeriesEditPage() {
   if (loadState === "error") {
     return (
       <div className="section-gap">
-        <PageState kind="error" description="系列信息加载失败，请稍后重试。" />
+        <PageState kind="error" description="星册信息加载失败，请稍后重试。" />
         <div className="text-center">
           <Button variant="outline" onClick={() => setReloadKey((key) => key + 1)}>
             重新加载
           </Button>
         </div>
         <p className="text-center">
-          <BackLink />
+          <Link
+            to="/studio/series"
+            className="focus-ring inline-flex items-center gap-1 text-meta text-accent-strong hover:underline"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden />
+            返回星册管理
+          </Link>
         </p>
       </div>
     );
@@ -264,10 +277,18 @@ export function SeriesEditPage() {
       <div className="section-gap">
         <PageState
           kind="empty"
-          title="系列不存在或无权编辑"
-          description="地址可能有误，或该系列不属于当前账号。"
+          title="星册不存在或无权编辑"
+          description="地址可能有误，或该星册不属于当前账号。"
         />
-        <BackLink />
+        <p className="text-center">
+          <Link
+            to="/studio/series"
+            className="focus-ring inline-flex items-center gap-1 text-meta text-accent-strong hover:underline"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden />
+            返回星册管理
+          </Link>
+        </p>
       </div>
     );
   }
@@ -285,62 +306,30 @@ export function SeriesEditPage() {
               ? "已保存"
               : "已是最新";
 
-  const GROUP =
-    "flex flex-col gap-2 rounded-card border border-border/70 bg-card p-[var(--density-card-pad)]";
-
   return (
     <>
       <SeriesLeaveGuard
         when={dirty}
-        title="有未保存的系列信息"
+        title="有未保存的星册信息"
         description="离开当前页面会丢失尚未保存的标题、简介或状态修改，确定要离开吗？"
       />
-      <ArchetypeFrame
-        skeleton="SK5"
-        header="banner"
-        density="loose"
-        headerSlot={
-          <div className="flex flex-col gap-3">
-            <BackLink />
-            <PageHero
-              title="编辑系列"
-              description="修改系列信息，或前往章节编排调整文章顺序。"
-              action={<SeriesStatusBadge status={status} />}
-              actions={
-                <>
-                  <Link
-                    to={`/studio/series/${encodeURIComponent(id)}/articles`}
-                    className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-                  >
-                    管理章节
-                    <ArrowRight className="h-4 w-4" aria-hidden />
-                  </Link>
-                  {status === "ACTIVE" ? (
-                    <Link
-                      to={`/series/${encodeURIComponent(id)}`}
-                      className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
-                    >
-                      查看公开页
-                    </Link>
-                  ) : null}
-                </>
-              }
-            />
-          </div>
-        }
-      >
+      <div className="flex flex-col gap-5">
+        <SeriesEditorHeader
+          id={id}
+          title={title.trim() || "编辑星册"}
+          status={status}
+          activeTab="edit"
+        />
+
         {createdNotice ? (
           <div
             role="status"
-            className="flex flex-wrap items-start justify-between gap-3 rounded-card border border-border-strong/40 bg-muted p-[var(--density-card-pad)]"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-border/70 bg-card px-5 py-3.5 sm:px-6"
           >
-            <div>
-              <p className="text-meta font-semibold text-primary">系列已创建</p>
-              <p className="mt-1 text-meta leading-6 text-muted-foreground">
-                下一步可以编排章节，也可以继续完善系列信息。新系列默认为公开中。
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <p className="text-meta text-foreground">
+              星册已创建，可以继续完善信息或切换至「章节编排」添加文章。
+            </p>
+            <div className="flex shrink-0 items-center gap-2">
               <Link
                 to={`/studio/series/${encodeURIComponent(id)}/articles`}
                 className={cn(buttonVariants({ size: "sm" }))}
@@ -348,140 +337,245 @@ export function SeriesEditPage() {
                 去编排章节
               </Link>
               <Button type="button" variant="ghost" size="sm" onClick={() => setCreatedNotice(false)}>
-                关闭提示
+                关闭
               </Button>
             </div>
           </div>
         ) : null}
 
-        <form onSubmit={(event) => void onSave(event)} className="flex flex-col gap-4" noValidate>
-          <div className={GROUP}>
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <Label htmlFor="series-title">标题</Label>
-              <span className="text-caption text-muted-foreground">必填 · 最多 256 个字符</span>
-            </div>
-            <Input
-              id="series-title"
-              name="title"
-              value={title}
-              maxLength={MAX_TITLE_LENGTH}
-              aria-invalid={fieldError?.includes("标题") || undefined}
-              onChange={(event) => {
-                setTitle(event.target.value);
-                markEdited();
-              }}
-            />
-          </div>
-
-          <div className={GROUP}>
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <Label htmlFor="series-slug">别名</Label>
-              <span className="text-caption text-muted-foreground">创建后不可修改</span>
-            </div>
-            <Input
-              id="series-slug"
-              name="slug"
-              value={slug}
-              readOnly
-              className="bg-surface-sunken/60 text-muted-foreground focus-visible:ring-0"
-              aria-describedby="series-slug-hint"
-            />
-            <p id="series-slug-hint" className="text-caption leading-5 text-muted-foreground">
-              用于系列唯一性与公开链接；需要更换别名请创建新系列。
-            </p>
-          </div>
-
-          <div className={GROUP}>
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <Label htmlFor="series-description">简介</Label>
-              <span className="text-caption text-muted-foreground">可选 · 最多 1024 个字符</span>
-            </div>
-            <Textarea
-              id="series-description"
-              name="description"
-              value={description}
-              rows={4}
-              maxLength={MAX_DESCRIPTION_LENGTH}
-              onChange={(event) => {
-                setDescription(event.target.value);
-                markEdited();
-              }}
-            />
-          </div>
-
-          {collaborationRole === "OWNER" ? (
-            <fieldset className={cn(GROUP, "gap-2")}>
-              <legend className="text-meta font-semibold text-foreground">状态</legend>
-              {(["ACTIVE", "ARCHIVED"] as const).map((value) => {
-                const active = value === "ACTIVE";
-                return (
-                  <label
-                    key={value}
-                    htmlFor={`series-status-radio-${value}`}
-                    aria-label={active ? "公开中" : "已归档"}
-                    className={cn(
-                      "flex cursor-pointer items-start gap-3 rounded-control border p-3 transition-colors",
-                      status === value
-                        ? "border-border-strong/50 bg-muted"
-                        : "border-border/70 bg-card hover:bg-surface-sunken/50",
-                    )}
+        <form onSubmit={(event) => void onSave(event)} className="flex flex-col gap-5" noValidate>
+          {/* 卡片 1：核心信息（封面 + 标题 / 简介 / 公开链接） */}
+          <section className="rounded-card border border-border/70 bg-card p-5 sm:p-6">
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-[120px_minmax(0,1fr)]">
+              <div className="flex flex-col items-start gap-2.5">
+                <div className="w-[120px] shrink-0">
+                  <SeriesCover
+                    stableKey={id}
+                    title={title.trim() || "星册"}
+                    coverUrl={coverUrl || null}
+                    variant="poster"
+                  />
+                </div>
+                <input
+                  ref={coverInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!file) return;
+                    setUploadingCover(true);
+                    setCoverError(null);
+                    filesApi
+                      .uploadSeriesCover(file, id)
+                      .then((uploaded) => {
+                        setCoverUrl(uploaded.url);
+                        markEdited();
+                      })
+                      .catch(() => setCoverError("封面上传失败，请稍后重试。"))
+                      .finally(() => setUploadingCover(false));
+                  }}
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={saveState === "saving" || uploadingCover}
+                    onClick={() => coverInputRef.current?.click()}
                   >
-                    <input
-                      id={`series-status-radio-${value}`}
-                      type="radio"
-                      name="status"
-                      value={value}
-                      checked={status === value}
-                      className="mt-1 h-4 w-4 accent-[hsl(var(--accent-strong))]"
-                      aria-describedby={`series-status-hint-${value}`}
-                      onChange={() => {
-                        setStatus(value);
+                    <ImagePlus className="mr-1 h-3.5 w-3.5" aria-hidden />
+                    {uploadingCover ? "上传中…" : coverUrl ? "更换封面" : "上传封面"}
+                  </Button>
+                  {coverUrl ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={saveState === "saving" || uploadingCover}
+                      onClick={() => {
+                        setCoverUrl("");
                         markEdited();
                       }}
-                    />
-                    <span className="min-w-0">
-                      <span className="block text-meta font-medium text-foreground">
-                        {active ? "公开中" : "已归档"}
-                      </span>
-                      <span
-                        id={`series-status-hint-${value}`}
-                        className="mt-0.5 block text-caption leading-5 text-muted-foreground"
-                      >
-                        {seriesStatusDescription(value)}
-                      </span>
-                    </span>
-                  </label>
-                );
-              })}
-            </fieldset>
-          ) : null}
+                    >
+                      <Trash2 className="mr-1 h-3.5 w-3.5" aria-hidden />
+                      移除
+                    </Button>
+                  ) : null}
+                </div>
+                {coverError ? <p className="text-caption text-destructive">{coverError}</p> : null}
+              </div>
 
-          {fieldError ? (
-            <p role="alert" className="text-meta text-destructive">
-              {fieldError}
-            </p>
-          ) : null}
-          {saveError ? (
-            <p role="alert" className="text-meta text-destructive">
-              {saveError}
-            </p>
-          ) : null}
+              <div className="flex min-w-0 flex-col gap-4">
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <Label htmlFor="series-title">标题</Label>
+                    <span className="text-caption text-muted-foreground">必填 · 最多 256 字</span>
+                  </div>
+                  <Input
+                    id="series-title"
+                    name="title"
+                    value={title}
+                    maxLength={MAX_TITLE_LENGTH}
+                    aria-invalid={fieldError?.includes("标题") || undefined}
+                    onChange={(event) => {
+                      setTitle(event.target.value);
+                      markEdited();
+                    }}
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <Label htmlFor="series-description">简介</Label>
+                    <span className="text-caption text-muted-foreground">可选 · 最多 1024 字</span>
+                  </div>
+                  <Textarea
+                    id="series-description"
+                    name="description"
+                    value={description}
+                    rows={3}
+                    maxLength={MAX_DESCRIPTION_LENGTH}
+                    onChange={(event) => {
+                      setDescription(event.target.value);
+                      markEdited();
+                    }}
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <Label htmlFor="series-slug">公开链接</Label>
+                    <span className="text-caption text-muted-foreground">创建后不可修改</span>
+                  </div>
+                  <div className="flex min-w-0 items-stretch">
+                    <span className="inline-flex shrink-0 items-center rounded-l-control border border-r-0 border-border bg-surface-sunken/70 px-2.5 font-mono text-caption text-muted-foreground">
+                      /series/
+                    </span>
+                    <Input
+                      id="series-slug"
+                      name="slug"
+                      value={slug}
+                      readOnly
+                      className="rounded-l-none bg-surface-sunken/60 font-mono text-muted-foreground focus-visible:ring-0"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* 卡片 2：分类与公开状态 */}
+          <section className="flex flex-col gap-5 rounded-card border border-border/70 bg-card p-5 sm:p-6">
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <Label htmlFor="series-category">分类</Label>
+                <span className="text-caption text-muted-foreground">可选 · 最多 32 字</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {SERIES_CATEGORY_PRESETS.map((preset) => {
+                  const selected = category.trim() === preset;
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => {
+                        setCategory(selected ? "" : preset);
+                        markEdited();
+                      }}
+                      className={cn(
+                        "focus-ring rounded-chip px-2.5 py-1 text-caption transition-colors",
+                        selected
+                          ? "bg-primary text-primary-foreground"
+                          : "border border-border bg-card text-foreground-soft hover:border-foreground/30 hover:text-foreground",
+                      )}
+                    >
+                      {preset}
+                    </button>
+                  );
+                })}
+              </div>
+              <Input
+                id="series-category"
+                name="category"
+                value={category}
+                maxLength={MAX_CATEGORY_LENGTH}
+                placeholder="选择上方分类，或输入自定义分类"
+                onChange={(event) => {
+                  setCategory(event.target.value);
+                  markEdited();
+                }}
+              />
+            </div>
+
+            {collaborationRole === "OWNER" ? (
+              <fieldset className="border-t border-border/60 pt-5">
+                <legend className="mb-2.5 text-meta font-medium text-foreground">公开状态</legend>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {(["ACTIVE", "ARCHIVED"] as const).map((value) => {
+                    const active = value === "ACTIVE";
+                    const selected = status === value;
+                    return (
+                      <label
+                        key={value}
+                        htmlFor={`series-status-radio-${value}`}
+                        aria-label={active ? "公开中" : "已归档"}
+                        className={cn(
+                          "flex cursor-pointer items-start gap-3 rounded-control border p-3.5 transition-colors",
+                          selected
+                            ? "border-primary bg-primary/[0.04]"
+                            : "border-border/70 bg-card hover:bg-surface-sunken/50",
+                        )}
+                      >
+                        <input
+                          id={`series-status-radio-${value}`}
+                          type="radio"
+                          name="status"
+                          value={value}
+                          checked={selected}
+                          className="mt-1 h-4 w-4 accent-[hsl(var(--primary))]"
+                          aria-describedby={`series-status-hint-${value}`}
+                          onChange={() => {
+                            setStatus(value);
+                            markEdited();
+                          }}
+                        />
+                        <span className="min-w-0">
+                          <span className="block text-meta font-medium text-foreground">
+                            {active ? "公开中" : "已归档"}
+                          </span>
+                          <span
+                            id={`series-status-hint-${value}`}
+                            className="mt-0.5 block text-caption leading-5 text-muted-foreground"
+                          >
+                            {seriesStatusDescription(value)}
+                          </span>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            ) : null}
+          </section>
+
           {saveState === "conflict" ? (
             <div
               role="alert"
-              className="rounded-card border border-destructive/30 bg-card p-[var(--density-card-pad)]"
+              className="rounded-card border border-destructive/30 bg-card p-5"
             >
               <p className="text-meta font-medium text-destructive">
-                版本冲突：这个系列已在其他页面被更新，本次保存没有生效。
+                版本冲突：这本星册已在其他页面被更新，本次保存没有生效。
               </p>
               <p className="mt-1 text-caption leading-5 text-muted-foreground">
-                你修改的标题、简介和状态仍保留在本页。载入服务端版本会覆盖这些未保存内容，因此需要你确认。
+                你修改的标题、简介和状态仍保留在本页。载入服务端版本会覆盖这些未保存内容，请确认后操作。
               </p>
               {conflictReload === "confirm" || conflictReload === "loading" ? (
                 <div
                   role="group"
                   aria-label="确认载入服务端版本"
-                  className="mt-2 rounded-control border border-border bg-card p-3"
+                  className="mt-3 rounded-control border border-border bg-card p-3"
                 >
                   <p className="text-caption leading-5 text-foreground">
                     载入会覆盖你当前未保存的修改。确定继续吗？
@@ -512,7 +606,7 @@ export function SeriesEditPage() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="mt-2"
+                  className="mt-3"
                   onClick={() => setConflictReload("confirm")}
                 >
                   载入服务端最新内容
@@ -521,48 +615,27 @@ export function SeriesEditPage() {
             </div>
           ) : null}
 
-          {/* 粘底操作条 + 保存态：`role="status"` 的这句话永远和按钮在一起，
-              所以「有没有未保存的修改」不需要滚回顶部去找。 */}
-          <div className="sticky bottom-0 z-rail -mx-4 flex flex-wrap items-center justify-between gap-3 border-t border-border/70 bg-card/95 px-4 py-3 backdrop-blur md:-mx-6 md:px-6">
-            <span role="status" aria-live="polite" className="text-meta text-muted-foreground">
-              {statusText}
-            </span>
-            <div className="flex items-center gap-2">
-              <Link
-                to={`/studio/series/${encodeURIComponent(id)}/articles`}
-                className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
-              >
-                去编排章节
-              </Link>
-              <Button
-                type="submit"
-                disabled={!dirty || saveState === "saving" || saveState === "conflict"}
-                data-testid="series-save"
-              >
-                {saveState === "saving" ? "保存中…" : "保存修改"}
-              </Button>
-            </div>
+          {/* 粘底操作条 */}
+          <div className="sticky bottom-0 z-rail flex flex-wrap items-center justify-between gap-3 rounded-card border border-border/70 bg-card/95 px-5 py-3 backdrop-blur">
+            {fieldError || saveError ? (
+              <p role="alert" className="text-meta text-destructive">
+                {fieldError ?? saveError}
+              </p>
+            ) : (
+              <span role="status" aria-live="polite" className="text-meta text-muted-foreground">
+                {saveMessage ?? statusText}
+              </span>
+            )}
+            <Button
+              type="submit"
+              disabled={!dirty || saveState === "saving" || saveState === "conflict"}
+              data-testid="series-save"
+            >
+              {saveState === "saving" ? "保存中…" : "保存修改"}
+            </Button>
           </div>
-
-          {saveMessage ? (
-            <p role="status" aria-live="polite" className="text-meta text-muted-foreground">
-              {saveMessage}
-            </p>
-          ) : null}
         </form>
-      </ArchetypeFrame>
+      </div>
     </>
-  );
-}
-
-function BackLink() {
-  return (
-    <Link
-      to="/studio/series"
-      className="focus-ring inline-flex w-fit items-center gap-1 rounded-sm text-meta text-accent-strong hover:underline"
-    >
-      <ArrowLeft className="h-4 w-4" aria-hidden />
-      返回系列管理
-    </Link>
   );
 }

@@ -54,8 +54,13 @@ describe("SettingsSessionsPage — list", () => {
 
     expect(await screen.findByText("当前设备")).toBeInTheDocument();
     expect(screen.getByText("旧设备")).toBeInTheDocument();
+    const othersBar = screen.getByTestId("sessions-revoke-others");
+    const list = screen.getByTestId("sessions-list");
+    expect(othersBar.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     expect(screen.getAllByTestId("session-last-active")).toHaveLength(2);
     expect(screen.getAllByTestId("session-expires")).toHaveLength(2);
+    expect(screen.getByTestId("session-s-current").className).toContain("sm:grid-cols-subgrid");
+    expect(screen.getByTestId("session-s-current").className).toContain("sm:justify-items-center");
   });
 
   it("marks the current session exactly once", async () => {
@@ -84,6 +89,40 @@ describe("SettingsSessionsPage — list", () => {
 
     expect(await screen.findByText("暂无登录会话")).toBeInTheDocument();
     expect(screen.queryByTestId("sessions-list")).not.toBeInTheDocument();
+  });
+
+  it("hides overflow until the reader expands the list", async () => {
+    const extra = Array.from({ length: 5 }, (_, index) =>
+      session({
+        sessionId: `s-extra-${index}`,
+        current: false,
+        deviceLabel: `设备 ${index + 1}`,
+      }),
+    );
+    mocked.list.mockResolvedValue([currentSession, otherSession, ...extra]);
+
+    render(<SettingsSessionsPage />);
+
+    await screen.findByText("当前设备");
+    expect(screen.getAllByTestId(/session-last-active/)).toHaveLength(5);
+    expect(screen.queryByText("设备 4")).not.toBeInTheDocument();
+    expect(screen.getByTestId("sessions-expand")).toHaveTextContent("查看更多");
+
+    await userEvent.click(screen.getByTestId("sessions-expand"));
+    expect(screen.getAllByTestId(/session-last-active/)).toHaveLength(7);
+    expect(screen.getByText("设备 4")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "收起" }));
+    expect(screen.getAllByTestId(/session-last-active/)).toHaveLength(5);
+  });
+
+  it("does not offer expand when the list already fits", async () => {
+    mocked.list.mockResolvedValue([currentSession, otherSession]);
+
+    render(<SettingsSessionsPage />);
+
+    await screen.findByText("当前设备");
+    expect(screen.queryByTestId("sessions-expand")).not.toBeInTheDocument();
   });
 
   it("hides the revoke-others action when the current session is the only one", async () => {

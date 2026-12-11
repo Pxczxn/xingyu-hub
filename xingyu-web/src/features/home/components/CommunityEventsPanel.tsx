@@ -79,7 +79,7 @@ export function CommunityEventsPanel({
         </h2>
         <Link
           to="/events"
-          className="shrink-0 text-sm text-accent-strong hover:underline"
+          className="shrink-0 rounded-md px-2 py-0.5 text-caption font-medium text-foreground-soft transition-colors hover:bg-surface-sunken hover:text-foreground"
         >
           查看全部 →
         </Link>

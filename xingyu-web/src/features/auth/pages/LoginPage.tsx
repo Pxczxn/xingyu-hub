@@ -35,10 +35,25 @@ const CREDENTIAL_HINTS = ["账号", "密码", "用户名", "邮箱"];
  */
 function describeLoginFailure(err: unknown): string {
   if (!(err instanceof ApiError)) return "登录失败，请检查账号或密码。";
-  const { status, detail, title } = err.problem;
+  const { status, detail, title, code } = err.problem;
+  if (code === "ACCOUNT_DEACTIVATION_LOGIN_CANCEL" || code === "ACCOUNT_DEACTIVATION_APPLY") {
+    return detail || title || "账号已停用";
+  }
+  if (code === "ACCOUNT_BANNED") {
+    return detail || title || "账号已封禁";
+  }
   const message = detail || title || "登录失败";
   if (status !== 401 && status !== 403) return message;
   return CREDENTIAL_HINTS.some((hint) => message.includes(hint)) ? message : "账号或密码不正确";
+}
+
+function deactivationRecoveryMode(err: unknown): "cancel" | "apply" | null {
+  if (!(err instanceof ApiError)) return null;
+  if (err.problem.code === "ACCOUNT_DEACTIVATION_LOGIN_CANCEL") return "cancel";
+  if (err.problem.code === "ACCOUNT_DEACTIVATION_APPLY" || err.problem.code === "ACCOUNT_BANNED") {
+    return "apply";
+  }
+  return null;
 }
 
 /**
@@ -81,6 +96,8 @@ export function LoginPage() {
   });
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [recovery, setRecovery] = useState<"cancel" | "apply" | null>(null);
+  const [recoveryDone, setRecoveryDone] = useState<"cancelled" | "applied" | null>(null);
 
   const [rememberMeEnabled, setRememberMeEnabled] = useState(true);
   const [captchaEnabled, setCaptchaEnabled] = useState(false);
@@ -115,9 +132,35 @@ export function LoginPage() {
     };
   }, []);
 
+  async function handleRecovery() {
+    setError(null);
+    setSubmitting(true);
+    try {
+      if (recovery === "cancel") {
+        await authApi.cancelDeactivation({ login: values.login, password: values.password });
+        setRecoveryDone("cancelled");
+        setRecovery(null);
+        return;
+      }
+      if (recovery === "apply") {
+        await authApi.requestReactivation({ login: values.login, password: values.password });
+        setRecoveryDone("applied");
+        setRecovery(null);
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.problem.detail : "操作失败，请稍后重试。");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    if (recovery) {
+      await handleRecovery();
+      return;
+    }
     setSubmitting(true);
     let result;
     try {
@@ -134,6 +177,8 @@ export function LoginPage() {
       // GuestOnly now keeps a signed-in reader off /login, but the guard still
       // admits `status === "error"` (token stored, /me unreachable), so a failed
       // submit must not delete a token that was never proven dead.
+      const mode = deactivationRecoveryMode(err);
+      setRecovery(mode);
       setError(describeLoginFailure(err));
       if (captchaEnabled) void loadCaptcha();
       return;
@@ -157,7 +202,7 @@ export function LoginPage() {
         variant="line"
         title="登录星语"
         description="继续使用你的账号参与社区创作。"
-        contentClassName="gap-5"
+        contentClassName="gap-4"
         footer={
           <>
             还没有账号？
@@ -171,6 +216,25 @@ export function LoginPage() {
           </>
         }
       >
+        {recoveryDone === "cancelled" ? (
+          <p
+            role="status"
+            data-testid="login-deactivation-cancelled"
+            className="rounded-control border border-border bg-card p-3 text-meta text-foreground"
+          >
+            已取消停用，请重新登录。
+          </p>
+        ) : null}
+        {recoveryDone === "applied" ? (
+          <p
+            role="status"
+            data-testid="login-deactivation-applied"
+            className="rounded-control border border-border bg-card p-3 text-meta text-foreground"
+          >
+            恢复申请已提交，请等待处理。
+          </p>
+        ) : null}
+
         {showRegisteredNotice ? (
           <p
             role="status"
@@ -189,7 +253,7 @@ export function LoginPage() {
            * filling this form it has served its purpose.
            */
           onChange={() => setShowRegisteredNotice(false)}
-          className="flex flex-col gap-5"
+          className="flex flex-col gap-4"
         >
           <div className="flex flex-col gap-2">
             <Label htmlFor="login">账号</Label>
@@ -202,9 +266,9 @@ export function LoginPage() {
               onChange={(e) => setValues((v) => ({ ...v, login: e.target.value }))}
               aria-invalid={error ? true : undefined}
               aria-describedby={error ? "login-error" : undefined}
+              className="bg-surface-sunken"
               required
             />
-            <p className="text-meta text-muted-foreground">用注册时填写的邮箱或用户名登录。</p>
           </div>
 
           <div className="flex flex-col gap-2">
@@ -225,15 +289,18 @@ export function LoginPage() {
           {captchaEnabled ? (
             <div className="flex flex-col gap-2">
               <Label htmlFor="captcha">验证码</Label>
-              <div className="flex items-center gap-2">
+              <div className="flex items-stretch gap-2">
                 <Input
                   id="captcha"
                   value={captchaCode}
                   onChange={(e) => setCaptchaCode(e.target.value)}
                   placeholder="请输入验证码"
+                  className="min-w-0 flex-1 bg-surface-sunken"
                   required
                 />
-                {captcha?.img ? <AuthCaptchaImage src={captcha.img} /> : null}
+                {captcha?.img ? (
+                  <AuthCaptchaImage src={captcha.img} onRefresh={() => void loadCaptcha()} />
+                ) : null}
               </div>
             </div>
           ) : null}
@@ -255,9 +322,15 @@ export function LoginPage() {
             </AuthFormError>
           ) : null}
 
-          <AuthActionBar>
-            <Button type="submit" disabled={submitting}>
-              {submitting ? "登录中…" : "登录"}
+          <AuthActionBar placement="inline">
+            <Button type="submit" className="w-full" disabled={submitting}>
+              {submitting
+                ? "处理中…"
+                : recovery === "cancel"
+                  ? "取消停用"
+                  : recovery === "apply"
+                    ? "申请恢复"
+                    : "登录"}
             </Button>
           </AuthActionBar>
         </form>

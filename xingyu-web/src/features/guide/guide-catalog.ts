@@ -1,35 +1,61 @@
-/*
- * The public guide catalog.
- *
- * The index and the detail pager share this list so "下一篇" follows the same
- * order the directory shows. Community rules live at /rules, not under
- * /guide/:slug — the href is the route the reader should actually open.
- */
-export const GUIDE_ENTRIES = [
-  {
-    slug: "getting-started",
-    title: "快速上手",
-    description: "了解浏览、创作和参与社区的基本路径。",
-    href: "/guide/getting-started",
-  },
-  {
-    slug: "community-rules",
-    title: "社区规则",
-    description: "了解社区规范，以及举报与申诉相关规则。",
-    href: "/rules",
-  },
-] as const;
+import { COMMUNITY_RULES_SLUG, type GuidePage } from "@/api/guide/guide.types";
 
-export type GuideCatalogEntry = (typeof GUIDE_ENTRIES)[number];
+export type GuideCatalogEntry = {
+  slug: string;
+  title: string;
+  href: string;
+  description?: string;
+};
 
-export function adjacentGuides(slug: string): {
+export function guideHref(slug: string): string {
+  return slug === COMMUNITY_RULES_SLUG ? "/rules" : `/guide/${slug}`;
+}
+
+export function guideExcerpt(body: string, max = 72): string | undefined {
+  if (!body) return undefined;
+  let inFence = false;
+  for (const raw of body.split(/\r?\n/)) {
+    if (/^ {0,3}```/.test(raw)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const text = trimmed
+      .replace(/^\s*[-*+]\s+/, "")
+      .replace(/^\s*\d+\.\s+/, "")
+      .replace(/^\s*>\s?/, "")
+      .replace(/\*\*([^*]+)\*\*/g, "$1")
+      .trim();
+    if (!text) continue;
+    return text.length > max ? `${text.slice(0, max).trimEnd()}…` : text;
+  }
+  return undefined;
+}
+
+export function toGuideCatalog(
+  pages: readonly Pick<GuidePage, "slug" | "title" | "body">[],
+): GuideCatalogEntry[] {
+  return pages.map((page) => ({
+    slug: page.slug,
+    title: page.title,
+    href: guideHref(page.slug),
+    description: guideExcerpt(page.body),
+  }));
+}
+
+export function adjacentGuides(
+  slug: string,
+  catalog: readonly GuideCatalogEntry[],
+): {
   previous?: GuideCatalogEntry;
   next?: GuideCatalogEntry;
 } {
-  const index = GUIDE_ENTRIES.findIndex((entry) => entry.slug === slug);
+  const index = catalog.findIndex((entry) => entry.slug === slug);
   if (index < 0) return {};
   return {
-    previous: GUIDE_ENTRIES[index - 1],
-    next: GUIDE_ENTRIES[index + 1],
+    previous: catalog[index - 1],
+    next: catalog[index + 1],
   };
 }

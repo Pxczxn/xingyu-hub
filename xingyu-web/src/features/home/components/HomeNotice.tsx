@@ -30,21 +30,22 @@ export function HomeNotice({ item, className }: { item: AnnouncementSummary; cla
 
   return (
     <div data-testid="home-notice" className={className}>
-      <div className="flex items-center gap-2.5 text-sm">
-        {/* Decorative: the text next to it already says what this is. */}
-        <Megaphone className="h-4 w-4 shrink-0 text-accent" aria-hidden />
+      <div className="flex items-stretch overflow-hidden rounded-lg border border-border/70 bg-surface-sunken/50 text-sm">
         <Link
           to={href}
-          className="min-w-0 flex-1 truncate text-foreground-soft transition-colors hover:text-accent-strong"
+          className="focus-ring flex min-w-0 flex-1 items-center gap-2.5 px-3.5 py-2.5 text-foreground-muted transition-colors hover:bg-surface-sunken/90 hover:text-foreground"
         >
-          {item.title}
+          <Megaphone className="h-4 w-4 shrink-0 text-accent" aria-hidden />
+          <span className="shrink-0 rounded border border-border/70 bg-card px-1.5 py-0.5 text-[11px] font-medium text-foreground-soft">
+            公告
+          </span>
+          <span className="min-w-0 flex-1 truncate">{item.title}</span>
         </Link>
-        {/*
-         * TEXT link at 12px, so it resolves through --accent-strong: raw brand
-         * gold on the page background measures 2.01:1, accent-strong 4.72:1.
-         */}
-        <Link to={href} className="shrink-0 text-xs text-accent-strong hover:underline">
-          查看详情 ›
+        <Link
+          to="/announcements"
+          className="focus-ring flex shrink-0 items-center justify-center border-l border-border/70 px-4 py-2.5 text-xs font-medium text-foreground-soft transition-colors hover:bg-card hover:text-foreground"
+        >
+          全部 ›
         </Link>
       </div>
     </div>

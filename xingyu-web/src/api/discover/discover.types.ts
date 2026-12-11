@@ -5,7 +5,7 @@
 
 import type { CursorInput, PageResult, ContentSummary, SearchHit } from "@/api/common.types";
 
-export type DiscoverSort = "latest" | "featured" | "interest";
+export type DiscoverSort = "latest" | "featured" | "interest" | "hot";
 
 export type DiscoverInput = CursorInput & {
   topic?: string;
@@ -15,7 +15,9 @@ export type DiscoverInput = CursorInput & {
    * Omitted means latest. `featured` is the editorial keyset.
    * `interest` keeps the same recency cursor and only includes articles tagged
    * to the signed-in user's selected explore domains. Guests get 401.
-   * `hot` is rejected: like counts are not a stable cursor.
+   * `hot` (2026-12-07) is a single snapshot page ranked by like counts — the
+   * backend ignores any cursor and always returns page one (nextCursor null):
+   * like counts are not a stable keyset cursor.
    */
   sort?: DiscoverSort;
 };

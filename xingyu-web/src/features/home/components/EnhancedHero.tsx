@@ -52,24 +52,29 @@ const HERO_ART_MASK: CSSProperties = {
  */
 export function SignedInGreeting({
   name,
-  showAnnouncements,
 }: {
   name?: string;
   showAnnouncements?: boolean;
 }) {
   return (
-    <div className="flex items-center justify-between gap-4 border-b border-border/50 py-4">
-      <h1 id="home-nameplate" className="min-w-0 truncate text-h1 text-primary">
-        {name ? `欢迎回来，${name}` : "欢迎回来"}
-        <span aria-hidden className="ml-2 align-top text-[length:var(--type-h3)] text-accent">
-          ✦
-        </span>
-      </h1>
-      {showAnnouncements ? (
-        <Link to="/announcements" className="shrink-0 text-sm text-accent-strong hover:underline">
-          查看公告 ›
-        </Link>
-      ) : null}
+    <div className="relative isolate overflow-hidden border-b border-border/50 py-5">
+      <div aria-hidden className="pointer-events-none absolute inset-0 hidden sm:block">
+        <img
+          src={heroSpaceArt}
+          alt=""
+          decoding="async"
+          className="absolute inset-y-0 right-0 h-full w-[58%] object-cover object-[70%_center] opacity-85"
+          style={HERO_ART_MASK}
+        />
+      </div>
+      <div className="relative z-10 flex items-center justify-between gap-4">
+        <h1 id="home-nameplate" className="min-w-0 truncate text-h1 text-primary">
+          {name ? `欢迎回来，${name}` : "欢迎回来"}
+          <span aria-hidden className="ml-2 align-top text-[length:var(--type-h3)] text-accent">
+            ✦
+          </span>
+        </h1>
+      </div>
     </div>
   );
 }

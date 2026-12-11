@@ -51,6 +51,7 @@ describe("article outline", () => {
     const nav = screen.getByRole("navigation", { name: "文章目录" });
     expect(nav.className).toContain("lg:max-h-[calc(100vh-7rem)]");
     expect(nav.className).toContain("lg:overflow-y-auto");
+    expect(nav.className).toContain("scrollbar-none");
     /* Scrolling the outline must not chain to the article underneath. */
     expect(nav.className).toContain("lg:overscroll-contain");
   });

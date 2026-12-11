@@ -52,7 +52,7 @@ function renderAt(search: string) {
     <MemoryRouter initialEntries={[`/studio/collaboration/accept${search}`]}>
       <Routes>
         <Route path="/studio/collaboration/accept" element={<CollaborationAcceptPage />} />
-        <Route path="/studio" element={<p>创作中心</p>} />
+        <Route path="/studio" element={<p>星坊</p>} />
         <Route path="/u/:username" element={<p>用户主页</p>} />
       </Routes>
     </MemoryRouter>,

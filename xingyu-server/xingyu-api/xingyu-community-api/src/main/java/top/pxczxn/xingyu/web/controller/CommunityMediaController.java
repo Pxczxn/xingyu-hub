@@ -57,14 +57,35 @@ public class CommunityMediaController {
 
     private ResponseEntity<byte[]> stream(SysFile file) {
         byte[] bytes = fileService.getFileBytes(file.getId());
-        String contentType = file.getFileType() == null || file.getFileType().isBlank()
-                ? MediaType.APPLICATION_OCTET_STREAM_VALUE
-                : file.getFileType();
         String filename = file.getOriginalName() == null ? "file" : file.getOriginalName();
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_TYPE, contentType)
+                .contentType(MediaType.parseMediaType(resolveContentType(file)))
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + sanitize(filename) + "\"")
                 .body(bytes);
+    }
+
+    /**
+     * {@code <img>} 在 {@code nosniff} 下不会把 octet-stream 当图片渲染。
+     * 上传时部分浏览器给空 Content-Type，落库后原样回传就会让头像圈空白。
+     */
+    static String resolveContentType(SysFile file) {
+        String stored = file.getFileType() == null ? null : file.getFileType().trim();
+        if (stored != null && stored.toLowerCase().startsWith("image/")) {
+            return stored;
+        }
+        String suffix = file.getFileSuffix() == null ? "" : file.getFileSuffix().toLowerCase();
+        if (!suffix.startsWith(".")) {
+            suffix = suffix.isBlank() ? "" : "." + suffix;
+        }
+        return switch (suffix) {
+            case ".png" -> "image/png";
+            case ".jpg", ".jpeg" -> "image/jpeg";
+            case ".gif" -> "image/gif";
+            case ".webp" -> "image/webp";
+            default -> (stored == null || stored.isBlank())
+                    ? MediaType.APPLICATION_OCTET_STREAM_VALUE
+                    : stored;
+        };
     }
 
     private static String sanitize(String raw) {

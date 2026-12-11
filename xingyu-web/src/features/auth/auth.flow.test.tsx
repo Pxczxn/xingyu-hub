@@ -6,6 +6,7 @@ import { ApiError } from "@/api/client";
 import { authApi } from "@/api/auth/auth.api";
 import { AuthProvider, useAuth } from "@/features/auth/auth.store";
 import { setStoredToken, getStoredToken, TOKEN_KEY } from "@/lib/storage";
+import { clearPublicConfigCache } from "@/lib/public-config";
 import { RegisterPage } from "./pages/RegisterPage";
 
 /*
@@ -400,4 +401,47 @@ describe("register validation", () => {
     });
     expect(mocked.register).not.toHaveBeenCalled();
   });
+
+  it("reloads captcha when the image is clicked", async () => {
+    clearPublicConfigCache();
+    mocked.getPublicConfig.mockResolvedValue({
+      registration: {
+        enabled: true,
+        verifyEmail: false,
+        verifyPhone: false,
+        needAudit: false,
+        defaultRole: "USER",
+        captchaEnabled: true,
+      },
+      password: {
+        minLength: 8,
+        maxLength: 32,
+        requireUppercase: true,
+        requireLowercase: true,
+        requireNumber: true,
+        requireSpecial: true,
+      },
+      storage: { maxSize: 0, allowTypes: "" },
+      login: { rememberMe: true, captchaEnabled: false, captchaType: "", maxRetryCount: 0 },
+      sms: { enabled: false },
+      siteName: "xingyu",
+    });
+    mocked.getCaptcha
+      .mockResolvedValueOnce({ uuid: "u1", img: "data:image/png;base64,one" })
+      .mockResolvedValueOnce({ uuid: "u2", img: "data:image/png;base64,two" });
+
+    render(
+      <MemoryRouter>
+        <RegisterPage />
+      </MemoryRouter>,
+    );
+
+    const image = await screen.findByRole("button", { name: "换一张验证码" });
+    expect(mocked.getCaptcha).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(image);
+    await waitFor(() => expect(mocked.getCaptcha).toHaveBeenCalledTimes(2));
+    expect(mocked.register).not.toHaveBeenCalled();
+  });
 });
+

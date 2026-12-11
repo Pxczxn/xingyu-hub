@@ -1,9 +1,9 @@
 <template>
   <main class="community-users-page">
-    <section class="users-workspace" aria-label="社区用户管理">
+    <section class="users-workspace" aria-label="社区用户">
       <header class="users-heading">
         <div>
-          <p class="users-kicker">社区运营 / 用户管理</p>
+          <p class="users-kicker">社区空间 / 社区用户</p>
           <h1>社区用户</h1>
         </div>
         <n-button secondary size="small" :loading="loading" @click="load">刷新数据</n-button>
@@ -58,12 +58,12 @@
 import { computed, h, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { NAvatar, NButton, NDropdown, NIcon, NTag, useDialog, useMessage, type DataTableColumns } from 'naive-ui'
-import { CopyOutline, ChevronDownOutline } from '@vicons/ionicons5'
+import { CopyOutline } from '@vicons/ionicons5'
 import { communityUsersApi, type CommunityUserItem, type CommunityUserStatistics } from '@/api/community-users'
 import AuthorDetailDrawer from '@/components/community/AuthorDetailDrawer.vue'
 import { useAuthorDetailDrawer } from '@/composables/useCommunityDrawers'
 import { COMMUNITY_USER_STATUS_META, COMMUNITY_USER_ROLE_FILTER_OPTIONS, formatAuthorLabel, formatCommunityUserRole } from '@/utils/community-display'
-import { renderDateTime, renderEllipsisText, renderStatusTag, renderTableActionButton, renderTableActionCell, renderTableLink } from '@/utils/table-cells'
+import { renderDateTime, renderEllipsisText, renderStatusTag, renderMoreAction, renderTableActionButton, renderTableActionCell, renderTableLink } from '@/utils/table-cells'
 import { cellText, colLayout, tableListFlexProps, tableScrollFromColumns } from '@/utils/table-layout'
 
 const message = useMessage()
@@ -181,7 +181,7 @@ function renderMoreMenu(row: CommunityUserItem, options: Array<{ label: string; 
     },
     {
       default: () =>
-        renderTableActionButton('更多', undefined, { icon: ChevronDownOutline })
+        renderMoreAction()
     }
   )
 }
@@ -235,7 +235,7 @@ const userColumns: DataTableColumns<CommunityUserItem> = [
         : h(NTag, { size: 'small', type: 'default', bordered: false, class: 'verify-badge' }, { default: () => '未验证' })
     ])
   },
-  { title: '操作', key: 'actions', ...colLayout('action2'), render: renderUserActions }
+  { title: '操作', key: 'actions', ...colLayout('action3'), render: renderUserActions }
 ]
 
 const communityUsersTableProps = tableListFlexProps(tableScrollFromColumns(userColumns))

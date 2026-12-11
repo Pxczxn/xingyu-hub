@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { interactionsApi } from "@/api/interactions/interactions.api";
 import type { CommentItem } from "@/api/interactions/interactions.types";
@@ -6,6 +6,8 @@ import { useAuth } from "@/features/auth/auth.store";
 import { buildLoginPath } from "@/features/auth/login-return-path";
 import { ReportLink } from "@/features/moderation/components/ReportLink";
 import { Button } from "@/components/ui/button";
+import { resolveAvatarSrc } from "@/features/settings/avatar-file";
+import { cn } from "@/lib/cn";
 import { formatDateTime, formatRelativeTime } from "@/lib/relative-time";
 
 /*
@@ -29,8 +31,43 @@ const PREVIEW_OBJECT_TYPES = new Set(["ARTICLE", "SERIES"]);
    restyle the same comments. Title is the section step (18px); body is the
    16px card/body step; meta is the 14px meta step. */
 const commentItemClass = "py-5 first:pt-0 last:pb-0";
-const commentMetaClass = "mb-2 flex items-center gap-2 text-meta text-muted-foreground";
-const commentBodyClass = "whitespace-pre-wrap text-card leading-relaxed text-foreground";
+const commentMetaClass = "mb-1.5 flex min-w-0 items-center gap-2 text-meta text-muted-foreground";
+const commentBodyClass = "whitespace-pre-wrap text-body leading-relaxed text-foreground";
+
+function commentInitial(username?: string) {
+  const name = username?.trim();
+  return name ? name.slice(0, 1).toUpperCase() : "?";
+}
+
+function CommentAvatar({
+  username,
+  avatarUrl,
+}: {
+  username?: string;
+  avatarUrl?: string | null;
+}) {
+  const avatarSrc = resolveAvatarSrc(avatarUrl);
+  const avatar = avatarSrc ? (
+    <img
+      src={avatarSrc}
+      alt=""
+      className="h-8 w-8 shrink-0 rounded-full object-cover"
+    />
+  ) : (
+    <span
+      aria-hidden
+      className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-muted text-xs font-medium text-foreground"
+    >
+      {commentInitial(username)}
+    </span>
+  );
+  if (!username) return avatar;
+  return (
+    <Link to={`/u/${username}`} className="shrink-0" tabIndex={-1} aria-hidden>
+      {avatar}
+    </Link>
+  );
+}
 
 function CommentTime({ value }: { value: string }) {
   return (
@@ -40,14 +77,68 @@ function CommentTime({ value }: { value: string }) {
   );
 }
 
+function CommentRow({
+  comment,
+  report,
+}: {
+  comment: CommentItem;
+  report?: ReactNode;
+}) {
+  return (
+    <li className={commentItemClass}>
+      <div className="flex gap-3">
+        <CommentAvatar username={comment.authorUsername} avatarUrl={comment.authorAvatar} />
+        <div className="min-w-0 flex-1">
+          <div className={commentMetaClass}>
+            {comment.authorUsername ? (
+              <Link
+                to={`/u/${comment.authorUsername}`}
+                className="font-medium text-foreground transition-colors hover:text-accent-strong"
+              >
+                {comment.authorUsername}
+              </Link>
+            ) : (
+              <span className="font-medium text-foreground">匿名</span>
+            )}
+            <CommentTime value={comment.createdAt} />
+            {report}
+          </div>
+          <p className={commentBodyClass}>{comment.body}</p>
+        </div>
+      </div>
+    </li>
+  );
+}
+
 export function CommentSection({
   objectType = "ARTICLE",
   objectId,
+  variant = "inline",
+  showComposer = true,
+  hideHeader = false,
+  onCountChange,
 }: {
   objectType?: string;
   objectId: string;
+  /**
+   * `inline` = the full-width block that closes an article page (24px heading,
+   * 4-row composer). `rail` = the same section inside a 360px `ReaderFrame`
+   * right track: 18px heading, 3-row composer, and the thread itself scrolls —
+   * the rail does not, so there is still only one scroller in that column.
+   */
+  variant?: "inline" | "rail";
+  showComposer?: boolean;
+  hideHeader?: boolean;
+  onCountChange?: (count: number) => void;
 }) {
+  const rail = variant === "rail";
+  const listClass = cn(
+    "flex flex-col divide-y divide-border/60",
+    rail &&
+      "max-h-[calc(100vh-var(--shell-header-height)-20rem)] overflow-y-auto overscroll-contain scrollbar-none pr-1",
+  );
   const location = useLocation();
+  const loginHref = buildLoginPath(`${location.pathname}${location.search}${location.hash}`);
   const { isAuthenticated, user } = useAuth();
   const [comments, setComments] = useState<CommentItem[]>([]);
   const [preview, setPreview] = useState<CommentItem[] | null>(null);
@@ -92,6 +183,7 @@ export function CommentSection({
       .then((items) => {
         if (!active) return;
         setComments(items);
+        onCountChange?.(items.length);
         setLoading(false);
       })
       .catch(() => {
@@ -112,7 +204,11 @@ export function CommentSection({
     setSubmitError(null);
     try {
       const created = await interactionsApi.createComment({ objectType, objectId, body: text });
-      setComments((current) => [...current, created]);
+      setComments((current) => {
+        const next = [...current, created];
+        onCountChange?.(next.length);
+        return next;
+      });
       setBody("");
     } catch {
       setSubmitError("评论发布失败，请稍后重试");
@@ -122,10 +218,21 @@ export function CommentSection({
   }
 
   return (
-    <section aria-labelledby="comments-heading" className="section-gap">
-      <h2 id="comments-heading" className="section-heading">
-        评论 {isAuthenticated && !loading ? `(${comments.length})` : ""}
-      </h2>
+    <section
+      aria-labelledby="comments-heading"
+      className={rail ? "flex flex-col gap-5" : "section-gap"}
+      data-comments-section
+    >
+      {/* `scroll-mt-24`: the discover sheet links straight here; without it the
+          heading lands under the sticky site header. */}
+      {!hideHeader ? (
+        <h2
+          id="comments-heading"
+          className={cn("scroll-mt-24", rail ? "text-h3 text-primary" : "section-heading")}
+        >
+          评论 {isAuthenticated && !loading ? `(${comments.length})` : ""}
+        </h2>
+      ) : null}
 
       {!isAuthenticated ? (
         <div>
@@ -135,65 +242,66 @@ export function CommentSection({
               the signed-in list's hairlines so the thread keeps one shape when
               the reader signs in. No report link — reporting needs a reporter.
             */
-            <ul data-testid="comment-preview" className="flex flex-col divide-y divide-border/60">
+            <ul data-testid="comment-preview" className={listClass}>
               {preview.map((comment) => (
-                <li key={comment.id} className={commentItemClass}>
-                  <div className={commentMetaClass}>
-                    {comment.authorUsername ? (
-                      <Link
-                        to={`/u/${comment.authorUsername}`}
-                        className="font-medium text-foreground transition-colors hover:text-accent-strong"
-                      >
-                        {comment.authorUsername}
-                      </Link>
-                    ) : (
-                      <span className="font-medium text-foreground">匿名</span>
-                    )}
-                    <CommentTime value={comment.createdAt} />
-                  </div>
-                  <p className={commentBodyClass}>{comment.body}</p>
-                </li>
+                <CommentRow key={comment.id} comment={comment} />
               ))}
             </ul>
           ) : null}
-          <p
-            className={
-              preview && preview.length > 0
-                ? "mt-3 text-sm text-muted-foreground"
-                : "text-sm text-muted-foreground"
-            }
-          >
-            {preview && preview.length > 0 ? "以上是最新几条评论。" : "评论需要登录后查看。"}
-            <Link
-              to={buildLoginPath(`${location.pathname}${location.search}${location.hash}`)}
-              className="ml-1 font-medium text-accent-strong hover:underline"
+          {rail && !(preview && preview.length > 0) ? (
+            /*
+             * In the rail a bare sentence floats in 360px of emptiness and
+             * reads as a failed load. A boxed prompt with a real button is the
+             * honest version: the thread exists, it is simply behind the door.
+             */
+            <div className="rounded-xl border border-border/70 bg-muted/30 px-4 py-5">
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                登录后参与评论
+              </p>
+              <Link
+                to={loginHref}
+                className="focus-ring mt-3 inline-flex h-9 items-center rounded-lg border border-border bg-card px-3.5 text-sm font-medium text-foreground transition-colors hover:border-accent-line hover:text-accent-strong"
+              >
+                登录
+              </Link>
+            </div>
+          ) : (
+            <p
+              className={
+                preview && preview.length > 0
+                  ? "mt-3 border-t border-border/60 pt-3 text-caption text-muted-foreground"
+                  : "text-sm text-muted-foreground"
+              }
             >
-              登录后查看全部并参与讨论
-            </Link>
-          </p>
+              <Link to={loginHref} className="font-medium text-accent-strong hover:underline">
+                登录后参与评论
+              </Link>
+            </p>
+          )}
         </div>
       ) : (
         <>
-          <form onSubmit={submit} className="flex flex-col gap-2">
-            <textarea
-              value={body}
-              onChange={(e) => setBody(e.target.value)}
-              placeholder={`以 ${user?.username ?? "当前账号"} 的身份发表评论`}
-              aria-label="评论内容"
-              rows={4}
-              className="w-full rounded-lg border border-input bg-background px-3 py-2.5 text-card outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            />
-            {submitError ? (
-              <p role="alert" className="text-sm text-destructive">
-                {submitError}
-              </p>
-            ) : null}
-            <div>
-              <Button type="submit" disabled={submitting || !body.trim()}>
-                {submitting ? "发布中…" : "发表评论"}
-              </Button>
-            </div>
-          </form>
+          {showComposer ? (
+            <form onSubmit={submit} className="flex flex-col gap-2">
+              <textarea
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+                aria-label="评论内容"
+                rows={rail ? 3 : 4}
+                className="w-full rounded-lg border border-input bg-background px-3 py-2.5 text-body text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              />
+              {submitError ? (
+                <p role="alert" className="text-sm text-destructive">
+                  {submitError}
+                </p>
+              ) : null}
+              <div>
+                <Button type="submit" disabled={submitting || !body.trim()}>
+                  {submitting ? "发布中…" : "发表评论"}
+                </Button>
+              </div>
+            </form>
+          ) : null}
 
           {loading ? (
             <p role="status" aria-live="polite" className="text-sm text-muted-foreground">
@@ -227,32 +335,20 @@ export function CommentSection({
               list with one left edge; the divider between items is the only
               structure it needs.
             */
-            <ul data-testid="comment-list" className="flex flex-col divide-y divide-border/60">
+            <ul data-testid="comment-list" className={listClass}>
               {comments.map((comment) => (
-                <li key={comment.id} className={commentItemClass}>
-                  <div className={commentMetaClass}>
-                    {comment.authorUsername ? (
-                      <Link
-                        to={`/u/${comment.authorUsername}`}
-                        className="font-medium text-foreground transition-colors hover:text-accent-strong"
-                      >
-                        {comment.authorUsername}
-                      </Link>
-                    ) : (
-                      <span className="font-medium text-foreground">匿名</span>
-                    )}
-                    <CommentTime value={comment.createdAt} />
-                    {/* Quiet, secondary entry — not a CTA. Hidden for the
-                        comment's own author, who cannot report themselves. */}
+                <CommentRow
+                  key={comment.id}
+                  comment={comment}
+                  report={
                     <ReportLink
                       objectType="COMMENT"
                       objectId={comment.id}
                       hidden={comment.authorUsername === user?.username}
                       className="ml-auto"
                     />
-                  </div>
-                  <p className={commentBodyClass}>{comment.body}</p>
-                </li>
+                  }
+                />
               ))}
             </ul>
           ) : null}

@@ -39,15 +39,28 @@ export const apiTokensApi = {
    * Creates a token and returns the one-and-only copy of its secret.
    * `scopes` is deliberately not sent: the backend then defaults to
    * ["read:profile", "read:articles"], which is the full set it supports.
+   *
+   * `recentAuthId` is REQUIRED (2026-11-28): minting a long-lived credential is a
+   * sensitive act on par with account deactivation, so the backend refuses
+   * without a valid X-Recent-Auth grant. Making it a required argument prevents
+   * a caller from silently forgetting it.
    */
-  create: (name: string): Promise<ApiTokenCreated> =>
+  create: (name: string, recentAuthId: string): Promise<ApiTokenCreated> =>
     apiRequest<ApiTokenCreated>(BASE_PATH, {
       method: "POST",
       body: { name },
+      headers: { "X-Recent-Auth": recentAuthId },
       persistToken: false,
     }),
 
-  /** Idempotent: revoking an already-revoked token still returns 204. */
-  revoke: (tokenId: string): Promise<void> =>
-    apiRequest<void>(`${BASE_PATH}/${encodeURIComponent(tokenId)}`, { method: "DELETE" }),
+  /**
+   * Idempotent: revoking an already-revoked token still returns 204.
+   * Also requires a fresh re-auth grant — revoking is the other half of
+   * managing long-lived credentials.
+   */
+  revoke: (tokenId: string, recentAuthId: string): Promise<void> =>
+    apiRequest<void>(`${BASE_PATH}/${encodeURIComponent(tokenId)}`, {
+      method: "DELETE",
+      headers: { "X-Recent-Auth": recentAuthId },
+    }),
 };

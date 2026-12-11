@@ -107,11 +107,11 @@ describe("phase 2H galaxy routes", () => {
     renderAt("/galaxies");
     const nav = await screen.findByRole("navigation", { name: "主导航" });
     expect(within(nav).getByRole("link", { name: "首页" })).toHaveAttribute("href", "/");
-    expect(within(nav).getByRole("link", { name: "发现" })).toHaveAttribute("href", "/discover");
+    expect(within(nav).getByRole("link", { name: "发现" })).toHaveAttribute("href", "/rank");
     expect(within(nav).getByRole("link", { name: "星系" })).toHaveAttribute("href", "/galaxies");
     expect(within(nav).queryByRole("link", { name: "话题" })).not.toBeInTheDocument();
-    expect(within(nav).queryByRole("link", { name: "系列" })).not.toBeInTheDocument();
-    expect(within(nav).queryByRole("link", { name: "动态" })).not.toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: "星册" })).not.toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: "此刻" })).not.toBeInTheDocument();
     expect(within(nav).queryByRole("link", { name: "指南" })).not.toBeInTheDocument();
     expect(within(nav).getByRole("link", { name: "星系" }).querySelector("svg")).toHaveClass(
       "lg:block",

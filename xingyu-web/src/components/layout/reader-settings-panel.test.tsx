@@ -25,10 +25,12 @@ describe("ReaderSettingsButton panel", () => {
     await user.click(screen.getByRole("button", { name: "阅读设置" }));
     const dialog = screen.getByRole("dialog", { name: "阅读设置" });
     const tools = within(dialog).getByRole("group", { name: "阅读工具" });
-    const column = tools.parentElement?.parentElement;
 
-    expect(column?.className).toContain("max-w-[var(--reading-measure)]");
-    expect(column).toContainElement(within(dialog).getByRole("heading", { name: "阅读设置" }));
+    expect(dialog.className).toContain("max-w-md");
+    expect(dialog.className).toContain("rounded-2xl");
+    expect(dialog.className).toContain("-translate-x-1/2");
+    expect(dialog).toContainElement(within(dialog).getByRole("heading", { name: "阅读设置" }));
+    expect(dialog).toContainElement(tools);
 
     const fontLabel = within(tools).getByText("字号");
     const fontRow = fontLabel.parentElement;

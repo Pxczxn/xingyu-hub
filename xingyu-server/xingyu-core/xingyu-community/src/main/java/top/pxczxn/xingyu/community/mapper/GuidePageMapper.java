@@ -21,6 +21,9 @@ public interface GuidePageMapper extends BaseMapper<GuidePage> {
     @Select("SELECT * FROM guide_page WHERE slug = #{slug} AND status = 'PUBLISHED' LIMIT 1")
     GuidePage findPublishedBySlug(String slug);
 
+    @Select("SELECT * FROM guide_page WHERE slug = #{slug} LIMIT 1")
+    GuidePage findAnyBySlug(String slug);
+
     @Select("SELECT * FROM guide_page ORDER BY sort_order ASC, created_at DESC")
     List<GuidePage> listAll();
 }

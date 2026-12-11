@@ -232,7 +232,7 @@ export function RegisterPage() {
    * 提交按钮移进 `AuthActionBar`（仍在 `<form>` 内），校验与提交逻辑一行未动。
    */
   const benefits = [
-    { icon: PenLine, title: "发布内容", body: "写文章、建系列、发动态，都从同一个创作台开始。" },
+    { icon: PenLine, title: "发布内容", body: "写文章、建星册、发此刻，都从同一个创作台开始。" },
     { icon: Users, title: "加入星系", body: "找到同好聚集的地方，参与话题讨论。" },
     { icon: Bookmark, title: "收藏与关注", body: "收藏读过的内容，关注你想继续读的作者。" },
   ];
@@ -243,7 +243,7 @@ export function RegisterPage() {
         variant="banner"
         title="注册星语"
         description="创建账号，开始创作与探索。"
-        contentClassName="gap-6"
+        contentClassName="gap-5"
         footer={
           <>
             已有账号？
@@ -253,19 +253,7 @@ export function RegisterPage() {
           </>
         }
       >
-        <form onSubmit={handleSubmit} className="flex flex-col gap-6">
-          {/*
-          Six fields in one flat stack gave the reader no structure and no help:
-          they could not tell which fields were the account's identity, which was
-          its secret, and which were one-off checks — and nothing explained what
-          an answer was for. The fields are grouped, and the two that are
-          permanent (邮箱 / 用户名) say so, because those are the two a reader
-          would most regret getting wrong.
-        */}
-          <p className="border-b border-border/60 pb-2 text-meta font-medium text-foreground-soft">
-            账号
-          </p>
-
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
             <Label htmlFor="email">邮箱</Label>
             <Input
@@ -279,6 +267,7 @@ export function RegisterPage() {
               }}
               aria-invalid={fieldErrors.email ? true : undefined}
               aria-describedby={fieldErrors.email ? "email-error" : undefined}
+              className="bg-surface-sunken"
               required
             />
             <p className="text-meta text-muted-foreground">
@@ -303,6 +292,7 @@ export function RegisterPage() {
               }}
               aria-invalid={fieldErrors.username ? true : undefined}
               aria-describedby={fieldErrors.username ? "username-error" : undefined}
+              className="bg-surface-sunken"
               required
             />
             <p className="text-meta text-muted-foreground">
@@ -352,7 +342,13 @@ export function RegisterPage() {
             <div className="flex flex-col gap-2">
               <Label htmlFor="phone">手机号</Label>
               <div className="flex items-center gap-2">
-                <Input id="phone" value={phone} onChange={(e) => setPhone(e.target.value)} required />
+                <Input
+                  id="phone"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  className="bg-surface-sunken"
+                  required
+                />
                 <Button
                   type="button"
                   variant="outline"
@@ -367,6 +363,7 @@ export function RegisterPage() {
                 id="smsCode"
                 value={smsCode}
                 onChange={(e) => setSmsCode(e.target.value)}
+                className="bg-surface-sunken"
                 required
               />
             </div>
@@ -375,14 +372,17 @@ export function RegisterPage() {
           {captchaEnabled ? (
             <div className="flex flex-col gap-2">
               <Label htmlFor="captcha">验证码</Label>
-              <div className="flex items-center gap-2">
+              <div className="flex items-stretch gap-2">
                 <Input
                   id="captcha"
                   value={captchaCode}
                   onChange={(e) => setCaptchaCode(e.target.value)}
+                  className="min-w-0 flex-1 bg-surface-sunken"
                   required
                 />
-                {captcha?.img ? <AuthCaptchaImage src={captcha.img} /> : null}
+                {captcha?.img ? (
+                  <AuthCaptchaImage src={captcha.img} onRefresh={() => void loadCaptcha()} />
+                ) : null}
               </div>
             </div>
           ) : null}
@@ -393,44 +393,43 @@ export function RegisterPage() {
             </AuthFormError>
           ) : null}
 
-          <AuthActionBar>
-            <Button type="submit" disabled={submitting}>
+          <AuthActionBar placement="inline">
+            <Button type="submit" className="w-full" disabled={submitting}>
               {submitting ? "注册中…" : "注册"}
             </Button>
           </AuthActionBar>
         </form>
-      </AuthCard>
 
-      {/* R=齐：价值主张与表单同宽、同边，落在下面而不是并排。 */}
-      <section
-        aria-labelledby="register-benefits"
-        className="rounded-card border border-border/70 bg-card px-6 py-5"
-      >
-        <h2 id="register-benefits" className="text-h2 text-primary">
-          加入星语后你可以
-        </h2>
-        <ul className="mt-4 grid list-none grid-cols-1 gap-5 p-0 sm:grid-cols-3">
-          {benefits.map((item) => {
-            const Icon = item.icon;
-            return (
-              <li key={item.title} className="flex items-start gap-3">
-                <span
-                  className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-chip bg-surface-sunken text-foreground-soft"
-                  aria-hidden
-                >
-                  <Icon className="h-4 w-4" />
-                </span>
-                <span className="min-w-0">
-                  <span className="block text-card font-medium text-primary">{item.title}</span>
-                  <span className="mt-0.5 block text-meta leading-6 text-muted-foreground">
-                    {item.body}
+        <section
+          aria-labelledby="register-benefits"
+          className="rounded-lg bg-surface-sunken px-4 py-4"
+        >
+          <h2 id="register-benefits" className="text-card font-medium text-primary">
+            加入星语后你可以
+          </h2>
+          <ul className="mt-3 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-3">
+            {benefits.map((item) => {
+              const Icon = item.icon;
+              return (
+                <li key={item.title} className="flex items-start gap-2.5">
+                  <span
+                    className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-chip bg-card text-foreground-soft"
+                    aria-hidden
+                  >
+                    <Icon className="h-4 w-4" />
                   </span>
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+                  <span className="min-w-0">
+                    <span className="block text-card font-medium text-primary">{item.title}</span>
+                    <span className="mt-0.5 block text-meta leading-5 text-muted-foreground">
+                      {item.body}
+                    </span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      </AuthCard>
     </ArchetypeFrame>
   );
 }

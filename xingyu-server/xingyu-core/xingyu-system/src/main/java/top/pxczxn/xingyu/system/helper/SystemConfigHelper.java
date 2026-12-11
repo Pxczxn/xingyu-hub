@@ -673,21 +673,21 @@ public class SystemConfigHelper implements top.pxczxn.xingyu.crypto.CryptoConfig
      * 获取验证码邮件模板
      */
     public String getEmailTemplateVerifyCode() {
-        return getString(GROUP_EMAIL_TEMPLATE, "verifyCode", "您的验证码是：{code}，有效期{expire}分钟。");
+        return getString(GROUP_EMAIL_TEMPLATE, "verifyCode", "您的验证码是：{验证码}，有效期{有效期}分钟。");
     }
 
     /**
      * 获取重置密码邮件模板
      */
     public String getEmailTemplateResetPassword() {
-        return getString(GROUP_EMAIL_TEMPLATE, "resetPassword", "您正在重置密码，验证码：{code}，有效期{expire}分钟。");
+        return getString(GROUP_EMAIL_TEMPLATE, "resetPassword", "您正在重置密码，验证码：{验证码}，有效期{有效期}分钟。");
     }
 
     /**
      * 获取欢迎邮件模板
      */
     public String getEmailTemplateWelcome() {
-        return getString(GROUP_EMAIL_TEMPLATE, "welcome", "欢迎注册{siteName}，您的账号已创建成功。");
+        return getString(GROUP_EMAIL_TEMPLATE, "welcome", "欢迎注册{站点名称}，您的账号已创建成功。");
     }
 
     /**
@@ -697,7 +697,7 @@ public class SystemConfigHelper implements top.pxczxn.xingyu.crypto.CryptoConfig
         return getNonBlankString(
                 GROUP_EMAIL_TEMPLATE,
                 "verifyEmail",
-                "请点击链接完成邮箱验证：{link}");
+                "请点击链接完成邮箱验证：{链接}");
     }
 
     /**
@@ -707,7 +707,60 @@ public class SystemConfigHelper implements top.pxczxn.xingyu.crypto.CryptoConfig
         return getNonBlankString(
                 GROUP_EMAIL_TEMPLATE,
                 "passwordResetLink",
-                "请点击链接设置新密码：{link}");
+                "请点击链接设置新密码：{链接}");
+    }
+
+    /**
+     * 邮箱换绑的安全告警模板（发往旧邮箱）。
+     *
+     * <p>与「确认链接」模板是两回事：确认信发往新邮箱、证明收信权；这一封发往
+     * 旧邮箱、只做告知并给出「不是本人」的报告入口。默认文案刻意不写「撤销」
+     * 或「改回」——报告入口的动作是冻结本次申请，而不是把邮箱改回去。
+     */
+    public String getEmailTemplateEmailChangeAlert() {
+        return getNonBlankString(
+                GROUP_EMAIL_TEMPLATE,
+                "emailChangeAlert",
+                "有人申请将{站点名称}账号的登录邮箱改为 {新邮箱}。若非本人操作，请点击链接报告异常并冻结本次申请：{链接}。若是你本人的操作，可忽略此邮件。");
+    }
+
+    public String getEmailTemplateAccountDeactivation() {
+        return getNonBlankString(
+                GROUP_EMAIL_TEMPLATE,
+                "accountDeactivation",
+                "您正在停用账号，验证码：{验证码}，有效期{有效期}分钟。若非本人操作请忽略此邮件。");
+    }
+
+    public int getEmailVerifyCodeExpireMinutes() {
+        return getBoundedInt(GROUP_EMAIL_TEMPLATE, "verifyCodeExpireMinutes", 5, 1, 120);
+    }
+
+    public int getEmailResetPasswordExpireMinutes() {
+        return getBoundedInt(GROUP_EMAIL_TEMPLATE, "resetPasswordExpireMinutes", 5, 1, 120);
+    }
+
+    public int getEmailAccountDeactivationExpireMinutes() {
+        return getBoundedInt(GROUP_EMAIL_TEMPLATE, "accountDeactivationExpireMinutes", 15, 1, 120);
+    }
+
+    public int getEmailVerifyEmailExpireHours() {
+        return getBoundedInt(GROUP_EMAIL_TEMPLATE, "verifyEmailExpireHours", 24, 1, 72);
+    }
+
+    public int getEmailPasswordResetLinkExpireHours() {
+        return getBoundedInt(GROUP_EMAIL_TEMPLATE, "passwordResetLinkExpireHours", 1, 1, 72);
+    }
+
+    public int getEmailChangeAlertExpireHours() {
+        return getBoundedInt(GROUP_EMAIL_TEMPLATE, "emailChangeAlertExpireHours", 24, 1, 72);
+    }
+
+    private int getBoundedInt(String groupCode, String key, int defaultValue, int min, int max) {
+        int value = getInt(groupCode, key, defaultValue);
+        if (value < min || value > max) {
+            return defaultValue;
+        }
+        return value;
     }
 
     private String getNonBlankString(String groupCode, String key, String defaultValue) {

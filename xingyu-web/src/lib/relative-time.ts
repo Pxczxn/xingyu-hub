@@ -10,10 +10,11 @@
  * date, because "47 天前" is harder to place than "2026-08-12".
  */
 
-const MINUTE = 60_000;
+const SECOND = 1_000;
+const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-const MONTH = 30 * DAY;
+const WEEK = 7 * DAY;
 
 /** 「MM/DD」 in CST — the same timezone convention the rest of the app uses. */
 const MONTH_DAY = new Intl.DateTimeFormat("zh-CN", {
@@ -66,11 +67,11 @@ export function formatRelativeTime(value?: string | null, now: number = Date.now
 
   const elapsed = now - date.getTime();
   // Clock skew between server and browser can place an instant slightly in the
-  // future; treat that as "just now" instead of printing a negative age.
-  if (elapsed < MINUTE) return "刚刚";
+  // future; treat that as "1 秒前" instead of printing a negative age.
+  if (elapsed < MINUTE) return `${Math.max(1, Math.floor(elapsed / SECOND))} 秒前`;
   if (elapsed < HOUR) return `${Math.floor(elapsed / MINUTE)} 分钟前`;
   if (elapsed < DAY) return `${Math.floor(elapsed / HOUR)} 小时前`;
-  if (elapsed < MONTH) return `${Math.floor(elapsed / DAY)} 天前`;
+  if (elapsed < WEEK) return `${Math.floor(elapsed / DAY)} 天前`;
   return formatDay(date);
 }
 

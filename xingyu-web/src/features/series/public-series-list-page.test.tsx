@@ -14,6 +14,7 @@ vi.mock("@/api/series/series.api", () => ({
     update: vi.fn(),
     listPublic: vi.fn(),
     searchPublic: vi.fn(),
+    listCategories: vi.fn(),
     getPublicById: vi.fn(),
     getPublicBySlug: vi.fn(),
     subscribe: vi.fn(),
@@ -22,14 +23,18 @@ vi.mock("@/api/series/series.api", () => ({
   },
 }));
 
+vi.mock("@/features/auth/auth.store", () => ({
+  useAuth: () => ({ isAuthenticated: false, user: null }),
+}));
+
 const mocked = vi.mocked(seriesApi);
 
 function series(index: number, overrides: Partial<PublicSeriesSummary> = {}): PublicSeriesSummary {
   return {
     id: `series-${index}`,
-    title: `系列 ${index}`,
+    title: `星册 ${index}`,
     slug: `series-${index}`,
-    description: `系列 ${index} 的简介`,
+    description: `星册 ${index} 的简介`,
     chapterCount: index,
     author: { username: `author-${index}`, displayName: `作者 ${index}`, avatar: null },
     ...overrides,
@@ -66,15 +71,21 @@ function deferred<T>() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocked.listCategories.mockResolvedValue([]);
 });
 
 describe("PublicSeriesListPage — states", () => {
   it("shows loading while the first page is in flight", () => {
     mocked.searchPublic.mockReturnValue(new Promise(() => {}));
     renderList();
-    expect(screen.getByTestId("page-state-loading")).toBeInTheDocument();
-    const heading = screen.getByRole("heading", { name: "系列广场", level: 1 });
-    expect(heading.closest("header")?.className).toContain("pt-8");
+    // 首屏加载改成骨架网格（不再用居中小状态卡），避免加载完成时的布局跳动。
+    expect(screen.getByTestId("series-loading-skeleton")).toBeInTheDocument();
+    expect(screen.getByText("正在加载星册…")).toBeInTheDocument();
+    const heading = screen.getByRole("heading", { name: "星册广场", level: 1 });
+    /* 2026-11-26：标题区收进 `sr-only`，页首第一块是分类 Tab（带 `pt-8` 上边距）。
+       注意页面里仍有自己的 <header>（「探索星册」那条），所以只断言标题不在任何 header 里。 */
+    expect(heading.closest("header")).toBeNull();
+    expect(heading.closest(".sr-only")).not.toBeNull();
     const nav = screen.getByRole("navigation", { name: "发现" });
     expect(heading.closest(".max-w-\\[1200px\\]")).toContainElement(nav);
     expect(nav.closest("[class*='grid-cols']")).toBeNull();
@@ -83,7 +94,7 @@ describe("PublicSeriesListPage — states", () => {
   it("shows the empty state when there are no public series", async () => {
     mocked.searchPublic.mockResolvedValue(page([]));
     renderList();
-    expect(await screen.findByText("还没有公开的系列")).toBeInTheDocument();
+    expect(await screen.findByText("还没有公开的星册")).toBeInTheDocument();
   });
 
   it("renders each series as a work card that opens its detail page", async () => {
@@ -93,7 +104,7 @@ describe("PublicSeriesListPage — states", () => {
           id: "ser-1",
           title: "星语开发日志",
           slug: "xingyu-dev-log",
-          description: "系列简介",
+          description: "星册简介",
           chapterCount: 2,
           author: { username: "alice", displayName: "Alice", avatar: null },
         }),
@@ -105,10 +116,12 @@ describe("PublicSeriesListPage — states", () => {
 
     const card = screen.getByTestId("series-work-card");
     expect(card).toHaveAttribute("href", "/series/ser-1");
-    expect(within(card).getByText("系列简介")).toBeInTheDocument();
+    expect(within(card).getByText("星册简介")).toBeInTheDocument();
     expect(within(card).getByText("Alice")).toBeInTheDocument();
     expect(within(card).getByText("2 章")).toBeInTheDocument();
-    expect(within(card).getByText("查看系列")).toBeInTheDocument();
+    // 整卡即链接，footer 不再重复「查看星册」文字，只留箭头作 affordance。
+    const cta = card.querySelector("svg.lucide-arrow-right");
+    expect(cta).not.toBeNull();
     /* The cover is generated from the series key, so it is recognisable across visits. */
     expect(within(card).getByTestId("generated-series-cover")).toHaveAttribute(
       "data-cover-key",
@@ -147,7 +160,7 @@ describe("PublicSeriesListPage — states", () => {
   it("requests the first page from the paged endpoint, not the legacy window", async () => {
     mocked.searchPublic.mockResolvedValue(page([]));
     renderList();
-    await screen.findByText("还没有公开的系列");
+    await screen.findByText("还没有公开的星册");
     expect(mocked.searchPublic).toHaveBeenCalledWith({ q: "", limit: 8 });
     expect(mocked.listPublic).not.toHaveBeenCalled();
   });
@@ -169,7 +182,7 @@ describe("PublicSeriesListPage — states", () => {
     expect(await screen.findByTestId("page-state-error")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
-    expect(await screen.findByText("系列 1")).toBeInTheDocument();
+    expect(await screen.findByText("星册 1")).toBeInTheDocument();
     expect(mocked.searchPublic).toHaveBeenLastCalledWith({ q: "", limit: 8 });
   });
 });
@@ -178,14 +191,14 @@ describe("PublicSeriesListPage — paging beyond the first page", () => {
   it("keeps the service order and exposes no lifecycle or timestamp metadata", async () => {
     mocked.searchPublic.mockResolvedValue(
       page([
-        series(1, { id: "older", title: "较早系列" }),
-        series(2, { id: "newer", title: "最近系列", chapterCount: 3 }),
+        series(1, { id: "older", title: "较早星册" }),
+        series(2, { id: "newer", title: "最近星册", chapterCount: 3 }),
       ]),
     );
     renderList();
 
-    const older = await screen.findByRole("link", { name: /较早系列/ });
-    const newer = screen.getByRole("link", { name: /最近系列/ });
+    const older = await screen.findByRole("link", { name: /较早星册/ });
+    const newer = screen.getByRole("link", { name: /最近星册/ });
     expect(older.compareDocumentPosition(newer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByText("已归档")).not.toBeInTheDocument();
     expect(screen.queryByText("更新", { exact: true })).not.toBeInTheDocument();
@@ -195,7 +208,7 @@ describe("PublicSeriesListPage — paging beyond the first page", () => {
     mocked.searchPublic.mockResolvedValueOnce(page([series(1)], "cursor-1", 9));
     renderList();
 
-    expect(await screen.findByRole("button", { name: "加载更多系列" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "加载更多星册" })).toBeInTheDocument();
   });
 
   it("appends the next page, never repeats a row, and stops only when the cursor is null", async () => {
@@ -207,19 +220,19 @@ describe("PublicSeriesListPage — paging beyond the first page", () => {
     );
 
     renderList();
-    expect(await screen.findByText("系列 8")).toBeInTheDocument();
-    expect(screen.queryByText("系列 9")).not.toBeInTheDocument();
+    expect(await screen.findByText("星册 8")).toBeInTheDocument();
+    expect(screen.queryByText("星册 9")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "加载更多系列" }));
+    fireEvent.click(screen.getByRole("button", { name: "加载更多星册" }));
 
-    expect(await screen.findByText("系列 12")).toBeInTheDocument();
-    expect(screen.getAllByText("系列 8")).toHaveLength(1);
+    expect(await screen.findByText("星册 12")).toBeInTheDocument();
+    expect(screen.getAllByText("星册 8")).toHaveLength(1);
     expect(mocked.searchPublic).toHaveBeenLastCalledWith({
       q: "",
       limit: 8,
       cursor: "cursor-1",
     });
-    expect(screen.queryByRole("button", { name: "加载更多系列" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "加载更多星册" })).not.toBeInTheDocument();
   });
 
   it("keeps the loaded rows and offers a retry when load more fails", async () => {
@@ -229,15 +242,15 @@ describe("PublicSeriesListPage — paging beyond the first page", () => {
       .mockResolvedValueOnce(page([series(2)], null, 2));
 
     renderList();
-    expect(await screen.findByText("系列 1")).toBeInTheDocument();
+    expect(await screen.findByText("星册 1")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "加载更多系列" }));
+    fireEvent.click(screen.getByRole("button", { name: "加载更多星册" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("加载更多失败，请重试。");
-    expect(screen.getByText("系列 1")).toBeInTheDocument();
+    expect(screen.getByText("星册 1")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "加载更多系列" }));
-    expect(await screen.findByText("系列 2")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "加载更多星册" }));
+    expect(await screen.findByText("星册 2")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -255,10 +268,10 @@ describe("PublicSeriesListPage — paging beyond the first page", () => {
       );
 
     renderList();
-    fireEvent.click(await screen.findByRole("button", { name: "加载更多系列" }));
+    fireEvent.click(await screen.findByRole("button", { name: "加载更多星册" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("分页链接已失效");
-    expect(screen.queryByRole("button", { name: "加载更多系列" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "加载更多星册" })).not.toBeInTheDocument();
   });
 
   it("issues one request when load more is clicked twice before it resolves", async () => {
@@ -268,7 +281,7 @@ describe("PublicSeriesListPage — paging beyond the first page", () => {
       .mockReturnValueOnce(pending.promise);
 
     renderList();
-    const button = await screen.findByRole("button", { name: "加载更多系列" });
+    const button = await screen.findByRole("button", { name: "加载更多星册" });
     fireEvent.click(button);
     fireEvent.click(button);
 
@@ -278,7 +291,7 @@ describe("PublicSeriesListPage — paging beyond the first page", () => {
       pending.resolve(page([series(2)], null, 2));
       await pending.promise;
     });
-    expect(screen.getByText("系列 2")).toBeInTheDocument();
+    expect(screen.getByText("星册 2")).toBeInTheDocument();
   });
 
   it("drops a load-more response that arrives after the keyword changed", async () => {
@@ -295,13 +308,13 @@ describe("PublicSeriesListPage — paging beyond the first page", () => {
     });
 
     renderList();
-    await screen.findByText("系列 1");
+    await screen.findByText("星册 1");
 
-    const field = screen.getByRole("textbox", { name: "搜索系列" });
+    const field = screen.getByRole("textbox", { name: "搜索星册" });
     fireEvent.change(field, { target: { value: "深" } });
     expect(await screen.findByText("深度")).toBeInTheDocument();
 
-    fireEvent.click(await screen.findByRole("button", { name: "加载更多系列" }));
+    fireEvent.click(await screen.findByRole("button", { name: "加载更多星册" }));
 
     fireEvent.change(field, { target: { value: "深夜" } });
     expect(await screen.findByText("深夜书房")).toBeInTheDocument();
@@ -321,17 +334,17 @@ describe("PublicSeriesListPage — search", () => {
     mocked.searchPublic
       .mockResolvedValueOnce(page([series(1), series(2)], null, 2))
       .mockResolvedValueOnce(
-        page([series(40, { title: "被窗口挡住的系列", description: "第二十四页之后" })], null, 1),
+        page([series(40, { title: "被窗口挡住的星册", description: "第二十四页之后" })], null, 1),
       );
 
     renderList();
-    await screen.findByText("系列 1");
+    await screen.findByText("星册 1");
 
-    fireEvent.change(screen.getByRole("textbox", { name: "搜索系列" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "搜索星册" }), {
       target: { value: "  被窗口挡住  " },
     });
 
-    expect(await screen.findByText("被窗口挡住的系列")).toBeInTheDocument();
+    expect(await screen.findByText("被窗口挡住的星册")).toBeInTheDocument();
     expect(mocked.searchPublic).toHaveBeenLastCalledWith({ q: "被窗口挡住", limit: 8 });
     const heading = screen.getByRole("heading", { name: "搜索结果" });
     /* Count comes from the response's `total`, not from the rendered rows. */
@@ -344,16 +357,16 @@ describe("PublicSeriesListPage — search", () => {
       .mockResolvedValueOnce(page([], null, 0));
 
     renderList();
-    await screen.findByText("系列 1");
+    await screen.findByText("星册 1");
 
-    fireEvent.change(screen.getByRole("textbox", { name: "搜索系列" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "搜索星册" }), {
       target: { value: "不存在的关键词" },
     });
 
     expect(
-      await screen.findByText("没有匹配「不存在的关键词」的系列，换个关键词试试。"),
+      await screen.findByText("没有匹配「不存在的关键词」的星册，换个关键词试试。"),
     ).toBeInTheDocument();
-    expect(screen.queryByText("还没有公开的系列")).not.toBeInTheDocument();
+    expect(screen.queryByText("还没有公开的星册")).not.toBeInTheDocument();
   });
 
   it("restores the browse list on clear without refetching page one", async () => {
@@ -362,9 +375,9 @@ describe("PublicSeriesListPage — search", () => {
       .mockResolvedValueOnce(page([series(99, { title: "深夜书房" })], null, 1));
 
     renderList();
-    await screen.findByText("系列 1");
+    await screen.findByText("星册 1");
 
-    fireEvent.change(screen.getByRole("textbox", { name: "搜索系列" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "搜索星册" }), {
       target: { value: "深夜" },
     });
     await screen.findByText("深夜书房");
@@ -372,7 +385,7 @@ describe("PublicSeriesListPage — search", () => {
     const callsBeforeClear = mocked.searchPublic.mock.calls.length;
     fireEvent.click(screen.getByRole("button", { name: "清除搜索" }));
 
-    expect(await screen.findByText("系列 1")).toBeInTheDocument();
+    expect(await screen.findByText("星册 1")).toBeInTheDocument();
     expect(screen.queryByText("深夜书房")).not.toBeInTheDocument();
     /* Browse state survived the search: clearing is a view switch, not a fetch. */
     await waitFor(() => {

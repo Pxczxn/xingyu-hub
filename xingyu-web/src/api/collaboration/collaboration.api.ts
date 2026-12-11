@@ -1,78 +1,89 @@
-/*
- * Collaboration invite API (Phase 2M).
- *
- * Three endpoints, verified against `CommunityCollaborationController`
- * (`@RequestMapping("/collaboration")`) and `CommunityMeController`:
- *
- *   POST /api/v1/me/collaboration-invites          -> create (auth required)
- *   GET  /api/v1/collaboration/invites/resolve     -> validate (PUBLIC)
- *   POST /api/v1/collaboration/invites/accept      -> accept (auth required)
- *
- * ⚠️ The create endpoint lives on the `/me` family while resolve/accept live on
- * the resource root `/collaboration` — the same read/write split seen with
- * reports/appeals. Probing `POST /collaboration/invites` for create would 405 and
- * look like a missing feature.
- *
- * Accept writes collaboration_member. See collaboration.types.ts.
- */
 import { apiRequest } from "@/api/client";
 import type {
   CollaborationAcceptResult,
   CollaborationInvite,
   CollaborationInviteResolve,
   CollaborationParticipant,
+  CreateCollaborationInvitePayload,
 } from "./collaboration.types";
 
 export const collaborationApi = {
-  /**
-   * Creates an invite link. `note` is optional; the backend trims a blank value
-   * to null, so sending "" and sending undefined are equivalent.
-   */
-  createInvite: (note?: string): Promise<CollaborationInvite> =>
-    apiRequest<CollaborationInvite>("/api/v1/me/collaboration-invites", {
-      method: "POST",
-      body: { note },
+  listActiveInvites: (): Promise<CollaborationInvite[]> =>
+    apiRequest<CollaborationInvite[]>("/api/v1/me/collaboration-invites", {
+      persistToken: false,
     }),
 
-  /**
-   * Validates a token WITHOUT consuming it, and needs no session.
-   *
-   * Returns `{valid: false}` (HTTP 200) for an unknown or expired token — that
-   * is a normal answer, not an error, so callers must branch on `valid` rather
-   * than on whether the request threw.
-   */
+  getCurrentInvite: async (): Promise<CollaborationInvite | null> => {
+    const result = await apiRequest<CollaborationInvite | undefined>(
+      "/api/v1/me/collaboration-invites/current",
+      { persistToken: false },
+    );
+    return result ?? null;
+  },
+
+  resetInvite: (note?: string): Promise<CollaborationInvite> =>
+    apiRequest<CollaborationInvite>("/api/v1/me/collaboration-invites/reset", {
+      method: "POST",
+      body: { note },
+      persistToken: false,
+    }),
+
+  resetInviteById: (inviteId: string): Promise<CollaborationInvite> =>
+    apiRequest<CollaborationInvite>(
+      `/api/v1/me/collaboration-invites/${encodeURIComponent(inviteId)}/reset`,
+      { method: "POST", persistToken: false },
+    ),
+
+  revokeInvite: (inviteId: string): Promise<void> =>
+    apiRequest<void>(`/api/v1/me/collaboration-invites/${encodeURIComponent(inviteId)}`, {
+      method: "DELETE",
+      persistToken: false,
+    }),
+
+  createInvite: (
+    payload?: CreateCollaborationInvitePayload | string,
+  ): Promise<CollaborationInvite> => {
+    const body = typeof payload === "string" || payload === undefined ? { note: payload } : payload;
+    return apiRequest<CollaborationInvite>("/api/v1/me/collaboration-invites", {
+      method: "POST",
+      body,
+      persistToken: false,
+    });
+  },
+
   resolveInvite: (token: string): Promise<CollaborationInviteResolve> =>
     apiRequest<CollaborationInviteResolve>(
       `/api/v1/collaboration/invites/resolve?token=${encodeURIComponent(token)}`,
+      { persistToken: false },
     ),
 
-  /**
-   * Accepts an invite: inserts collaboration_member (EDITOR) or reuses the pair.
-   * Requires a session — a guest gets 401.
-   *
-   * Backend rejections:
-   *   404 NOT_FOUND  邀请已失效或不存在  (unknown or expired token)
-   *   409 CONFLICT   不能接受自己的邀请  (inviter === caller)
-   */
   acceptInvite: (token: string): Promise<CollaborationAcceptResult> =>
     apiRequest<CollaborationAcceptResult>("/api/v1/collaboration/invites/accept", {
       method: "POST",
       body: { token },
+      persistToken: false,
+    }),
+
+  declineInvite: (token: string): Promise<{ declined: boolean }> =>
+    apiRequest<{ declined: boolean }>("/api/v1/collaboration/invites/decline", {
+      method: "POST",
+      body: { token },
+      persistToken: false,
     }),
 
   listEditors: (): Promise<CollaborationParticipant[]> =>
     apiRequest<CollaborationParticipant[]>("/api/v1/me/collaboration-members"),
 
-  removeEditor: (memberId: string): Promise<void> =>
-    apiRequest<void>(`/api/v1/me/collaboration-members/${encodeURIComponent(memberId)}`, {
+  removeEditor: (idOrMemberId: string): Promise<void> =>
+    apiRequest<void>(`/api/v1/me/collaboration-members/${encodeURIComponent(idOrMemberId)}`, {
       method: "DELETE",
     }),
 
   listHosts: (): Promise<CollaborationParticipant[]> =>
     apiRequest<CollaborationParticipant[]>("/api/v1/me/collaboration-memberships"),
 
-  leaveHost: (ownerId: string): Promise<void> =>
-    apiRequest<void>(`/api/v1/me/collaboration-memberships/${encodeURIComponent(ownerId)}`, {
+  leaveHost: (idOrOwnerId: string): Promise<void> =>
+    apiRequest<void>(`/api/v1/me/collaboration-memberships/${encodeURIComponent(idOrOwnerId)}`, {
       method: "DELETE",
     }),
 };

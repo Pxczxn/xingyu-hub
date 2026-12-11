@@ -61,4 +61,10 @@ public class AdminCommunityUserController {
     public Result<AdminPasswordResetResult> resetPassword(@PathVariable String userId) {
         return Result.ok(communityUserAdminService.resetPassword(userId));
     }
+
+    @PostMapping("/{userId}/unsuspend")
+    public Result<Void> unsuspend(@PathVariable String userId) {
+        communityUserAdminService.unsuspend(userId);
+        return Result.ok();
+    }
 }

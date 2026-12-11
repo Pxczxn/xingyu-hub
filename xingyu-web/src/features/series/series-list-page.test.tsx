@@ -40,8 +40,8 @@ describe("SeriesListPage", () => {
   it("offers a direct create entry instead of a decorative empty state", async () => {
     mocked.listMine.mockResolvedValue([]);
     renderList();
-    expect(await screen.findByText("还没有系列")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "创建第一个系列" })).toHaveAttribute(
+    expect(await screen.findByText("还没有星册")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "创建第一个星册" })).toHaveAttribute(
       "href",
       "/studio/series/new",
     );
@@ -85,7 +85,7 @@ describe("SeriesListPage", () => {
     mocked.listMine.mockResolvedValue([
       {
         id: "ser-2",
-        title: "归档系列",
+        title: "归档星册",
         slug: "archived",
         description: null,
         status: "ARCHIVED",
@@ -100,7 +100,7 @@ describe("SeriesListPage", () => {
   });
 
   it("keeps a long title inside the row", async () => {
-    const longTitle = "这是一个非常长的系列标题".repeat(8);
+    const longTitle = "这是一个非常长的星册标题".repeat(8);
     mocked.listMine.mockResolvedValue([
       {
         id: "ser-3",
@@ -131,6 +131,6 @@ describe("SeriesListPage", () => {
     expect(await screen.findByTestId("page-state-error")).toBeInTheDocument();
     mocked.listMine.mockResolvedValueOnce([]);
     fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
-    expect(await screen.findByText("还没有系列")).toBeInTheDocument();
+    expect(await screen.findByText("还没有星册")).toBeInTheDocument();
   });
 });

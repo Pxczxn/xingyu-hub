@@ -1,19 +1,37 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, Network, Search, UserPlus } from "lucide-react";
+import { Search } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
+import { ApiError } from "@/api/client";
 import { galaxiesApi } from "@/api/galaxies/galaxies.api";
-import type { GalaxySummary } from "@/api/galaxies/galaxies.types";
-import { ArchetypeFrame, BleedBand } from "@/components/layout";
+import type {
+  GalaxyCreationApplication,
+  GalaxyCreationEligibility,
+  GalaxyInvite,
+  GalaxySummary,
+} from "@/api/galaxies/galaxies.types";
+import { ArchetypeFrame } from "@/components/layout";
 import { PageHero } from "@/components/shared/PageHero";
+import { PageMasthead } from "@/components/shared/PageMasthead";
 import { PageSection } from "@/components/shared/PageSection";
 import { PageState } from "@/components/shared/PageState";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { GalaxyVisual } from "@/components/visual/GalaxyVisual";
 import { useAuth } from "@/features/auth/auth.store";
 import { cn } from "@/lib/cn";
 import { staggerDelay } from "@/lib/stagger";
 import { GalaxyTabs, type GalaxyTab } from "../components/GalaxyTabs";
 import { GalaxyTile } from "../components/GalaxyTile";
+import "@/features/discover/discover.css";
 
 type PublicLoadState = "loading" | "error" | "ready";
 type MineLoadState =
@@ -21,22 +39,6 @@ type MineLoadState =
   | { kind: "loading" }
   | { kind: "error" }
   | { kind: "ready"; items: GalaxySummary[] };
-
-/*
- * Product education, compressed to one line (批次 03).
- *
- * The `index` field is gone with it: the numbers 01/02/03 existed to hold three
- * cards in a row level, and there are no cards any more. The `<ol>` and the
- * arrows between the steps carry the ordering on their own.
- */
-const GALAXY_STEPS = [
-  { title: "找到星系", icon: Search },
-  { title: "加入星系", icon: UserPlus },
-  { title: "参与其中", icon: Network },
-] as const;
-
-/** How many joined galaxies the shortcut strip shows before 「查看全部」. */
-const MINE_PREVIEW_LIMIT = 5;
 
 function GalaxyGrid({
   items,
@@ -71,46 +73,7 @@ function GalaxyGrid({
 /**
  * Joined galaxies as a horizontal strip of compact chips (设计方案 §3.4 第 1 行：
  * 「横向 3~5 个快捷进入」).
- *
- * It used to be a second `GalaxyGrid` — the same card as 探索星系, at the same
- * size, so the top of the page showed two grids that looked like one list cut in
- * half. The strip says the different thing it actually is: these are shortcuts
- * back into places you already belong to, not listings to browse. It also gives
- * 探索星系 back its role as the page's P0.
  */
-function MineStrip({ items }: { items: GalaxySummary[] }) {
-  return (
-    <ul className="flex list-none flex-wrap gap-2 p-0">
-      {items.map((item, index) => (
-        <li
-          key={item.id}
-          className="animate-rise-in min-w-0"
-          style={{ animationDelay: staggerDelay(index) }}
-        >
-          <Link
-            to={`/galaxies/${encodeURIComponent(item.slug)}`}
-            className="group focus-ring inline-flex max-w-full items-center gap-2 rounded-full border border-accent-line/60 bg-accent-soft/40 py-1 pl-1 pr-3.5 transition-colors hover:border-accent-line hover:bg-accent-soft"
-          >
-            <GalaxyVisual
-              stableKey={item.slug}
-              official={item.official}
-              variant="compact"
-              className="h-7 w-7 rounded-full"
-            />
-            <span className="truncate text-meta font-medium text-primary transition-colors group-hover:text-accent-strong">
-              {item.name}
-            </span>
-            {item.memberCount > 0 ? (
-              <span className="shrink-0 text-meta tabular-nums text-muted-foreground">
-                {item.memberCount}
-              </span>
-            ) : null}
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
-}
 
 /*
  * Galaxy plaza.
@@ -148,6 +111,18 @@ export function GalaxyListPage() {
   const [publicState, setPublicState] = useState<PublicLoadState>("loading");
   const [items, setItems] = useState<GalaxySummary[]>([]);
   const [mineState, setMineState] = useState<MineLoadState>({ kind: "idle" });
+  const [pendingInvites, setPendingInvites] = useState<GalaxyInvite[]>([]);
+  const [invitePendingId, setInvitePendingId] = useState<string | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [eligibility, setEligibility] = useState<GalaxyCreationEligibility | null>(null);
+  const [myApplications, setMyApplications] = useState<GalaxyCreationApplication[]>([]);
+  const [appName, setAppName] = useState("");
+  const [appSlug, setAppSlug] = useState("");
+  const [appDescription, setAppDescription] = useState("");
+  const [appJoinMode, setAppJoinMode] = useState<"OPEN" | "APPROVAL">("OPEN");
+  const [appReason, setAppReason] = useState("");
+  const [appSubmitting, setAppSubmitting] = useState(false);
+  const [appFeedback, setAppFeedback] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [keyword, setKeyword] = useState("");
   /* Bumping the key replays the load effects — the retry mechanism for the
      error branch below. The effects keep their per-run `active` guards. */
@@ -173,6 +148,7 @@ export function GalaxyListPage() {
   useEffect(() => {
     if (!isAuthenticated) {
       setMineState({ kind: "idle" });
+      setPendingInvites([]);
       return;
     }
 
@@ -186,25 +162,96 @@ export function GalaxyListPage() {
       .catch(() => {
         if (active) setMineState({ kind: "error" });
       });
+    galaxiesApi
+      .listMyPendingInvites()
+      .then((rows) => {
+        if (active) setPendingInvites(rows);
+      })
+      .catch(() => {
+        /* 邀请列表失败不阻塞主列表 */
+      });
     return () => {
       active = false;
     };
   }, [isAuthenticated, reloadKey]);
+
+  function openCreateDialog() {
+    setCreateOpen(true);
+    setAppFeedback(null);
+    galaxiesApi
+      .getCreationEligibility()
+      .then((data) => setEligibility(data))
+      .catch(() => setEligibility(null));
+    galaxiesApi
+      .listMyCreationApplications()
+      .then((rows) => setMyApplications(rows))
+      .catch(() => {});
+  }
+
+  async function handleAcceptInvite(inviteId: string) {
+    setInvitePendingId(inviteId);
+    try {
+      await galaxiesApi.acceptInvite(inviteId);
+      setPendingInvites((prev) => prev.filter((item) => item.id !== inviteId));
+      setReloadKey((k) => k + 1);
+    } finally {
+      setInvitePendingId(null);
+    }
+  }
+
+  async function handleDeclineInvite(inviteId: string) {
+    setInvitePendingId(inviteId);
+    try {
+      await galaxiesApi.declineInvite(inviteId);
+      setPendingInvites((prev) => prev.filter((item) => item.id !== inviteId));
+    } finally {
+      setInvitePendingId(null);
+    }
+  }
+
+  async function handleSubmitApplication(event: React.FormEvent) {
+    event.preventDefault();
+    setAppSubmitting(true);
+    setAppFeedback(null);
+    try {
+      const created = await galaxiesApi.submitCreationApplication({
+        name: appName.trim(),
+        slug: appSlug.trim().toLowerCase(),
+        description: appDescription.trim() || null,
+        joinMode: appJoinMode,
+        reason: appReason.trim(),
+      });
+      setMyApplications((prev) => [created, ...prev]);
+      setAppName("");
+      setAppSlug("");
+      setAppDescription("");
+      setAppReason("");
+      setAppFeedback({ kind: "ok", text: "建系申请已提交，等待平台审核。" });
+    } catch (err) {
+      setAppFeedback({
+        kind: "error",
+        text: err instanceof ApiError ? err.problem.detail : "提交失败，请检查填写内容。",
+      });
+    } finally {
+      setAppSubmitting(false);
+    }
+  }
 
   const visible = useMemo(() => {
     const trimmed = keyword.trim();
     if (!trimmed) return items;
     const normalized = trimmed.toLowerCase();
     return items.filter(
-      (item) => item.name.includes(trimmed) || item.slug.toLowerCase().includes(normalized),
+      (item) =>
+        item.name.toLowerCase().includes(normalized) ||
+        item.slug.toLowerCase().includes(normalized) ||
+        (item.description ?? "").toLowerCase().includes(normalized),
     );
   }, [items, keyword]);
 
   const searching = keyword.trim().length > 0;
   const officialGalaxies = items.filter((item) => item.official);
   const communityGalaxies = items.filter((item) => !item.official);
-  const minePreview =
-    mineState.kind === "ready" ? mineState.items.slice(0, MINE_PREVIEW_LIMIT) : [];
 
   if (publicState === "loading") return <PageState kind="loading" />;
   if (publicState === "error") {
@@ -221,71 +268,95 @@ export function GalaxyListPage() {
   }
 
   /*
-   * SK2 画廊 · H 幅 / D 松 / R 出（A §3 的 /galaxies 行）。
+   * SK2 画廊 · H 幅 / D 松 / R 齐（2026-12-07 从 R 出改来）。
    *
    *   skeleton="SK2"    → 画廊原型：等权卡格、卡即链接；页面不再手写整页栅格。
    *   header="banner"   → H=幅：`PageHero` 有面横幅（eyebrow + 标题 + 一句话）。
    *   density="loose"   → D=松：每张星系卡独立成面、首屏 ≤3 块。卡格间距走
    *                       `--density-grid-gap`，密度因此只有一处定义。
-   *   R=出             → 首屏一条整幅出血带：`BleedBand` 用与 `.content-shell`
-   *                       内边距等量的负 margin 把底色推到内容列外缘，横幅坐在带里；
-   *                       全页只此一条，其后的搜索行、星系卡格与教学段都回到内容列。
-   *                       出血带在 `GalaxyShell` 的 children 里，不在壳层页头之上 ——
-   *                       壳层身份头与页签仍整幅留在画框内。
+   *   R=齐             → 2026-12-07 去掉 BleedBand：游客态 PageHero 直接坐在内容列，
+   *                       与搜索行、星系卡格、教学段同宽同边。此前那层淡灰底 + orbit
+   *                       轨道细线是装饰，不承载信息，横幅自带边框已足够独立。
+   *                       登录态仍是 `header="line"` 的 PageMasthead，不受影响。
    *
-   * 与同为 SK2·幅 的 EventsPage（紧/错）的区别不靠颜色：本页每张卡是**独立卡面**
-   * 且带「成员数」（`GalaxyTile.tsx:119-122`），活动页是发丝线行 + 右轨日历。
-   * 与 TopicsPage / DiscoverPage（四元组与本页相同）的区别靠出血带内容与带下构图：
-   * 本页带里是横幅，带下是「搜索行 + 我的星系 chips + 官方/探索两份卡格」。
+   * 与同为 SK2 的 EventsPage 的区别不靠颜色：本页每张卡是**独立卡面**且带「成员数」
+   * （`GalaxyTile.tsx:119-122`），活动页是发丝线行 + 右轨日历。
+   * 与 TopicsPage / DiscoverPage 的区别靠带下构图：本页横幅下是「搜索+页签工具行 +
+   * 我的 chips + 官方旗舰/探索」。
    */
   return (
     <ArchetypeFrame
       skeleton="SK2"
-      header="banner"
+      header={isAuthenticated ? "line" : "banner"}
       density="loose"
+      className={isAuthenticated ? "-mt-6 md:-mt-8" : undefined}
       headerSlot={
-        <BleedBand tone="sunken" motif="orbit" contentClassName="px-4 py-9 md:px-6 md:py-11">
-          <PageHero
-            eyebrow="GALAXIES"
-            title="星系"
-            description="找到长期关注同一方向的人。"
-            illustration={
-              <GalaxyVisual
-                stableKey="galaxy-plaza-masthead"
-                variant="masthead"
-                className="h-20 w-28"
-              />
-            }
-          />
-        </BleedBand>
+        <div className={cn("flex flex-col gap-4", isAuthenticated && "discover-tabs-bar")}>
+          {isAuthenticated ? (
+            <div className="sr-only">
+              <PageMasthead title="星系" description="找到长期关注同一方向的人。" />
+            </div>
+          ) : (
+            <PageHero
+              eyebrow="GALAXIES"
+              title="星系"
+              description="找到长期关注同一方向的人。"
+              illustration={
+                <GalaxyVisual
+                  stableKey="galaxy-plaza-masthead"
+                  variant="masthead"
+                  className="h-20 w-28"
+                />
+              }
+            />
+          )}
+          <div
+            data-testid="galaxy-plaza-tools"
+            className={cn(
+              "flex flex-wrap items-center justify-between gap-x-6 gap-y-3",
+              isAuthenticated && "py-1",
+            )}
+          >
+            <div className="min-w-0 flex-1">
+              <GalaxyTabs value={tab} onChange={selectTab} />
+            </div>
+            <div className="flex w-full items-center gap-3 sm:w-auto">
+              <label className="relative block w-full min-w-0 sm:w-72">
+                <span className="sr-only">搜索星系</span>
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/70"
+                  aria-hidden
+                />
+                <input
+                  type="search"
+                  value={keyword}
+                  onChange={(event) => setKeyword(event.target.value)}
+                  placeholder="搜索星系名称"
+                  aria-label="搜索星系"
+                  className="focus-ring h-9 w-full rounded-lg border border-input bg-surface-sunken/60 pl-9 pr-3 text-sm text-foreground transition-colors placeholder:text-muted-foreground/70 focus-visible:border-accent-line focus-visible:bg-card"
+                />
+              </label>
+              {searching ? (
+                <p role="status" className="shrink-0 text-meta tabular-nums text-muted-foreground">
+                  找到 {visible.length} 个星系
+                </p>
+              ) : null}
+              {isAuthenticated ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="shrink-0"
+                  onClick={openCreateDialog}
+                >
+                  申请创建星系
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        </div>
       }
     >
-      {/* P1 搜索：全页过滤器，作用于下面每一个列表。 */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <label className="relative block w-full min-w-0 sm:max-w-md">
-          <span className="sr-only">搜索星系</span>
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/70"
-            aria-hidden
-          />
-          <input
-            type="search"
-            value={keyword}
-            onChange={(event) => setKeyword(event.target.value)}
-            placeholder="搜索星系名称"
-            aria-label="搜索星系"
-            className="focus-ring h-10 w-full rounded-lg border border-input bg-surface-sunken/60 pl-9 pr-3 text-sm text-foreground transition-colors placeholder:text-muted-foreground/70 focus-visible:border-accent-line focus-visible:bg-card"
-          />
-        </label>
-        {searching ? (
-          <p role="status" className="text-meta tabular-nums text-muted-foreground">
-            找到 {visible.length} 个星系
-          </p>
-        ) : null}
-      </div>
-
-      <GalaxyTabs value={tab} onChange={selectTab} />
-
       {searching ? (
         <PageSection
           id="galaxy-search-results"
@@ -305,7 +376,7 @@ export function GalaxyListPage() {
             <GalaxyGrid
               items={visible}
               variant="community"
-              className="sm:grid-cols-2 xl:grid-cols-3"
+              className="sm:grid-cols-2 lg:grid-cols-3"
               animate
             />
           ) : (
@@ -320,10 +391,60 @@ export function GalaxyListPage() {
       ) : tab === "mine" ? (
         <div id="galaxy-tabpanel-mine" role="tabpanel" aria-labelledby="galaxy-tab-mine">
           {!isAuthenticated ? (
-            <p role="status" className="py-6 text-meta text-muted-foreground">
-              登录后查看你加入的星系。
-            </p>
+            <div className="flex flex-wrap items-center gap-3 py-6">
+              <p role="status" className="text-meta text-muted-foreground">
+                登录后查看你加入的星系。
+              </p>
+              <Link
+                to="/login?returnTo=%2Fgalaxies%3Ftab%3Dmine"
+                className="focus-ring inline-flex h-8 items-center rounded-md border border-border bg-card px-3 text-xs font-medium text-primary transition-colors hover:border-accent-line hover:text-accent-strong"
+              >
+                去登录
+              </Link>
+            </div>
           ) : (
+            <div className="space-y-6">
+              {pendingInvites.length > 0 ? (
+                <PageSection id="my-galaxy-invites" title="待处理的星系邀请" count={pendingInvites.length}>
+                  <ul className="divide-y divide-border rounded-card border border-border/70 bg-card">
+                    {pendingInvites.map((invite) => (
+                      <li
+                        key={invite.id}
+                        className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-semibold text-primary">
+                            {invite.galaxyName ?? "星系"}
+                          </p>
+                          <p className="mt-0.5 text-meta text-muted-foreground">
+                            邀请人：{invite.inviterDisplayName || invite.inviterUsername || "星系管理员"}
+                            {invite.note ? ` · ${invite.note}` : ""}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={invitePendingId === invite.id}
+                            onClick={() => void handleAcceptInvite(invite.id)}
+                          >
+                            接受加入
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={invitePendingId === invite.id}
+                            onClick={() => void handleDeclineInvite(invite.id)}
+                          >
+                            拒绝
+                          </Button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </PageSection>
+              ) : null}
             <PageSection
               id="my-galaxies"
               title="我的星系"
@@ -349,19 +470,47 @@ export function GalaxyListPage() {
                   暂时无法读取你加入的星系，仍可继续浏览其他星系。
                 </p>
               ) : null}
-              {mineState.kind === "ready" && minePreview.length === 0 ? (
-                <p role="status" className="py-1 text-meta text-muted-foreground">
-                  你还没有加入星系，去下面看看有哪些社区吧。
-                </p>
+              {mineState.kind === "ready" && mineState.items.length === 0 ? (
+                <div className="flex flex-wrap items-center gap-3 py-1">
+                  <p role="status" className="text-meta text-muted-foreground">
+                    你还没有加入星系，去探索星系看看吧。
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => selectTab("explore")}
+                  >
+                    探索星系
+                  </Button>
+                </div>
               ) : null}
-              {mineState.kind === "ready" && minePreview.length > 0 ? (
-                <MineStrip items={minePreview} />
+              {mineState.kind === "ready" && mineState.items.length > 0 ? (
+                <GalaxyGrid
+                  items={mineState.items}
+                  variant="mine"
+                  className="sm:grid-cols-2 lg:grid-cols-3"
+                  animate
+                />
               ) : null}
             </PageSection>
+            </div>
           )}
         </div>
       ) : (
-        <div id="galaxy-tabpanel-explore" role="tabpanel" aria-labelledby="galaxy-tab-explore">
+        <div
+          id="galaxy-tabpanel-explore"
+          role="tabpanel"
+          aria-labelledby="galaxy-tab-explore"
+          data-testid="galaxy-plaza-catalog"
+          className="flex flex-col gap-[var(--density-section-gap)]"
+        >
+          {/*
+            「我的星系」条撤销（2026-12-08，用户："星系的排版……感觉有些很多余"）：
+            它和页签里的「我的星系」是同一个东西说两遍——快捷 chips 归页签管，
+            探索页不再复述。随之删掉的还有只在条上出现的三行加载/错误/空态文案。
+          */}
+
           {items.length === 0 ? (
             <p
               role="status"
@@ -373,59 +522,186 @@ export function GalaxyListPage() {
 
           {officialGalaxies.length > 0 ? (
             <PageSection id="official-galaxies" title="官方星系">
+              {/*
+                官方星系不再独占一整宽（featured 卡右侧 2/3 是空的，2026-12-08
+                用户："有些很多余"）：与社区星系同一网格，官方身份由卡面上的
+                官方徽章表达。
+              */}
               <GalaxyGrid
                 items={officialGalaxies}
                 variant="official"
-                featured={officialGalaxies.length > 1}
-                className={officialGalaxies.length > 1 ? "sm:grid-cols-2" : "max-w-xl"}
+                featured
+                className="grid-cols-1 lg:grid-cols-2"
                 animate
               />
             </PageSection>
           ) : null}
 
-          {communityGalaxies.length > 0 ? (
-            <PageSection id="explore-galaxies" title="探索星系" count={communityGalaxies.length}>
-              <GalaxyGrid
-                items={communityGalaxies}
-                variant="community"
-                className="sm:grid-cols-2 xl:grid-cols-3"
-                animate
-              />
+          {items.length > 0 ? (
+            <PageSection
+              id="explore-galaxies"
+              title="探索星系"
+              count={communityGalaxies.length > 0 ? communityGalaxies.length : undefined}
+            >
+              {communityGalaxies.length > 0 ? (
+                <GalaxyGrid
+                  items={communityGalaxies}
+                  variant="community"
+                  className="sm:grid-cols-2 lg:grid-cols-3"
+                  animate
+                />
+              ) : (
+                <p
+                  role="status"
+                  className="rounded-xl border border-dashed border-border bg-card/60 px-4 py-8 text-center text-meta text-muted-foreground"
+                >
+                  还没有社区星系。官方星系可直接进入，社区星系开放后会出现在这里。
+                </p>
+              )}
             </PageSection>
           ) : null}
-
-          {/*
-            教学区（P3）。原来是一个完整的区块：标题 + lede + 三张卡 + 尾注，
-            约占 250px 高，和 P0 的星系网格一样重。现在压成两行文本——读者是来
-            找星系的，这段是给找不到方向的人兜底的一句话。
-          */}
-          <section aria-labelledby="about-galaxies" className="border-t border-border/70 pt-6">
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-              <h2 id="about-galaxies" className="text-h2 text-primary">
-                如何开始？
-              </h2>
-              <ol className="flex list-none flex-wrap items-center gap-x-2 gap-y-1.5 p-0 text-meta text-muted-foreground">
-                {GALAXY_STEPS.map(({ title, icon: Icon }, index) => (
-                  <li key={title} className="flex items-center gap-2">
-                    {index > 0 ? (
-                      <ArrowRight className="h-3 w-3 text-muted-foreground/40" aria-hidden />
-                    ) : null}
-                    <Icon
-                      className="h-3.5 w-3.5 text-muted-foreground/70"
-                      strokeWidth={1.7}
-                      aria-hidden
-                    />
-                    <span>{title}</span>
-                  </li>
-                ))}
-              </ol>
-            </div>
-            <p className="mt-2.5 text-meta text-muted-foreground">
-              话题连接讨论方向，星系连接长期参与其中的人与内容。
-            </p>
-          </section>
         </div>
       )}
+
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>申请创建星系</DialogTitle>
+            <DialogDescription>
+              满足创作条件后可申请创建社区星系，平台审核通过后你将成为星主。
+            </DialogDescription>
+          </DialogHeader>
+
+          {eligibility && !eligibility.eligible ? (
+            <p role="status" className="rounded-lg border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
+              {eligibility.reason ?? "暂不满足创建条件。"}（当前已公开发布 {eligibility.publishedArticleCount} / {eligibility.requiredPublishedArticles} 篇）
+            </p>
+          ) : (
+            <form onSubmit={(event) => void handleSubmitApplication(event)} className="space-y-3">
+              <div className="space-y-1.5">
+                <label htmlFor="galaxy-app-name" className="block text-meta font-semibold">
+                  星系名称
+                </label>
+                <Input
+                  id="galaxy-app-name"
+                  value={appName}
+                  onChange={(event) => setAppName(event.target.value)}
+                  placeholder="例如：独立开发者"
+                  maxLength={64}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="galaxy-app-slug" className="block text-meta font-semibold">
+                  星系别名（URL slug）
+                </label>
+                <Input
+                  id="galaxy-app-slug"
+                  value={appSlug}
+                  onChange={(event) => setAppSlug(event.target.value)}
+                  placeholder="例如：indie-dev"
+                  maxLength={64}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="galaxy-app-desc" className="block text-meta font-semibold">
+                  星系简介（可选）
+                </label>
+                <Textarea
+                  id="galaxy-app-desc"
+                  value={appDescription}
+                  onChange={(event) => setAppDescription(event.target.value)}
+                  rows={2}
+                  maxLength={512}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <span className="block text-meta font-semibold">入群方式</span>
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={appJoinMode === "OPEN" ? "default" : "outline"}
+                    className="rounded-full"
+                    onClick={() => setAppJoinMode("OPEN")}
+                  >
+                    直接加入
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={appJoinMode === "APPROVAL" ? "default" : "outline"}
+                    className="rounded-full"
+                    onClick={() => setAppJoinMode("APPROVAL")}
+                  >
+                    需审核加入
+                  </Button>
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="galaxy-app-reason" className="block text-meta font-semibold">
+                  申请理由
+                </label>
+                <Textarea
+                  id="galaxy-app-reason"
+                  value={appReason}
+                  onChange={(event) => setAppReason(event.target.value)}
+                  placeholder="说明星系的定位与后续运营计划"
+                  rows={2}
+                  maxLength={500}
+                  required
+                />
+              </div>
+              {appFeedback ? (
+                <p
+                  role={appFeedback.kind === "error" ? "alert" : "status"}
+                  className={
+                    appFeedback.kind === "error"
+                      ? "text-sm text-destructive"
+                      : "text-sm text-emerald-700"
+                  }
+                >
+                  {appFeedback.text}
+                </p>
+              ) : null}
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setCreateOpen(false)}
+                  disabled={appSubmitting}
+                >
+                  关闭
+                </Button>
+                <Button type="submit" disabled={appSubmitting}>
+                  {appSubmitting ? "提交中…" : "提交申请"}
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+
+          {myApplications.length > 0 ? (
+            <div className="space-y-2 border-t border-border pt-3">
+              <p className="text-meta font-semibold text-primary">我的建系申请</p>
+              <ul className="space-y-1.5 text-xs text-muted-foreground">
+                {myApplications.map((item) => (
+                  <li key={item.id} className="flex items-center justify-between gap-2">
+                    <span className="truncate font-medium text-foreground">{item.name}</span>
+                    <span>
+                      {item.status === "APPROVED"
+                        ? "已通过"
+                        : item.status === "REJECTED"
+                          ? `未通过${item.rejectReason ? `：${item.rejectReason}` : ""}`
+                          : "待审核"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </ArchetypeFrame>
   );
 }

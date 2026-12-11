@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, memo, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Bookmark, Heart, MessageSquare } from "lucide-react";
@@ -47,8 +47,8 @@ import type { ContentSummary } from "@/api/common.types";
  */
 const TYPE_LABELS: Record<string, string> = {
   ARTICLE: "文章",
-  SERIES: "系列",
-  MOMENT: "动态",
+  SERIES: "星册",
+  MOMENT: "此刻",
 };
 
 const TAG_LIMIT = 3;
@@ -80,7 +80,7 @@ function HomeFeedVisual({ item, href }: { item: ContentSummary; href: string }) 
 
 export type HomeFeedItemVariant = "discover" | "subscription";
 
-export function HomeFeedItem({
+export const HomeFeedItem = memo(function HomeFeedItem({
   item,
   variant,
 }: {
@@ -304,7 +304,7 @@ export function HomeFeedItem({
   return (
     <article
       className={cn(
-        "group relative rounded-card border border-border/70 bg-card p-5 transition-shadow hover:shadow-md",
+        "group relative rounded-card border border-border/70 bg-card p-5 transition-colors hover:border-border-strong/50 hover:bg-surface-sunken/45",
         /*
          * 无封面必须是单列。有封面才声明第二列，否则 Grid 会为不存在的缩略图
          * 留出一条 0 宽隐式列。封面列只在 sm 以上出现，和缩略图的显示断点一致。
@@ -351,7 +351,7 @@ export function HomeFeedItem({
       <div className="min-w-0">
         <Link
           to={href}
-          className="focus-ring mb-2 block line-clamp-2 text-[length:var(--type-h3)] font-semibold leading-tight text-primary transition-colors group-hover:text-accent"
+          className="focus-ring mb-2 block line-clamp-2 text-[length:var(--type-h3)] font-semibold leading-tight text-primary transition-colors group-hover:text-primary-hover"
         >
           {item.title}
         </Link>
@@ -487,4 +487,4 @@ export function HomeFeedItem({
       ) : null}
     </article>
   );
-}
+});

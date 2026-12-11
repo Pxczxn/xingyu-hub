@@ -47,6 +47,15 @@
   font-size: 13px;
 }
 
+.admin-page-heading__link {
+  color: var(--admin-accent);
+  text-decoration: none;
+}
+
+.admin-page-heading__link:hover {
+  text-decoration: underline;
+}
+
 .admin-page-heading__actions {
   display: flex;
   align-items: center;

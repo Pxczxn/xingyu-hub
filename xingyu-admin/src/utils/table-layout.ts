@@ -34,11 +34,12 @@ export const TABLE_COL = {
   datetime: { width: 176, minWidth: 168 },
   date: { width: 116, minWidth: 108 },
   verify: { width: 100, minWidth: 92, align: 'center' as const },
-  action1: { width: 84, minWidth: 76, fixed: 'right' as const, align: 'center' as const },
-  action2: { width: 136, minWidth: 128, fixed: 'right' as const, align: 'center' as const },
-  action3: { width: 188, minWidth: 172, fixed: 'right' as const, align: 'center' as const },
-  action4: { width: 232, minWidth: 216, fixed: 'right' as const, align: 'center' as const },
-  action5: { width: 300, minWidth: 280, fixed: 'right' as const, align: 'center' as const }
+  /** 紧凑 chip：两字+图标约 62px，icon-only 约 32px，再加单元格 padding */
+  action1: { width: 96, minWidth: 88, fixed: 'right' as const, align: 'center' as const },
+  action2: { width: 164, minWidth: 152, fixed: 'right' as const, align: 'center' as const },
+  action3: { width: 220, minWidth: 204, fixed: 'right' as const, align: 'center' as const },
+  action4: { width: 280, minWidth: 260, fixed: 'right' as const, align: 'center' as const },
+  action5: { width: 340, minWidth: 320, fixed: 'right' as const, align: 'center' as const }
 } as const
 
 export type TableColPreset = keyof typeof TABLE_COL

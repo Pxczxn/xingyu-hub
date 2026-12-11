@@ -19,5 +19,8 @@ export const guidePageApi = {
   },
   update(pageId: string, data: Partial<GuidePage>): Promise<GuidePage> {
     return request({ url: `/community/guide-pages/${pageId}`, method: 'patch', data })
+  },
+  delete(pageId: string): Promise<void> {
+    return request({ url: `/community/guide-pages/${pageId}`, method: 'delete' })
   }
 }

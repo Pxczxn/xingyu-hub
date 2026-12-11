@@ -1,14 +1,24 @@
 import { useCallback, useEffect, useState } from "react";
+import { ArrowLeft } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { ApiError } from "@/api/client";
 import { galaxiesApi } from "@/api/galaxies/galaxies.api";
 import type { GalaxySummary } from "@/api/galaxies/galaxies.types";
 import { PageState } from "@/components/shared/PageState";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
 import { GalaxyVisual } from "@/components/visual/GalaxyVisual";
 import { useAuth } from "@/features/auth/auth.store";
 import { cn } from "@/lib/cn";
-import { galaxyKindLabel } from "./galaxy-labels";
+import { galaxyKindLabel, galaxyMemberRoleLabel } from "./galaxy-labels";
 
 /*
  * Shared shell for the three galaxy sub-pages (Phase 2H → Phase 4.3).
@@ -38,10 +48,16 @@ function isNotFound(err: unknown): boolean {
   );
 }
 
+export function isGalaxyManager(role: string | null | undefined): boolean {
+  const normalized = (role ?? "").trim().toUpperCase();
+  return normalized === "OWNER" || normalized === "ADMIN";
+}
+
 const TABS = [
   { key: "overview", label: "星系概览", to: "" },
   { key: "members", label: "成员", to: "/members" },
   { key: "content", label: "内容", to: "/content" },
+  { key: "manage", label: "管理", to: "/manage" },
 ] as const;
 
 export function useGalaxy(slug: string) {
@@ -103,12 +119,23 @@ export function useGalaxyMembership(
   initialJoined: boolean,
   joinMode: string,
   onMembershipChanged?: () => void,
+  initialPending = false,
 ) {
   const { isAuthenticated } = useAuth();
   const [joined, setJoined] = useState(initialJoined);
-  const [status, setStatus] = useState<JoinStatus>("idle");
+  const [status, setStatus] = useState<JoinStatus>(initialPending ? "pending" : "idle");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    setJoined(initialJoined);
+  }, [initialJoined]);
+
+  useEffect(() => {
+    if (initialPending && !initialJoined) {
+      setStatus("pending");
+    }
+  }, [initialPending, initialJoined]);
 
   const act = useCallback(async () => {
     setErrorMessage(null);
@@ -175,7 +202,15 @@ function GalaxyJoinControl({
   onMembershipChanged?: () => void;
 }) {
   const { isAuthenticated, joined, status, errorMessage, message, setMessage, act, onLeave } =
-    useGalaxyMembership(galaxy.slug, galaxy.joined === true, galaxy.joinMode, onMembershipChanged);
+    useGalaxyMembership(
+      galaxy.slug,
+      galaxy.joined === true,
+      galaxy.joinMode,
+      onMembershipChanged,
+      galaxy.pendingJoinRequest === true,
+    );
+  const [applyOpen, setApplyOpen] = useState(false);
+  const [leaveOpen, setLeaveOpen] = useState(false);
 
   if (!isAuthenticated) {
     return (
@@ -188,21 +223,64 @@ function GalaxyJoinControl({
     );
   }
 
+  const normalizedRole = (galaxy.myRole ?? "").trim().toUpperCase();
+  const isManager = normalizedRole === "OWNER" || normalizedRole === "ADMIN";
+
   if (joined || status === "joined") {
     return (
-      <div className="flex w-full flex-wrap items-center gap-3">
-        <span className="text-sm text-muted-foreground">已加入星系</span>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={status === "joining"}
-          onClick={() => {
-            void onLeave();
-          }}
-        >
-          {status === "joining" ? "正在退出…" : "退出星系"}
-        </Button>
+      <div className="flex flex-wrap items-center gap-2.5">
+        <span className="text-sm text-muted-foreground">
+          {isManager ? galaxyMemberRoleLabel(galaxy.myRole) : "已加入星系"}
+        </span>
+        {!isManager ? (
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={status === "joining"}
+              onClick={() => setLeaveOpen(true)}
+            >
+              {status === "joining" ? "正在退出…" : "退出星系"}
+            </Button>
+            <Dialog open={leaveOpen} onOpenChange={setLeaveOpen}>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>退出星系</DialogTitle>
+                  <DialogDescription>
+                    确定要退出《{galaxy.name}》吗？
+                    {galaxy.joinMode === "APPROVAL" ? "退出后再次加入需要重新提交申请。" : ""}
+                  </DialogDescription>
+                </DialogHeader>
+                {status === "error" && errorMessage ? (
+                  <p role="alert" className="text-sm text-destructive">
+                    {errorMessage}
+                  </p>
+                ) : null}
+                <DialogFooter>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setLeaveOpen(false)}
+                    disabled={status === "joining"}
+                  >
+                    取消
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    disabled={status === "joining"}
+                    onClick={() => {
+                      void onLeave().then(() => setLeaveOpen(false));
+                    }}
+                  >
+                    {status === "joining" ? "正在退出…" : "确认退出"}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+          </>
+        ) : null}
       </div>
     );
   }
@@ -213,37 +291,73 @@ function GalaxyJoinControl({
 
   const isApproval = galaxy.joinMode === "APPROVAL";
 
-  return (
-    <div className="flex w-full flex-col gap-2">
-      <div className="flex items-center gap-3">
+  if (isApproval) {
+    return (
+      <div className="flex flex-col items-start gap-1.5 sm:items-end">
         <Button
+          type="button"
           variant="default"
           size="sm"
-          disabled={status === "joining" || status === "applying"}
-          onClick={() => void act()}
+          disabled={status === "applying"}
+          onClick={() => setApplyOpen(true)}
         >
-          {status === "joining"
-            ? "正在加入…"
-            : status === "applying"
-              ? "正在提交申请…"
-              : isApproval
-                ? "申请加入"
-                : "加入星系"}
+          申请加入
         </Button>
-        {isApproval ? (
-          <span className="text-xs text-muted-foreground">该星系需审核，提交后等待确认。</span>
-        ) : null}
+        <span className="text-xs text-muted-foreground">需审核</span>
+        <Dialog open={applyOpen} onOpenChange={setApplyOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>申请加入《{galaxy.name}》</DialogTitle>
+              <DialogDescription>该星系需管理员审核，可附一段简短说明。</DialogDescription>
+            </DialogHeader>
+            <Textarea
+              value={message}
+              onChange={(event) => setMessage(event.target.value)}
+              placeholder="申请说明（可选）"
+              aria-label="申请说明"
+              rows={3}
+              maxLength={200}
+            />
+            {status === "error" && errorMessage ? (
+              <p role="alert" className="text-sm text-destructive">
+                {errorMessage}
+              </p>
+            ) : null}
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setApplyOpen(false)}
+                disabled={status === "applying"}
+              >
+                取消
+              </Button>
+              <Button
+                type="button"
+                disabled={status === "applying"}
+                onClick={() => {
+                  void act().then(() => setApplyOpen(false));
+                }}
+              >
+                {status === "applying" ? "正在提交申请…" : "提交申请"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
-      {isApproval ? (
-        <input
-          type="text"
-          value={message}
-          onChange={(event) => setMessage(event.target.value)}
-          placeholder="申请说明（可选）"
-          aria-label="申请说明"
-          className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        />
-      ) : null}
+    );
+  }
+
+  return (
+    <div className="flex flex-col items-start gap-1.5 sm:items-end">
+      <Button
+        variant="default"
+        size="sm"
+        disabled={status === "joining"}
+        onClick={() => void act()}
+      >
+        {status === "joining" ? "正在加入…" : "加入星系"}
+      </Button>
       {status === "error" && errorMessage ? (
         <span role="alert" className="text-sm text-destructive">
           {errorMessage}
@@ -263,7 +377,7 @@ export function GalaxyShell({
   children,
 }: {
   activeTab: (typeof TABS)[number]["key"];
-  children: (galaxy: GalaxySummary) => React.ReactNode;
+  children: (galaxy: GalaxySummary, helpers: { refresh: () => void }) => React.ReactNode;
 }) {
   const slug = useGalaxySlug();
   const { state, retry } = useGalaxy(slug);
@@ -304,88 +418,66 @@ export function GalaxyShell({
 
   const { galaxy } = state;
   const approval = galaxy.joinMode === "APPROVAL";
+  const canManage = isGalaxyManager(galaxy.myRole);
+  const visibleTabs = canManage ? TABS : TABS.filter((tab) => tab.key !== "manage");
 
   return (
     <article className="section-gap">
-      {/*
-        团队身份头（设计方案 §3.4「全站身份头最重的页面」，目标 ~200px）。
-        实测旧版约 140–160px，与话题头（~120px）几乎同级，读者读不出「这是一个
-        有成员、有归属的团队」——而方案明确警告「不得退化为普通内容流 + 小头像」。
-        加高来自三处，都不是装饰：封面 80/96px → 96/128px，内边距 p-4/5 → p-5/6，
-        标题 24/28px → 26/30px。
+      <div>
+        <Link
+          to="/galaxies"
+          className="focus-ring inline-flex items-center gap-1.5 rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
+          返回星系
+        </Link>
+      </div>
 
-        官方星系用品牌色边框与底色（方案「可用品牌色/纹理与普通页区分」）。只用
-        一层极轻的 accent 底，不加渐变、不加纹理——那是表面细化的红线。非官方
-        星系保持中性，于是「官方」这个身份在整页范围内一眼可辨。
-      */}
-      <header
-        className={cn(
-          "rounded-xl border p-5 sm:p-6",
-          galaxy.official ? "border-accent-line/50 bg-accent-soft/25" : "border-border/70 bg-card",
-        )}
-      >
-        <div className="flex flex-wrap items-center gap-5 sm:gap-6">
-          {galaxy.coverUrl && !coverBroken ? (
-            /*
-              真实封面（V051）：admin 写了 coverUrl 才渲染 img。
-              资源 404 时 onError 回退确定性装饰图——URL 可达性是运营侧
-              的事实，前端只负责不把破图摆给用户。
-            */
-            <img
-              src={galaxy.coverUrl}
-              alt={`${galaxy.name} 封面`}
-              onError={() => setCoverBroken(true)}
-              className="h-24 w-36 shrink-0 rounded-lg border border-border/60 object-cover sm:h-32 sm:w-52"
-            />
-          ) : (
-            <GalaxyVisual
-              stableKey={galaxy.slug}
-              official={galaxy.official}
-              variant="masthead"
-              className="h-24 w-36 sm:h-32 sm:w-52"
-            />
-          )}
-          <div className="min-w-0 flex-1">
-            {/*
-              身份陈述独占 eyebrow，`joinMode` 提示退到第二个 span 里。
-              `.eyebrow` 是 flex + gap，把两个字符串直接放进同一个 <p> 会让
-              gap 落在它们之间；分成两个 span 后，「官方星系」本身仍是一个
-              完整的文本节点，`getByText("官方星系")` 在任何 joinMode 下都成立。
-            */}
-            <p className="eyebrow">
-              <span>{galaxyKindLabel(galaxy.official)}</span>
-              {approval ? (
-                <span className="font-medium tracking-[0.16em] text-muted-foreground">
-                  · 需申请加入
-                </span>
-              ) : null}
-            </p>
-            <h1 className="mt-1.5 truncate text-h1 text-primary">
-              {galaxy.name}
-            </h1>
-            {/*
-              简介是 admin 维护的身份字段：没有就什么都不渲染——
-              编一段占位文案等于替运营撒谎。
-            */}
-            {galaxy.description ? (
-              <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
-                {galaxy.description}
+      <header className="rounded-xl border border-border/70 bg-card p-5 sm:p-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-5 sm:gap-6">
+            {galaxy.coverUrl && !coverBroken ? (
+              <img
+                src={galaxy.coverUrl}
+                alt={`${galaxy.name} 封面`}
+                onError={() => setCoverBroken(true)}
+                className="h-24 w-36 shrink-0 rounded-lg border border-border/60 object-cover sm:h-32 sm:w-52"
+              />
+            ) : (
+              <GalaxyVisual
+                stableKey={galaxy.slug}
+                official={galaxy.official}
+                variant="masthead"
+                className="h-24 w-36 sm:h-32 sm:w-52"
+              />
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="eyebrow">
+                <span>{galaxyKindLabel(galaxy.official)}</span>
+                {approval ? (
+                  <span className="font-medium tracking-[0.16em] text-muted-foreground">
+                    · 需申请加入
+                  </span>
+                ) : null}
               </p>
-            ) : null}
-            {/*
-              计数是这个团队的实质，所以留在 meta 步进而不是 12px 灰。成员数
-              单独成一个 span：它的文本节点因此恰好是「12 位成员」，后面的
-              「N 篇内容」是拼接上去的，不会把标签本身撑长。
-            */}
-            <p className="mt-2 text-sm text-foreground-soft">
-              <span>{galaxyMemberLabel(galaxy.memberCount)}</span>
-              {typeof galaxy.contentCount === "number" ? (
-                <span className="text-muted-foreground"> · {galaxy.contentCount} 篇内容</span>
+              <h1 className="mt-1.5 truncate text-h1 text-primary">
+                {galaxy.name}
+              </h1>
+              {galaxy.description ? (
+                <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
+                  {galaxy.description}
+                </p>
               ) : null}
-            </p>
-            <div className="mt-4">
-              <GalaxyJoinControl galaxy={galaxy} onMembershipChanged={retry} />
+              <p className="mt-2 text-sm text-foreground-soft">
+                <span>{galaxyMemberLabel(galaxy.memberCount)}</span>
+                {typeof galaxy.contentCount === "number" ? (
+                  <span className="text-muted-foreground"> · {galaxy.contentCount} 篇内容</span>
+                ) : null}
+              </p>
             </div>
+          </div>
+          <div className="shrink-0">
+            <GalaxyJoinControl galaxy={galaxy} onMembershipChanged={retry} />
           </div>
         </div>
       </header>
@@ -406,9 +498,9 @@ export function GalaxyShell({
       */}
       <nav
         aria-label="星系导航"
-        className="flex flex-wrap gap-6 border-b border-border/70 bg-background pb-2 pt-2 lg:sticky lg:top-24 lg:z-rail"
+        className="flex flex-wrap gap-6 border-b border-border/70 bg-background pb-2 pt-2 lg:sticky lg:top-[var(--shell-header-height)] lg:z-rail"
       >
-        {TABS.map((tab) => (
+        {visibleTabs.map((tab) => (
           <Link
             key={tab.key}
             to={`/galaxies/${encodeURIComponent(galaxy.slug)}${tab.to}`}
@@ -425,7 +517,7 @@ export function GalaxyShell({
         ))}
       </nav>
 
-      {children(galaxy)}
+      {children(galaxy, { refresh: retry })}
     </article>
   );
 }

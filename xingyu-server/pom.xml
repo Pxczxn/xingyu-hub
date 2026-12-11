@@ -9,7 +9,7 @@
     <version>1.0.0</version>
     <packaging>pom</packaging>
     <name>Xingyu Hub</name>
-    <description>通用管理系统 - RBAC权限管理</description>
+    <description>星语社区服务端</description>
 
     <modules>
         <module>xingyu-common</module>

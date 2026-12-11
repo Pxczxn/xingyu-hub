@@ -7,6 +7,7 @@ import { PageSection } from "@/components/shared/PageSection";
 import { PageState } from "@/components/shared/PageState";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { formatRelativeTime } from "@/lib/relative-time";
 
 /*
  * /settings/blocks — blocked users (Phase 2A-2a).
@@ -48,10 +49,7 @@ import { Button } from "@/components/ui/button";
 type LoadState = "loading" | "error" | "ready";
 
 function formatInstant(value?: string | null): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString("zh-CN", { hour12: false });
+  return formatRelativeTime(value) ?? "—";
 }
 
 function initialOf(user: BlockedUser): string {
@@ -163,7 +161,7 @@ export function SettingsBlocksPage() {
         id="settings-blocks-heading"
         title="屏蔽管理"
         count={users.length}
-        description="你屏蔽的用户。"
+        description="你屏蔽的星友。"
       >
         {actionError ? (
           <p
@@ -176,7 +174,7 @@ export function SettingsBlocksPage() {
         ) : null}
 
         {users.length === 0 ? (
-          <PageState kind="empty" title="还没有屏蔽任何用户" />
+          <PageState kind="empty" title="还没有屏蔽任何星友" />
         ) : (
           /*
             D=紧：人是一行一行读的，所以每行没有独立卡面，靠发丝线分隔；头像领行，

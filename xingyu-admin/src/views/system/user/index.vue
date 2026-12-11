@@ -1,7 +1,7 @@
 <template>
   <div class="system-workspace page-container">
     <header class="admin-page-heading">
-      <div><p class="admin-page-heading__kicker">ACCESS MANAGEMENT</p><h1>系统用户</h1><span class="admin-page-heading__description">管理后台账号、组织归属、角色和登录状态。</span></div>
+      <div><p class="admin-page-heading__kicker">ACCESS MANAGEMENT</p><h1>平台账号</h1><span class="admin-page-heading__description">管理后台账号的组织归属、角色和登录状态。</span></div>
     </header>
     <!-- 用户列表 -->
     <n-card class="user-list-card page-list-card" size="small">
@@ -143,14 +143,14 @@
             </n-form-item>
           </n-gi>
           <n-gi>
-            <n-form-item label="归属部门" path="deptId">
+            <n-form-item label="所属组织" path="deptId">
               <n-tree-select
                 v-model:value="formData.deptId"
                 :options="deptOptions"
                 key-field="id"
                 label-field="deptName"
                 children-field="children"
-                placeholder="请选择归属部门"
+                placeholder="请选择所属组织"
                 clearable
                 default-expand-all
               />
@@ -185,12 +185,12 @@
             </n-form-item>
           </n-gi>
           <n-gi>
-            <n-form-item label="角色" path="roleIds">
+            <n-form-item label="后台角色" path="roleIds">
               <n-select
                 v-model:value="roleIds"
                 multiple
                 :options="roleOptions"
-                placeholder="请选择角色"
+                placeholder="后台权限，决定能否登录"
               />
             </n-form-item>
           </n-gi>
@@ -200,7 +200,7 @@
                 v-model:value="postIds"
                 multiple
                 :options="postOptions"
-                placeholder="请选择岗位"
+                placeholder="运营职责，可多选"
               />
             </n-form-item>
           </n-gi>
@@ -277,13 +277,20 @@
 <script setup lang="ts">
 import { ref, reactive, h, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
-import { NButton, NTag, NSpace, NDropdown, NPagination, NGrid, NGi, NUploadDragger, useMessage, useDialog, type DataTableColumns, type FormInst, type FormRules, type UploadCustomRequestOptions } from 'naive-ui'
-import { SearchOutline, RefreshOutline, AddOutline, ChevronDownOutline, CloudUploadOutline, DownloadOutline, TrashOutline } from '@vicons/ionicons5'
+import { NDropdown, useMessage, useDialog, type DataTableColumns, type FormInst, type FormRules, type UploadCustomRequestOptions } from 'naive-ui'
+import { SearchOutline, RefreshOutline, AddOutline, CloudUploadOutline, DownloadOutline, TrashOutline } from '@vicons/ionicons5'
 import { userApi, roleApi, postApi, type SysUser, type SysRole } from '@/api/system'
 import { deptApi, type SysDept } from '@/api/org'
 import { useUserStore } from '@/stores/user'
-import { colLayout, tableScrollFromColumns, tableListProps } from '@/utils/table-layout'
-import { renderDateTime, renderTableActionCell } from '@/utils/table-cells'
+import { cellText, colLayout, tableScrollFromColumns, tableListProps } from '@/utils/table-layout'
+import {
+  renderDateTime,
+  renderDangerAction,
+  renderEditAction,
+  renderStatusTag,
+  renderMoreAction,
+  renderTableActionCell
+} from '@/utils/table-cells'
 
 const message = useMessage()
 const dialog = useDialog()
@@ -345,122 +352,85 @@ const columns: DataTableColumns<SysUser> = [
   { type: 'selection' },
   { title: 'ID', key: 'id', ...colLayout('id') },
   { title: '用户名', key: 'username', ...colLayout('name') },
-  { title: '昵称', key: 'nickname', ...colLayout('name') },
-  { title: '部门', key: 'deptName', ...colLayout('name'), render(row) {
-    return row.deptName || '-'
-  }},
-  { title: '岗位', key: 'postNames', ...colLayout('description'), render(row) {
-    return row.postNames || '-'
-  }},
+  { title: '昵称', key: 'nickname', ...colLayout('name'), render: row => cellText(row.nickname) },
+  { title: '组织', key: 'deptName', ...colLayout('name'), render: row => cellText(row.deptName) },
+  { title: '岗位', key: 'postNames', ...colLayout('description'), render: row => cellText(row.postNames) },
   {
     title: '用户类型',
     key: 'userType',
     ...colLayout('type'),
-    render(row) {
-      const typeMap: Record<string, { type: 'info' | 'success' | 'warning'; label: string }> = {
-        admin: { type: 'info', label: '后台管理员' },
-        pc: { type: 'success', label: 'PC前台' },
-        app: { type: 'warning', label: 'App/小程序' }
-      }
-      const t = typeMap[row.userType || 'admin'] || { type: 'info', label: row.userType || '未知' }
-      return h(NTag, { type: t.type, size: 'small' }, { default: () => t.label })
-    }
+    render: row =>
+      renderStatusTag(row.userType || 'admin', {
+        admin: { label: '后台管理员', type: 'info' },
+        pc: { label: 'PC前台', type: 'success' },
+        app: { label: 'App/小程序', type: 'warning' }
+      })
   },
-  { title: '手机号', key: 'phone', ...colLayout('phone'), render(row) {
-      return row.phone || '-'
-    }},
+  { title: '手机号', key: 'phone', ...colLayout('phone'), render: row => cellText(row.phone) },
   {
     title: '离职',
     key: 'isQuit',
     ...colLayout('boolean'),
-    render(row) {
-      const quit = row.isQuit === 1
-      return h(NTag, { type: quit ? 'error' : 'success', size: 'small' }, { default: () => (quit ? '是' : '否') })
-    }
+    render: row =>
+      renderStatusTag(row.isQuit === 1 ? 'quit' : 'active', {
+        quit: { label: '是', type: 'error' },
+        active: { label: '否', type: 'success' }
+      })
   },
   {
     title: '状态',
     key: 'status',
     ...colLayout('status'),
-    render(row) {
-      const statusMap: Record<number, { type: 'success' | 'error' | 'warning' | 'info'; label: string }> = {
-        0: { type: 'error', label: '禁用' },
-        1: { type: 'success', label: '启用' },
-        2: { type: 'warning', label: '待审核' },
-        3: { type: 'error', label: '审核拒绝' }
-      }
-      const status = statusMap[row.status] || { type: 'info', label: '未知' }
-      return h(NTag, { type: status.type, size: 'small' }, { default: () => status.label })
-    }
+    render: row =>
+      renderStatusTag(String(row.status), {
+        '0': { label: '禁用', type: 'error' },
+        '1': { label: '启用', type: 'success' },
+        '2': { label: '待审核', type: 'warning' },
+        '3': { label: '审核拒绝', type: 'error' }
+      })
   },
   { title: '创建时间', key: 'createTime', ...colLayout('datetime'), render: row => renderDateTime(row.createTime) },
   {
     title: '操作',
     key: 'actions',
-    ...colLayout('action4'),
+    ...colLayout('action3'),
     render(row) {
       const buttons = []
       if (hasPermission('sys:user:edit')) {
-        buttons.push(
-          h(NButton, { size: 'small', onClick: () => handleEdit(row) }, { default: () => '编辑' })
-        )
+        buttons.push(renderEditAction(() => handleEdit(row)))
       }
       if (hasPermission('sys:user:delete')) {
-        buttons.push(
-          h(NButton, { size: 'small', type: 'error', onClick: () => handleDelete(row) }, { default: () => '删除' })
-        )
+        buttons.push(renderDangerAction(() => handleDelete(row), '删除'))
       }
 
-      // 更多操作
       if (hasPermission('sys:user:edit')) {
         const moreOptions = []
-
-        // 重置密码移入更多
         if (row.status !== 2) {
-          moreOptions.push({
-            label: '重置密码',
-            key: 'resetPassword'
-          })
+          moreOptions.push({ label: '重置密码', key: 'resetPassword' })
         }
-
         moreOptions.push({
           label: row.isQuit === 1 ? '取消离职' : '离职',
           key: 'toggleQuit'
         })
-
         if (row.status === 2) {
           moreOptions.push({ label: '通过', key: 'approve' })
           moreOptions.push({ label: '拒绝', key: 'reject' })
         }
-
         buttons.push(
           h(
             NDropdown,
             {
               trigger: 'click',
               options: moreOptions,
-              onSelect: (key) => {
-                if (key === 'toggleQuit') {
-                  handleToggleQuit(row)
-                } else if (key === 'resetPassword') {
-                  handleResetPassword(row)
-                } else if (key === 'approve') {
-                  handleApprove(row)
-                } else if (key === 'reject') {
-                  handleReject(row)
-                }
+              onSelect: (key: string) => {
+                if (key === 'toggleQuit') handleToggleQuit(row)
+                else if (key === 'resetPassword') handleResetPassword(row)
+                else if (key === 'approve') handleApprove(row)
+                else if (key === 'reject') handleReject(row)
               }
             },
             {
-              default: () =>
-                h(
-                  NButton,
-                  { size: 'small' },
-                  {
-                    default: () => '更多',
-                    icon: () => h(ChevronDownOutline)
-                  }
-                )
+              default: () => renderMoreAction()
             }
           )
         )

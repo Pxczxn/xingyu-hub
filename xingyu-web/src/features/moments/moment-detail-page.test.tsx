@@ -100,7 +100,7 @@ function renderDetail(id = "m-1") {
   return render(
     <MemoryRouter initialEntries={[`/moments/${id}`]}>
       <Routes>
-        <Route path="/moments" element={<div data-testid="feed-page">动态列表</div>} />
+        <Route path="/moments" element={<div data-testid="feed-page">此刻列表</div>} />
         <Route path="/moments/:id" element={<MomentDetailPage />} />
       </Routes>
     </MemoryRouter>,
@@ -125,10 +125,56 @@ describe("MomentDetailPage", () => {
     mocked.getById.mockResolvedValue(VIEW);
     const { container } = renderDetail();
     await screen.findByText("今晚看见流星");
-    const article = container.querySelector("article");
-    expect(article).not.toBeNull();
-    expect(article).toHaveClass(...MOMENT_MEASURE.split(" "));
-    expect(article).toHaveClass("mx-auto");
+    const body = container.querySelector("[data-moment-body]");
+    expect(body).not.toBeNull();
+    expect(body).toHaveClass(...MOMENT_MEASURE.split(" "));
+    expect(body).toHaveClass("mx-auto");
+    expect(screen.queryByText("关于这条此刻")).not.toBeInTheDocument();
+    expect(screen.queryByText("此刻规则")).not.toBeInTheDocument();
+    expect(screen.queryByText(/分钟内可编辑/)).not.toBeInTheDocument();
+    expect(screen.queryByText("本文信息")).not.toBeInTheDocument();
+    expect(screen.queryByText(/约 \d+ 字/)).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "阅读设置" }).length).toBeGreaterThan(0);
+  });
+
+  it("moves the comment thread into the right track at ≥1440", async () => {
+    mocked.getById.mockResolvedValue(VIEW);
+    vi.spyOn(window, "matchMedia").mockImplementation((query: string) => {
+      const matches = query === "(min-width: 1440px)";
+      return {
+        matches,
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      } as unknown as MediaQueryList;
+    });
+
+    const { container } = renderDetail();
+    await screen.findByText("今晚看见流星");
+
+    await waitFor(() =>
+      expect(container.querySelector('[data-reader-track="right"] [data-comments-section]')).not
+        .toBeNull(),
+    );
+    expect(container.querySelectorAll("[data-comments-section]")).toHaveLength(1);
+    expect(container.querySelector("footer [data-comments-section]")).toBeNull();
+    expect(container.querySelectorAll("[data-reader-track]")).toHaveLength(3);
+
+    vi.mocked(window.matchMedia).mockRestore();
+  });
+
+  it("keeps the comment thread at the end of the body below 1440", async () => {
+    mocked.getById.mockResolvedValue(VIEW);
+    const { container } = renderDetail();
+    await screen.findByText("今晚看见流星");
+
+    expect(container.querySelectorAll("[data-comments-section]")).toHaveLength(1);
+    expect(container.querySelector('[data-reader-track="right"] [data-comments-section]')).toBeNull();
+    expect(container.querySelector("footer [data-comments-section]")).not.toBeNull();
   });
   it("shows loading while the detail request is in flight", () => {
     mocked.getById.mockReturnValue(new Promise(() => {}));
@@ -140,8 +186,8 @@ describe("MomentDetailPage", () => {
     mocked.getById.mockResolvedValue(VIEW);
     renderDetail();
     expect(await screen.findByText("今晚看见流星")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "编辑动态" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "删除动态" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "编辑此刻" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "删除此刻" })).not.toBeInTheDocument();
     expect(mocked.listMine).not.toHaveBeenCalled();
     expect(screen.queryByText("user-a")).not.toBeInTheDocument();
   });
@@ -149,7 +195,7 @@ describe("MomentDetailPage", () => {
   it("shows unavailable for 404", async () => {
     mocked.getById.mockRejectedValue(notFound());
     renderDetail();
-    expect(await screen.findByText("动态不存在或已不可访问")).toBeInTheDocument();
+    expect(await screen.findByText("此刻不存在或已不可访问")).toBeInTheDocument();
     expect(screen.queryByText("你不是作者")).not.toBeInTheDocument();
   });
 
@@ -173,8 +219,8 @@ describe("MomentDetailPage", () => {
     mocked.listMine.mockResolvedValue([{ ...VIEW, id: "other" }]);
     renderDetail();
     expect(await screen.findByText("今晚看见流星")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "编辑动态" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "删除动态" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "编辑此刻" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "删除此刻" })).not.toBeInTheDocument();
   });
 
   it("fails closed when listMine fails", async () => {
@@ -192,7 +238,7 @@ describe("MomentDetailPage", () => {
     renderDetail();
     expect(await screen.findByText("今晚看见流星")).toBeInTheDocument();
     expect(screen.queryByTestId("page-state-error")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "编辑动态" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "编辑此刻" })).not.toBeInTheDocument();
   });
 
   it("shows edit and delete when ownership is confirmed", async () => {
@@ -200,8 +246,8 @@ describe("MomentDetailPage", () => {
     mocked.getById.mockResolvedValue(VIEW);
     mocked.listMine.mockResolvedValue([VIEW]);
     renderDetail();
-    expect(await screen.findByRole("button", { name: "编辑动态" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "删除动态" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "编辑此刻" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "删除此刻" })).toBeInTheDocument();
     expect(mocked.listMine).toHaveBeenCalledWith(1000);
   });
 
@@ -247,8 +293,8 @@ describe("MomentDetailPage", () => {
     mocked.listMine.mockResolvedValue([VIEW]);
     mocked.update.mockResolvedValue({ ...VIEW, body: "改过的流星" });
     renderDetail();
-    fireEvent.click(await screen.findByRole("button", { name: "编辑动态" }));
-    fireEvent.change(screen.getByLabelText("动态正文"), { target: { value: "改过的流星" } });
+    fireEvent.click(await screen.findByRole("button", { name: "编辑此刻" }));
+    fireEvent.change(screen.getByLabelText("此刻正文"), { target: { value: "改过的流星" } });
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     await waitFor(() => {
       expect(mocked.update).toHaveBeenCalledWith("m-1", { body: "改过的流星" });
@@ -261,11 +307,11 @@ describe("MomentDetailPage", () => {
     mocked.getById.mockResolvedValue(VIEW);
     mocked.listMine.mockResolvedValue([VIEW]);
     renderDetail();
-    fireEvent.click(await screen.findByRole("button", { name: "编辑动态" }));
-    fireEvent.change(screen.getByLabelText("动态正文"), { target: { value: "   " } });
+    fireEvent.click(await screen.findByRole("button", { name: "编辑此刻" }));
+    fireEvent.change(screen.getByLabelText("此刻正文"), { target: { value: "   " } });
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     expect(mocked.update).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert")).toHaveTextContent("请填写动态正文");
+    expect(screen.getByRole("alert")).toHaveTextContent("请填写此刻正文");
   });
 
   it("prevents duplicate PATCH while pending", async () => {
@@ -274,7 +320,7 @@ describe("MomentDetailPage", () => {
     mocked.listMine.mockResolvedValue([VIEW]);
     mocked.update.mockReturnValue(new Promise(() => {}));
     renderDetail();
-    fireEvent.click(await screen.findByRole("button", { name: "编辑动态" }));
+    fireEvent.click(await screen.findByRole("button", { name: "编辑此刻" }));
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(mocked.update).toHaveBeenCalledTimes(1));
@@ -294,7 +340,7 @@ describe("MomentDetailPage", () => {
       }),
     );
     renderDetail();
-    fireEvent.click(await screen.findByRole("button", { name: "编辑动态" }));
+    fireEvent.click(await screen.findByRole("button", { name: "编辑此刻" }));
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     expect(await screen.findByText("已超过可编辑时间窗口")).toBeInTheDocument();
     expect(screen.getByText("今晚看见流星")).toBeInTheDocument();
@@ -306,9 +352,9 @@ describe("MomentDetailPage", () => {
     mocked.listMine.mockResolvedValue([VIEW]);
     mocked.update.mockRejectedValue(notFound());
     renderDetail();
-    fireEvent.click(await screen.findByRole("button", { name: "编辑动态" }));
+    fireEvent.click(await screen.findByRole("button", { name: "编辑此刻" }));
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
-    expect(await screen.findByText("动态不存在或已不可访问")).toBeInTheDocument();
+    expect(await screen.findByText("此刻不存在或已不可访问")).toBeInTheDocument();
     expect(screen.queryByText("你不是作者")).not.toBeInTheDocument();
   });
 
@@ -318,13 +364,13 @@ describe("MomentDetailPage", () => {
     mocked.listMine.mockResolvedValue([VIEW]);
     mocked.trash.mockResolvedValue(VIEW);
     renderDetail();
-    fireEvent.click(await screen.findByRole("button", { name: "删除动态" }));
+    fireEvent.click(await screen.findByRole("button", { name: "删除此刻" }));
     expect(screen.getByRole("alertdialog")).toHaveTextContent(
-      "确定删除这条动态吗？删除后将无法继续公开访问。",
+      "确定删除这条此刻吗？删除后将无法继续公开访问。",
     );
     fireEvent.click(screen.getByRole("button", { name: "取消" }));
     expect(mocked.trash).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "删除动态" }));
+    fireEvent.click(screen.getByRole("button", { name: "删除此刻" }));
     fireEvent.click(screen.getByRole("button", { name: "确认删除" }));
     await waitFor(() => expect(mocked.trash).toHaveBeenCalledWith("m-1"));
     expect(await screen.findByTestId("feed-page")).toBeInTheDocument();
@@ -337,7 +383,7 @@ describe("MomentDetailPage", () => {
     mocked.listMine.mockResolvedValue([VIEW]);
     mocked.trash.mockReturnValue(new Promise(() => {}));
     renderDetail();
-    fireEvent.click(await screen.findByRole("button", { name: "删除动态" }));
+    fireEvent.click(await screen.findByRole("button", { name: "删除此刻" }));
     fireEvent.click(screen.getByRole("button", { name: "确认删除" }));
     fireEvent.click(screen.getByRole("button", { name: "确认删除" }));
     await waitFor(() => expect(mocked.trash).toHaveBeenCalledTimes(1));

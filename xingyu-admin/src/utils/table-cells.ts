@@ -2,7 +2,7 @@ import { h, type VNodeChild } from 'vue'
 import { NButton, NEllipsis, NIcon, NTag } from 'naive-ui'
 import { cellText, formatDateTime } from '@/utils/table-layout'
 import type { ButtonProps, TagProps } from 'naive-ui'
-import { CreateOutline, TrashOutline } from '@vicons/ionicons5'
+import { CreateOutline, EllipsisHorizontalOutline, TrashOutline } from '@vicons/ionicons5'
 import TableLink from '@/components/community/TableLink.vue'
 import { resolveStatusLabel } from '@/utils/community-display'
 
@@ -77,24 +77,41 @@ export function renderTableActionButton(
     type?: ButtonProps['type']
     icon?: unknown
     disabled?: boolean
+    loading?: boolean
+    ariaLabel?: string
   } = {}
 ): VNodeChild {
-  const { type = 'default', icon, disabled } = options
+  const { type = 'default', icon, disabled, loading, ariaLabel } = options
+  const iconOnly = !label
   return h(
-    NButton,
+    'span',
     {
-      size: 'small',
-      quaternary: true,
-      type,
-      disabled,
-      onClick
+      class: [
+        'table-action-btn',
+        `table-action-btn--${type}`,
+        iconOnly ? 'table-action-btn--icon-only' : undefined
+      ]
     },
-    {
-      icon: icon
-        ? () => h(NIcon, { size: 16 }, { default: () => h(icon as any) })
-        : undefined,
-      default: () => label
-    }
+    [
+      h(
+        NButton,
+        {
+          size: 'small',
+          quaternary: true,
+          type,
+          disabled,
+          loading,
+          'aria-label': ariaLabel || (iconOnly ? undefined : label),
+          onClick
+        },
+        {
+          icon: icon
+            ? () => h(NIcon, { size: 14 }, { default: () => h(icon as any) })
+            : undefined,
+          default: label ? () => label : undefined
+        }
+      )
+    ]
   )
 }
 
@@ -102,8 +119,19 @@ export function renderEditAction(onClick: () => void, label = '编辑'): VNodeCh
   return renderTableActionButton(label, onClick, { type: 'primary', icon: CreateOutline })
 }
 
-export function renderDangerAction(onClick: () => void, label = '移除'): VNodeChild {
-  return renderTableActionButton(label, onClick, { type: 'error', icon: TrashOutline })
+export function renderDangerAction(
+  onClick: () => void,
+  label = '移除',
+  options: { disabled?: boolean; loading?: boolean } = {}
+): VNodeChild {
+  return renderTableActionButton(label, onClick, { type: 'error', icon: TrashOutline, ...options })
+}
+
+export function renderMoreAction(): VNodeChild {
+  return renderTableActionButton('', undefined, {
+    icon: EllipsisHorizontalOutline,
+    ariaLabel: '更多'
+  })
 }
 
 export function renderTableActionCell(actions: VNodeChild[]): VNodeChild {

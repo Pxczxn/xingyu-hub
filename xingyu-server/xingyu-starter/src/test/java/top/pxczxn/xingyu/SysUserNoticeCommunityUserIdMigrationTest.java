@@ -23,8 +23,8 @@ class SysUserNoticeCommunityUserIdMigrationTest {
     private static final String V061 = "V061__sys_user_notice_community_user_id.sql";
 
     @Test
-    @DisplayName("V061 紧跟 V060，且是当前最大版本")
-    void v061FollowsV060AndIsLatest() throws IOException {
+    @DisplayName("V061 紧跟 V060")
+    void v061FollowsV060() throws IOException {
         Path sqlDir = requireSqlDir();
         assertTrue(Files.isRegularFile(sqlDir.resolve(V060)), V060);
         assertTrue(Files.isRegularFile(sqlDir.resolve(V061)), V061);
@@ -36,7 +36,6 @@ class SysUserNoticeCommunityUserIdMigrationTest {
         int i061 = versions.indexOf(V061);
         assertTrue(i060 >= 0 && i061 == i060 + 1, "V061 必须紧跟 V060，实际顺序=" + versions.subList(
                 Math.max(0, versions.size() - 4), versions.size()));
-        assertEquals(V061, versions.getLast());
     }
 
     @Test

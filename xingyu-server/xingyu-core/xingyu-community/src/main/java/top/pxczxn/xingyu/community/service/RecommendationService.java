@@ -118,12 +118,34 @@ public class RecommendationService {
         if ("interest".equals(normalized)) {
             return discoverInterest(limit, cursor, topicId, type, domainIds);
         }
+        if ("hot".equals(normalized)) {
+            return discoverHot(limit, topicId, type);
+        }
         return discoverLatest(limit, cursor, topicId, type);
     }
 
     /**
-     * 点赞序不能做稳定游标（见 SearchDocumentMapper 发现页说明）。
-     * 未实现的排序直接拒绝，而不是假装成最新。
+     * 点赞序不能做稳定游标（见 SearchDocumentMapper 发现页说明），所以「最热」
+     * 是单页快照（2026-12-07）：只回点赞降序的第一页，nextCursor 恒 null。
+     * 带着翻页 cursor 来到最热档的旧链接，与非法 cursor 一样回第一页——游标是
+     * 透明的续读标记，不是权限边界，而在快照档"续读"这个概念本身不存在。
+     */
+    private PageResultView<ContentCardView> discoverHot(int limit, String topicId, String type) {
+        if (limit <= 0) {
+            limit = 20;
+        }
+        List<SearchDocument> documents =
+                searchDocumentMapper.listDiscoverFilteredByHot(topicId, type, limit);
+        return PageResultView.<ContentCardView>builder()
+                .items(contentCards(documents))
+                .nextCursor(null)
+                .build();
+    }
+
+    /**
+     * 点赞序不能做稳定游标（见 SearchDocumentMapper 发现页说明）。「最热」按
+     * 单页快照实现（discoverHot），不再拒绝；其余未实现的排序直接拒绝，
+     * 而不是假装成最新。
      */
     private static String normalizeDiscoverSort(String sort) {
         if (sort == null || sort.isBlank() || "latest".equalsIgnoreCase(sort.trim())) {
@@ -134,6 +156,9 @@ public class RecommendationService {
         }
         if ("interest".equalsIgnoreCase(sort.trim())) {
             return "interest";
+        }
+        if ("hot".equalsIgnoreCase(sort.trim())) {
+            return "hot";
         }
         throw new FieldContractException("sort", "不支持的排序");
     }

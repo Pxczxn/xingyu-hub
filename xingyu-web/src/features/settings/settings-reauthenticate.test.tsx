@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { ApiError } from "@/api/client";
 import { accountApi } from "@/api/account/account.api";
@@ -23,6 +23,7 @@ function renderPage(initialEntry = "/settings/security/re-authenticate") {
       <Routes>
         <Route path="/settings/security/re-authenticate" element={<SettingsReauthenticatePage />} />
         <Route path="/settings/security/email" element={<p>邮箱页面</p>} />
+        <Route path="/settings" element={<p>设置首页</p>} />
       </Routes>
     </MemoryRouter>,
   );
@@ -142,5 +143,31 @@ describe("SettingsReauthenticatePage", () => {
   it("states the 15-minute window up front", () => {
     renderPage();
     expect(screen.getByText(/15 分钟/)).toBeInTheDocument();
+  });
+
+  it("is a strict alertdialog with only 取消 and 验证", () => {
+    renderPage();
+    const dialog = screen.getByRole("alertdialog", { name: "身份再验证" });
+    expect(dialog).toBeInTheDocument();
+    const labels = within(dialog)
+      .getAllByRole("button")
+      .map((button) => button.textContent);
+    expect(labels).toEqual(["取消", "验证"]);
+    expect(within(dialog).queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
+  });
+
+  it("does not dismiss when the overlay is clicked", () => {
+    renderPage();
+    const overlay = document.querySelector("[data-state='open'].fixed.inset-0");
+    expect(overlay).not.toBeNull();
+    fireEvent.pointerDown(overlay!);
+    expect(screen.getByRole("alertdialog", { name: "身份再验证" })).toBeInTheDocument();
+  });
+
+  it("cancel leaves without storing a grant", () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(getStoredRecentAuth()).toBeNull();
+    expect(screen.getByText("设置首页")).toBeInTheDocument();
   });
 });

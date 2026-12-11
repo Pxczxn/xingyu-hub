@@ -17,10 +17,10 @@ import { UserProfilePage } from "./pages/UserProfilePage";
  * User follow is verified working on the real backend (204 both ways).
  *
  * 批次 06 (S4) adds the category-filter suite at the bottom. The plan's
- * 「作品流 tab（文章 / 系列 / 动态）」 could not be built at the time — the backend had no
+ * 「作品流 tab（文章 / 星册 / 此刻）」 could not be built at the time — the backend had no
  * user-scoped series or moments list — so the filter bar carries the one real second
  * dimension. 2026-10-30 added GET /users/{username}/moments; the profile now renders a
- * separate 公开动态 section, while series remains without a user-scoped endpoint.
+ * separate 公开此刻 section, while series remains without a user-scoped endpoint.
  */
 
 vi.mock("@/api/users/users.api", () => ({
@@ -175,7 +175,7 @@ describe("user profile", () => {
       items: [
         {
           id: "m1",
-          body: "主页上的公开动态",
+          body: "主页上的公开此刻",
           authorId: "u1",
           authorUsername: "pxczxn",
           authorDisplayName: "破星辰",
@@ -190,14 +190,14 @@ describe("user profile", () => {
     renderAt("pxczxn");
 
     expect(await screen.findByTestId("profile-moments-list")).toBeInTheDocument();
-    expect(screen.getByText("主页上的公开动态")).toBeInTheDocument();
+    expect(screen.getByText("主页上的公开此刻")).toBeInTheDocument();
     // 正文字宽与 feed/detail 共用同一个 MOMENT_MEASURE（46rem），不能拉满主栏。
-    expect(screen.getByText("主页上的公开动态")).toHaveClass("max-w-[46rem]");
-    expect(screen.getByRole("link", { name: /主页上的公开动态/ })).toHaveAttribute(
+    expect(screen.getByText("主页上的公开此刻")).toHaveClass("max-w-[46rem]");
+    expect(screen.getByRole("link", { name: /主页上的公开此刻/ })).toHaveAttribute(
       "href",
       "/moments/m1",
     );
-    expect(within(screen.getByTestId("profile-stats")).getByText("动态")).toBeInTheDocument();
+    expect(within(screen.getByTestId("profile-stats")).getByText("此刻")).toBeInTheDocument();
   });
 
   it("degrades only the series section and retries it in place", async () => {
@@ -206,50 +206,50 @@ describe("user profile", () => {
     renderAt("pxczxn");
 
     expect(await screen.findByTestId("profile-series-error")).toBeInTheDocument();
-    // 系列失败只降级这一块：公开文章与动态必须照常渲染。
+    // 星册失败只降级这一块：公开文章与此刻必须照常渲染。
     expect(await screen.findByRole("link", { name: "作品一" })).toBeInTheDocument();
     expect(mocked.getProfile).toHaveBeenCalledTimes(1);
 
     mockedSeries.listByUsername.mockResolvedValue({
-      items: [seriesSummary("s1", "公开系列一")],
+      items: [seriesSummary("s1", "公开星册一")],
       nextCursor: null,
     });
-    fireEvent.click(screen.getByRole("button", { name: "重新加载系列" }));
+    fireEvent.click(screen.getByRole("button", { name: "重新加载星册" }));
 
-    expect(await screen.findByText("公开系列一")).toBeInTheDocument();
+    expect(await screen.findByText("公开星册一")).toBeInTheDocument();
     expect(mocked.getProfile).toHaveBeenCalledTimes(1);
   });
 
   it("pages the series section, de-duplicates rows, and hides the author line", async () => {
     mocked.getProfile.mockResolvedValue({ ...PROFILE, seriesCount: 2 });
     mockedSeries.listByUsername.mockResolvedValueOnce({
-      items: [seriesSummary("s1", "系列一")],
+      items: [seriesSummary("s1", "星册一")],
       nextCursor: "series-page-2",
     });
     renderAt("pxczxn");
 
-    const firstCard = await screen.findByRole("link", { name: /系列一/ });
+    const firstCard = await screen.findByRole("link", { name: /星册一/ });
     expect(firstCard).toHaveAttribute("href", "/series/s1");
     // 身份带已经写了作者名，卡片页脚不重复。
     expect(within(firstCard).queryByText("破星辰")).not.toBeInTheDocument();
-    // 页脚左右各占一个锚点：章节数在左，查看系列在右。
+    // 页脚左右各占一个锚点：章节数在左，查看星册在右。
     const seriesFooter = within(firstCard)
-      .getByText(/查看系列/)
+      .getByText(/查看星册/)
       .closest("div");
     expect(seriesFooter?.firstElementChild).toHaveTextContent("3 章");
 
     mockedSeries.listByUsername.mockResolvedValueOnce({
-      items: [seriesSummary("s1", "系列一"), seriesSummary("s2", "系列二")],
+      items: [seriesSummary("s1", "星册一"), seriesSummary("s2", "星册二")],
       nextCursor: null,
     });
-    fireEvent.click(screen.getByRole("button", { name: "加载更多系列" }));
+    fireEvent.click(screen.getByRole("button", { name: "加载更多星册" }));
 
-    expect(await screen.findByText("系列二")).toBeInTheDocument();
+    expect(await screen.findByText("星册二")).toBeInTheDocument();
     expect(mockedSeries.listByUsername).toHaveBeenLastCalledWith("pxczxn", {
       cursor: "series-page-2",
     });
-    expect(screen.getAllByText("系列一")).toHaveLength(1);
-    expect(screen.queryByRole("button", { name: "加载更多系列" })).not.toBeInTheDocument();
+    expect(screen.getAllByText("星册一")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "加载更多星册" })).not.toBeInTheDocument();
   });
 
   it("retries only the moments block after a failure", async () => {
@@ -258,17 +258,17 @@ describe("user profile", () => {
     renderAt("pxczxn");
 
     expect(await screen.findByTestId("profile-moments-error")).toBeInTheDocument();
-    // 动态失败只降级这一块：上面的公开文章必须还在。
+    // 此刻失败只降级这一块：上面的公开文章必须还在。
     expect(await screen.findByRole("link", { name: "作品一" })).toBeInTheDocument();
     expect(mocked.getProfile).toHaveBeenCalledTimes(1);
 
     mockedMoments.listByUsername.mockResolvedValue({
-      items: [momentView("m1", "重试后恢复的动态")],
+      items: [momentView("m1", "重试后恢复的此刻")],
       nextCursor: null,
     });
-    fireEvent.click(screen.getByRole("button", { name: "重新加载动态" }));
+    fireEvent.click(screen.getByRole("button", { name: "重新加载此刻" }));
 
-    expect(await screen.findByText("重试后恢复的动态")).toBeInTheDocument();
+    expect(await screen.findByText("重试后恢复的此刻")).toBeInTheDocument();
     expect(mockedMoments.listByUsername).toHaveBeenCalledTimes(2);
     // 区块重试不重放整页请求。
     expect(mocked.getProfile).toHaveBeenCalledTimes(1);
@@ -277,24 +277,24 @@ describe("user profile", () => {
   it("appends the next page of moments, de-duplicates it, and hides the control at the end", async () => {
     mocked.getProfile.mockResolvedValue({ ...PROFILE, momentCount: 3 });
     mockedMoments.listByUsername.mockResolvedValueOnce({
-      items: [momentView("m1", "第一页动态")],
+      items: [momentView("m1", "第一页此刻")],
       nextCursor: "page-2",
     });
     renderAt("pxczxn");
 
-    expect(await screen.findByText("第一页动态")).toBeInTheDocument();
+    expect(await screen.findByText("第一页此刻")).toBeInTheDocument();
 
     mockedMoments.listByUsername.mockResolvedValueOnce({
       // 服务端可能把边界行再返回一次：按 id 去重后不应出现两张一样的卡片。
-      items: [momentView("m1", "第一页动态"), momentView("m2", "第二页动态")],
+      items: [momentView("m1", "第一页此刻"), momentView("m2", "第二页此刻")],
       nextCursor: null,
     });
-    fireEvent.click(screen.getByRole("button", { name: "加载更多动态" }));
+    fireEvent.click(screen.getByRole("button", { name: "加载更多此刻" }));
 
-    expect(await screen.findByText("第二页动态")).toBeInTheDocument();
+    expect(await screen.findByText("第二页此刻")).toBeInTheDocument();
     expect(mockedMoments.listByUsername).toHaveBeenLastCalledWith("pxczxn", { cursor: "page-2" });
-    expect(screen.getAllByText("第一页动态")).toHaveLength(1);
-    expect(screen.queryByRole("button", { name: "加载更多动态" })).not.toBeInTheDocument();
+    expect(screen.getAllByText("第一页此刻")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "加载更多此刻" })).not.toBeInTheDocument();
   });
 
   it("shows an empty state for a user with no works", async () => {
@@ -391,10 +391,10 @@ describe("user follow", () => {
 });
 
 /*
- * 批次 06（S4）。方案 §4.3 的「作品流 tab（文章 / 系列 / 动态）」当时建不出来：用户维度端点
+ * 批次 06（S4）。方案 §4.3 的「作品流 tab（文章 / 星册 / 此刻）」当时建不出来：用户维度端点
  * 里没有 series 也没有 moments，三个 tab 里两个没有数据源。承担这一维的是创作空间分类。
  *
- * 2026-10-30 补了 /users/{username}/moments，所以动态改为作品流下方的独立区块；
+ * 2026-10-30 补了 /users/{username}/moments，所以此刻改为作品流下方的独立区块；
  * series 仍没有用户维度端点，分类筛选继续承担文章的第二维。
  *
  * 第三条用例锁的是整条设计的承重假设 —— 筛选后的响应仍然带全量 `categories`

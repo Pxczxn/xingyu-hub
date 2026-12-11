@@ -32,7 +32,7 @@ function renderEdit(entry = "/studio/series/ser-1/edit") {
   const router = createMemoryRouter(
     [
       { path: "/studio/series/:id/edit", element: <SeriesEditPage /> },
-      { path: "/studio/series", element: <div data-testid="list-page">系列列表</div> },
+      { path: "/studio/series", element: <div data-testid="list-page">星册列表</div> },
     ],
     { initialEntries: [entry] },
   );
@@ -63,7 +63,7 @@ describe("SeriesEditPage", () => {
     mocked.getMine.mockResolvedValue(DETAIL);
     renderEdit();
     await screen.findByLabelText("标题");
-    expect(screen.getByText(/会出现在系列广场/)).toBeInTheDocument();
+    expect(screen.getByText(/会出现在星册广场/)).toBeInTheDocument();
     expect(screen.queryByText(/连载中/)).not.toBeInTheDocument();
     expect(screen.queryByText(/已完结/)).not.toBeInTheDocument();
   });
@@ -102,7 +102,7 @@ describe("SeriesEditPage", () => {
         type: "about:blank",
         title: "请求冲突",
         status: 409,
-        detail: "系列已被他人更新",
+        detail: "星册已被他人更新",
         code: "CONFLICT",
       }),
     );
@@ -171,22 +171,22 @@ describe("SeriesEditPage", () => {
       }),
     );
     renderEdit();
-    expect(await screen.findByText("系列不存在或无权编辑")).toBeInTheDocument();
+    expect(await screen.findByText("星册不存在或无权编辑")).toBeInTheDocument();
   });
 
   it("asks before leaving with unsaved edits", async () => {
     mocked.getMine.mockResolvedValue(DETAIL);
     renderEdit();
     fireEvent.change(await screen.findByLabelText("标题"), { target: { value: "改过的标题" } });
-    fireEvent.click(screen.getByRole("link", { name: /返回系列管理/ }));
+    fireEvent.click(screen.getByRole("link", { name: /返回星册管理/ }));
 
-    await screen.findByRole("alertdialog", { name: "有未保存的系列信息" });
+    await screen.findByRole("alertdialog", { name: "有未保存的星册信息" });
     fireEvent.click(screen.getByRole("button", { name: "留在本页" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(screen.getByLabelText("标题")).toHaveValue("改过的标题");
 
-    fireEvent.click(screen.getByRole("link", { name: /返回系列管理/ }));
-    await screen.findByRole("alertdialog", { name: "有未保存的系列信息" });
+    fireEvent.click(screen.getByRole("link", { name: /返回星册管理/ }));
+    await screen.findByRole("alertdialog", { name: "有未保存的星册信息" });
     fireEvent.click(screen.getByRole("button", { name: "放弃修改并离开" }));
     expect(await screen.findByTestId("list-page")).toBeInTheDocument();
   });

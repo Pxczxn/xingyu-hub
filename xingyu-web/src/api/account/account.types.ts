@@ -30,11 +30,14 @@ export type ChangeEmailResult = {
 };
 
 /**
- * `POST /me/account/deletion-request` answers 204 with no body. We shape it into
- * an object so callers cannot confuse "no content" with "no response".
+ * `POST /me/account/deletion-request`：
+ *   204 无 body → 普通账号已停用，整形为 `{ requested: true }`
+ *   202 `{ status: "PENDING_EMAIL_CONFIRMATION", mailPending }` → 管理员待输入邮箱验证码
  */
 export type AccountDeletionResult = {
   requested: true;
+  pendingEmail?: boolean;
+  mailPending?: boolean;
 };
 
 /**

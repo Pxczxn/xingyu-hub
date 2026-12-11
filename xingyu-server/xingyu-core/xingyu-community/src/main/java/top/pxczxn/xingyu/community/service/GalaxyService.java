@@ -8,6 +8,10 @@ import top.pxczxn.xingyu.community.context.CommunityAuthContext;
 import top.pxczxn.xingyu.community.dto.ObjectCountRow;
 import top.pxczxn.xingyu.community.dto.GalaxyContentView;
 import top.pxczxn.xingyu.community.dto.GalaxyContentSubmissionView;
+import top.pxczxn.xingyu.community.dto.GalaxyCreationApplicationView;
+import top.pxczxn.xingyu.community.dto.GalaxyCreationEligibilityView;
+import top.pxczxn.xingyu.community.dto.GalaxyInviteCandidateView;
+import top.pxczxn.xingyu.community.dto.GalaxyInviteView;
 import top.pxczxn.xingyu.community.dto.GalaxyJoinRequestView;
 import top.pxczxn.xingyu.community.dto.GalaxyView;
 import top.pxczxn.xingyu.community.entity.Article;
@@ -16,11 +20,16 @@ import top.pxczxn.xingyu.community.entity.CommunityUser;
 import top.pxczxn.xingyu.community.entity.Galaxy;
 import top.pxczxn.xingyu.community.entity.GalaxyContent;
 import top.pxczxn.xingyu.community.entity.GalaxyContentSubmission;
+import top.pxczxn.xingyu.community.entity.GalaxyCreationApplication;
+import top.pxczxn.xingyu.community.entity.GalaxyInvite;
 import top.pxczxn.xingyu.community.entity.GalaxyMember;
 import top.pxczxn.xingyu.community.entity.SearchDocument;
+import top.pxczxn.xingyu.community.entity.Series;
 import top.pxczxn.xingyu.community.mapper.ArticleMapper;
 import top.pxczxn.xingyu.community.mapper.CommunityProfileMapper;
 import top.pxczxn.xingyu.community.entity.GalaxyJoinRequest;
+import top.pxczxn.xingyu.community.mapper.GalaxyCreationApplicationMapper;
+import top.pxczxn.xingyu.community.mapper.GalaxyInviteMapper;
 import top.pxczxn.xingyu.community.mapper.GalaxyJoinRequestMapper;
 import top.pxczxn.xingyu.community.dto.GalaxyMemberView;
 import top.pxczxn.xingyu.community.mapper.GalaxyContentMapper;
@@ -28,6 +37,8 @@ import top.pxczxn.xingyu.community.mapper.GalaxyContentSubmissionMapper;
 import top.pxczxn.xingyu.community.mapper.GalaxyMapper;
 import top.pxczxn.xingyu.community.mapper.GalaxyMemberMapper;
 import top.pxczxn.xingyu.community.mapper.SearchDocumentMapper;
+import top.pxczxn.xingyu.community.mapper.SeriesMapper;
+import top.pxczxn.xingyu.community.support.ProfileSettingsSupport;
 import top.pxczxn.xingyu.community.support.TokenSupport;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -48,12 +59,16 @@ public class GalaxyService {
     private final GalaxyMemberMapper memberMapper;
     private final GalaxyContentMapper contentMapper;
     private final GalaxyContentSubmissionMapper submissionMapper;
+    private final GalaxyInviteMapper inviteMapper;
+    private final GalaxyCreationApplicationMapper applicationMapper;
     private final ArticleMapper articleMapper;
+    private final SeriesMapper seriesMapper;
     private final ArticleAccessService articleAccessService;
     private final CommunityProfileMapper profileMapper;
     private final SearchDocumentMapper searchDocumentMapper;
     private final ContentCoverService contentCoverService;
     private final HomeFeedEnrichmentService enrichmentService;
+    private final NotificationService notificationService;
 
     public List<GalaxyView> list() {
         return toListViews(galaxyMapper.listAll());
@@ -67,9 +82,14 @@ public class GalaxyService {
     public GalaxyView getBySlug(String slug) {
         Galaxy galaxy = requireGalaxy(slug);
         CommunityUser viewer = CommunityAuthContext.currentUser().orElse(null);
-        Boolean joined = viewer == null
+        GalaxyMember membership = viewer == null
                 ? null
-                : memberMapper.findByGalaxyAndUser(galaxy.getId(), viewer.getId()) != null;
+                : memberMapper.findByGalaxyAndUser(galaxy.getId(), viewer.getId());
+        Boolean joined = viewer == null ? null : membership != null;
+        String myRole = membership == null ? null : membership.getRole();
+        Boolean pendingJoinRequest = viewer == null
+                ? null
+                : (membership == null && joinRequestMapper.findPending(galaxy.getId(), viewer.getId()) != null);
         return GalaxyView.builder()
                 .id(galaxy.getId())
                 .slug(galaxy.getSlug())
@@ -81,6 +101,8 @@ public class GalaxyService {
                 .memberCount(memberMapper.countByGalaxyId(galaxy.getId()))
                 .contentCount(contentMapper.countByGalaxyId(galaxy.getId()))
                 .joined(joined)
+                .myRole(myRole)
+                .pendingJoinRequest(pendingJoinRequest)
                 .build();
     }
 
@@ -189,9 +211,58 @@ public class GalaxyService {
         if (galaxy == null) {
             throw new ContractException(ErrorCode.NOT_FOUND);
         }
-        return joinRequestMapper.listPendingByGalaxy(galaxyId, limit).stream()
-                .map(request -> toJoinRequestView(request, galaxy))
-                .toList();
+        return toJoinRequestViews(joinRequestMapper.listPendingByGalaxy(galaxyId, limit), galaxy);
+    }
+
+    public List<GalaxyJoinRequestView> listPendingJoinRequestsForManager(
+            CommunityUser user, String slug, int limit) {
+        Galaxy galaxy = requireGalaxy(slug);
+        requireManager(galaxy, user);
+        int effective = limit <= 0 ? 50 : Math.min(limit, 100);
+        return toJoinRequestViews(joinRequestMapper.listPendingByGalaxy(galaxy.getId(), effective), galaxy);
+    }
+
+    @Transactional
+    public void approveJoinRequestForManager(CommunityUser user, String slug, String requestId) {
+        Galaxy galaxy = requireGalaxy(slug);
+        requireManager(galaxy, user);
+        GalaxyJoinRequest request = joinRequestMapper.selectById(requestId);
+        if (request == null || !galaxy.getId().equals(request.getGalaxyId()) || !"PENDING".equals(request.getStatus())) {
+            throw new ContractException(ErrorCode.NOT_FOUND);
+        }
+        CommunityUser applicant = new CommunityUser();
+        applicant.setId(request.getUserId());
+        joinDirect(applicant, galaxy);
+        request.setStatus("APPROVED");
+        request.setResolvedAt(Instant.now());
+        joinRequestMapper.updateById(request);
+        notificationService.notifyGalaxyEvent(
+                request.getUserId(),
+                user.getId(),
+                "你的星系加入申请已通过",
+                "你已加入星系「" + galaxy.getName() + "」");
+    }
+
+    @Transactional
+    public void rejectJoinRequestForManager(CommunityUser user, String slug, String requestId, String reason) {
+        Galaxy galaxy = requireGalaxy(slug);
+        requireManager(galaxy, user);
+        GalaxyJoinRequest request = joinRequestMapper.selectById(requestId);
+        if (request == null || !galaxy.getId().equals(request.getGalaxyId()) || !"PENDING".equals(request.getStatus())) {
+            throw new ContractException(ErrorCode.NOT_FOUND);
+        }
+        request.setStatus("REJECTED");
+        request.setResolvedAt(Instant.now());
+        joinRequestMapper.updateById(request);
+        String trimmed = trimToNull(reason);
+        String body = trimmed == null
+                ? "你申请加入星系「" + galaxy.getName() + "」未通过审核"
+                : "你申请加入星系「" + galaxy.getName() + "」未通过审核：" + trimmed;
+        notificationService.notifyGalaxyEvent(
+                request.getUserId(),
+                user.getId(),
+                "你的星系加入申请未通过",
+                body);
     }
 
     /**
@@ -357,6 +428,31 @@ public class GalaxyService {
         contentMapper.deleteById(contentId);
     }
 
+    @Transactional
+    public GalaxyContentView updateContentPinForManager(
+            CommunityUser user, String slug, String contentId, boolean pinned) {
+        Galaxy galaxy = requireGalaxy(slug);
+        requireManager(galaxy, user);
+        GalaxyContent content = contentMapper.selectById(contentId);
+        if (content == null || !galaxy.getId().equals(content.getGalaxyId())) {
+            throw new ContractException(ErrorCode.NOT_FOUND);
+        }
+        content.setPinned(pinned);
+        contentMapper.updateById(content);
+        return toContentView(content);
+    }
+
+    @Transactional
+    public void removeContentForManager(CommunityUser user, String slug, String contentId) {
+        Galaxy galaxy = requireGalaxy(slug);
+        requireManager(galaxy, user);
+        GalaxyContent content = contentMapper.selectById(contentId);
+        if (content == null || !galaxy.getId().equals(content.getGalaxyId())) {
+            throw new ContractException(ErrorCode.NOT_FOUND);
+        }
+        contentMapper.deleteById(contentId);
+    }
+
     // ------------------------------------------------------------------
     // 星系内容推荐（Galaxy Content Contribution，V054）
     // ------------------------------------------------------------------
@@ -381,15 +477,24 @@ public class GalaxyService {
             throw new ContractException(ErrorCode.VALIDATION_FAILED, "作品类型与作品 id 不能为空");
         }
         String type = objectType.toUpperCase();
-        if (!"ARTICLE".equals(type)) {
-            throw new ContractException(ErrorCode.VALIDATION_FAILED, "当前只支持推荐文章");
-        }
-        Article article = articleMapper.selectById(objectId);
-        if (article == null || !user.getId().equals(article.getOwnerId())) {
-            throw new ContractException(ErrorCode.NOT_FOUND, "作品不存在或不属于你");
-        }
-        if (articleAccessService.findReadable(objectId, null) == null) {
-            throw new ContractException(ErrorCode.CONFLICT, "只有已公开发布的文章可以推荐");
+        if ("ARTICLE".equals(type)) {
+            Article article = articleMapper.selectById(objectId);
+            if (article == null || !user.getId().equals(article.getOwnerId())) {
+                throw new ContractException(ErrorCode.NOT_FOUND, "作品不存在或不属于你");
+            }
+            if (articleAccessService.findReadable(objectId, null) == null) {
+                throw new ContractException(ErrorCode.CONFLICT, "只有已公开发布的文章可以推荐");
+            }
+        } else if ("SERIES".equals(type)) {
+            Series series = seriesMapper.selectById(objectId);
+            if (series == null || !user.getId().equals(series.getOwnerId())) {
+                throw new ContractException(ErrorCode.NOT_FOUND, "星册不存在或不属于你");
+            }
+            if (!"ACTIVE".equalsIgnoreCase(series.getStatus())) {
+                throw new ContractException(ErrorCode.CONFLICT, "只有已公开的星册可以推荐");
+            }
+        } else {
+            throw new ContractException(ErrorCode.VALIDATION_FAILED, "当前只支持推荐文章或星册");
         }
         if (contentMapper.findByGalaxyAndObject(galaxy.getId(), type, objectId) != null
                 || submissionMapper.findApproved(galaxy.getId(), type, objectId) != null) {
@@ -487,10 +592,531 @@ public class GalaxyService {
         submissionMapper.updateById(submission);
     }
 
+    public List<GalaxyContentSubmissionView> listPendingContentSubmissionsForManager(
+            CommunityUser user, String slug, int limit) {
+        Galaxy galaxy = requireGalaxy(slug);
+        requireManager(galaxy, user);
+        int effective = limit <= 0 ? 50 : Math.min(limit, 200);
+        return toSubmissionViews(
+                submissionMapper.listByGalaxyAndStatus(galaxy.getId(), "PENDING", effective), galaxy);
+    }
+
+    @Transactional
+    public void approveContentSubmissionForManager(CommunityUser user, String slug, String submissionId) {
+        Galaxy galaxy = requireGalaxy(slug);
+        requireManager(galaxy, user);
+        GalaxyContentSubmission submission = requirePendingSubmission(submissionId);
+        if (!galaxy.getId().equals(submission.getGalaxyId())) {
+            throw new ContractException(ErrorCode.NOT_FOUND);
+        }
+        approveContentSubmissionForAdmin(submissionId, user.getId());
+        notificationService.notifyGalaxyEvent(
+                submission.getSubmitterId(),
+                user.getId(),
+                "你推荐的作品已上架星系",
+                "你向星系「" + galaxy.getName() + "」推荐的作品已审核通过");
+    }
+
+    @Transactional
+    public void rejectContentSubmissionForManager(
+            CommunityUser user, String slug, String submissionId, String reason) {
+        Galaxy galaxy = requireGalaxy(slug);
+        requireManager(galaxy, user);
+        GalaxyContentSubmission submission = requirePendingSubmission(submissionId);
+        if (!galaxy.getId().equals(submission.getGalaxyId())) {
+            throw new ContractException(ErrorCode.NOT_FOUND);
+        }
+        rejectContentSubmissionForAdmin(submissionId, reason, user.getId());
+        notificationService.notifyGalaxyEvent(
+                submission.getSubmitterId(),
+                user.getId(),
+                "你推荐的作品未通过星系审核",
+                "你向星系「" + galaxy.getName() + "」推荐的作品未通过审核：" + trimToNull(reason));
+    }
+
     private void requireMember(Galaxy galaxy, CommunityUser user) {
         if (memberMapper.findByGalaxyAndUser(galaxy.getId(), user.getId()) == null) {
             throw new ContractException(ErrorCode.AUTH_FORBIDDEN, "只有星系成员可以推荐作品");
         }
+    }
+
+    private GalaxyMember requireManager(Galaxy galaxy, CommunityUser user) {
+        GalaxyMember member = memberMapper.findByGalaxyAndUser(galaxy.getId(), user.getId());
+        if (member == null
+                || (!"OWNER".equalsIgnoreCase(member.getRole())
+                        && !"ADMIN".equalsIgnoreCase(member.getRole()))) {
+            throw new ContractException(ErrorCode.AUTH_FORBIDDEN, "只有星系管理者可以执行此操作");
+        }
+        return member;
+    }
+
+    private GalaxyMember requireOwner(Galaxy galaxy, CommunityUser user) {
+        GalaxyMember member = memberMapper.findByGalaxyAndUser(galaxy.getId(), user.getId());
+        if (member == null || !"OWNER".equalsIgnoreCase(member.getRole())) {
+            throw new ContractException(ErrorCode.AUTH_FORBIDDEN, "只有星主可以执行此操作");
+        }
+        return member;
+    }
+
+    // ------------------------------------------------------------------
+    // 成员治理（角色变更 / 移除成员 / 转让星主）
+    // ------------------------------------------------------------------
+
+    @Transactional
+    public void updateMemberRoleForOwner(
+            CommunityUser user, String slug, String targetUserId, String newRole) {
+        Galaxy galaxy = requireGalaxy(slug);
+        requireOwner(galaxy, user);
+        if (user.getId().equals(targetUserId)) {
+            throw new ContractException(ErrorCode.CONFLICT, "不能修改自己的角色");
+        }
+        String normalized = trimRequired(newRole, "role").toUpperCase();
+        if (!"ADMIN".equals(normalized) && !"MEMBER".equals(normalized)) {
+            throw new FieldContractException("role", "角色仅支持 ADMIN 或 MEMBER");
+        }
+        GalaxyMember target = memberMapper.findByGalaxyAndUser(galaxy.getId(), targetUserId);
+        if (target == null) {
+            throw new ContractException(ErrorCode.NOT_FOUND, "该星友不是星系成员");
+        }
+        target.setRole(normalized);
+        memberMapper.updateById(target);
+        notificationService.notifyGalaxyEvent(
+                targetUserId,
+                user.getId(),
+                "你的星系角色已变更",
+                "你在星系「" + galaxy.getName() + "」中的角色已调整为"
+                        + ("ADMIN".equals(normalized) ? "管理员" : "普通成员"));
+    }
+
+    @Transactional
+    public void removeMemberForManager(CommunityUser user, String slug, String targetUserId) {
+        Galaxy galaxy = requireGalaxy(slug);
+        GalaxyMember actor = requireManager(galaxy, user);
+        if (user.getId().equals(targetUserId)) {
+            throw new ContractException(ErrorCode.CONFLICT, "不能移出自己，请使用退出星系");
+        }
+        GalaxyMember target = memberMapper.findByGalaxyAndUser(galaxy.getId(), targetUserId);
+        if (target == null) {
+            throw new ContractException(ErrorCode.NOT_FOUND, "该星友不是星系成员");
+        }
+        if ("OWNER".equalsIgnoreCase(target.getRole())) {
+            throw new ContractException(ErrorCode.AUTH_FORBIDDEN, "不能移出星主");
+        }
+        if (!"OWNER".equalsIgnoreCase(actor.getRole()) && "ADMIN".equalsIgnoreCase(target.getRole())) {
+            throw new ContractException(ErrorCode.AUTH_FORBIDDEN, "管理员不能移出其他管理员");
+        }
+        memberMapper.deleteById(target.getId());
+        notificationService.notifyGalaxyEvent(
+                targetUserId,
+                user.getId(),
+                "你已被移出星系",
+                "你已被移出星系「" + galaxy.getName() + "」");
+    }
+
+    @Transactional
+    public void transferOwner(CommunityUser user, String slug, String targetUserId) {
+        Galaxy galaxy = requireGalaxy(slug);
+        GalaxyMember currentOwner = requireOwner(galaxy, user);
+        if (user.getId().equals(targetUserId)) {
+            throw new ContractException(ErrorCode.CONFLICT, "不能转让给自己");
+        }
+        GalaxyMember target = memberMapper.findByGalaxyAndUser(galaxy.getId(), targetUserId);
+        if (target == null) {
+            throw new ContractException(ErrorCode.NOT_FOUND, "目标星友不是该星系成员");
+        }
+        target.setRole("OWNER");
+        memberMapper.updateById(target);
+        currentOwner.setRole("ADMIN");
+        memberMapper.updateById(currentOwner);
+        notificationService.notifyGalaxyEvent(
+                targetUserId,
+                user.getId(),
+                "你已成为星系新星主",
+                "你已接任星系「" + galaxy.getName() + "」的星主");
+    }
+
+    // ------------------------------------------------------------------
+    // 站内定向邀请（预留 LINK 站外链接扩展位）
+    // ------------------------------------------------------------------
+
+    public List<GalaxyInviteCandidateView> searchInviteCandidates(
+            CommunityUser user, String slug, String query, int limit) {
+        Galaxy galaxy = requireGalaxy(slug);
+        requireManager(galaxy, user);
+        String trimmed = trimToNull(query);
+        if (trimmed == null) {
+            return List.of();
+        }
+        int effective = limit <= 0 ? 10 : Math.min(limit, 20);
+        List<CommunityProfile> candidates =
+                profileMapper.searchDiscoverableByLatest(trimmed, effective * 2);
+        List<GalaxyInviteCandidateView> results = new ArrayList<>();
+        for (CommunityProfile profile : candidates) {
+            if (memberMapper.findByGalaxyAndUser(galaxy.getId(), profile.getUserId()) != null) {
+                continue;
+            }
+            results.add(GalaxyInviteCandidateView.builder()
+                    .userId(profile.getUserId())
+                    .username(profile.getUsername())
+                    .displayName(profile.getDisplayName())
+                    .avatar(ProfileSettingsSupport.resolveAvatar(profile))
+                    .build());
+            if (results.size() >= effective) {
+                break;
+            }
+        }
+        return results;
+    }
+
+    @Transactional
+    public GalaxyInviteView createDirectInvite(
+            CommunityUser user, String slug, String targetUsername, String note) {
+        Galaxy galaxy = requireGalaxy(slug);
+        requireManager(galaxy, user);
+        String username = trimRequired(targetUsername, "username");
+        CommunityProfile targetProfile = profileMapper.findByUsername(username);
+        if (targetProfile == null) {
+            throw new ContractException(ErrorCode.NOT_FOUND, "目标星友不存在");
+        }
+        if (memberMapper.findByGalaxyAndUser(galaxy.getId(), targetProfile.getUserId()) != null) {
+            throw new ContractException(ErrorCode.CONFLICT, "该星友已是星系成员");
+        }
+        GalaxyInvite existing = inviteMapper.findPendingDirect(galaxy.getId(), targetProfile.getUserId());
+        if (existing != null) {
+            return toInviteViews(List.of(existing), Map.of(galaxy.getId(), galaxy)).get(0);
+        }
+        String trimmedNote = trimToNull(note);
+        if (trimmedNote != null && trimmedNote.length() > 300) {
+            throw new FieldContractException("note", "邀请附言不能超过 300 字");
+        }
+        GalaxyInvite invite = new GalaxyInvite();
+        invite.setId(TokenSupport.newId());
+        invite.setGalaxyId(galaxy.getId());
+        invite.setInviterId(user.getId());
+        invite.setInviteType("DIRECT");
+        invite.setInviteeUserId(targetProfile.getUserId());
+        invite.setNote(trimmedNote);
+        invite.setMaxUses(1);
+        invite.setUsedCount(0);
+        invite.setStatus("PENDING");
+        invite.setCreatedAt(Instant.now());
+        inviteMapper.insert(invite);
+
+        String body = trimmedNote == null
+                ? "邀请你加入星系「" + galaxy.getName() + "」"
+                : "邀请你加入星系「" + galaxy.getName() + "」：" + trimmedNote;
+        notificationService.notifyGalaxyEvent(
+                targetProfile.getUserId(),
+                user.getId(),
+                "收到星系加入邀请",
+                body);
+        return toInviteViews(List.of(invite), Map.of(galaxy.getId(), galaxy)).get(0);
+    }
+
+    public List<GalaxyInviteView> listInvitesForManager(CommunityUser user, String slug, int limit) {
+        Galaxy galaxy = requireGalaxy(slug);
+        requireManager(galaxy, user);
+        int effective = limit <= 0 ? 50 : Math.min(limit, 100);
+        return toInviteViews(
+                inviteMapper.listByGalaxy(galaxy.getId(), effective),
+                Map.of(galaxy.getId(), galaxy));
+    }
+
+    @Transactional
+    public void revokeInviteForManager(CommunityUser user, String slug, String inviteId) {
+        Galaxy galaxy = requireGalaxy(slug);
+        requireManager(galaxy, user);
+        GalaxyInvite invite = inviteMapper.selectById(inviteId);
+        if (invite == null || !galaxy.getId().equals(invite.getGalaxyId())) {
+            throw new ContractException(ErrorCode.NOT_FOUND);
+        }
+        if (!"PENDING".equals(invite.getStatus())) {
+            throw new ContractException(ErrorCode.CONFLICT, "该邀请已处理，无法撤销");
+        }
+        invite.setStatus("REVOKED");
+        invite.setResolvedAt(Instant.now());
+        inviteMapper.updateById(invite);
+    }
+
+    public List<GalaxyInviteView> listMyPendingInvites(CommunityUser user, int limit) {
+        int effective = limit <= 0 ? 20 : Math.min(limit, 50);
+        List<GalaxyInvite> rows = inviteMapper.listPendingForInvitee(user.getId(), effective);
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        List<String> galaxyIds = rows.stream().map(GalaxyInvite::getGalaxyId).distinct().toList();
+        Map<String, Galaxy> galaxies = new HashMap<>();
+        for (Galaxy g : galaxyMapper.selectBatchIds(galaxyIds)) {
+            if (g != null) galaxies.putIfAbsent(g.getId(), g);
+        }
+        return toInviteViews(rows, galaxies);
+    }
+
+    @Transactional
+    public GalaxyView acceptInvite(CommunityUser user, String inviteId) {
+        GalaxyInvite invite = inviteMapper.selectById(inviteId);
+        if (invite == null || !user.getId().equals(invite.getInviteeUserId())) {
+            throw new ContractException(ErrorCode.NOT_FOUND);
+        }
+        if (!"PENDING".equals(invite.getStatus())) {
+            throw new ContractException(ErrorCode.CONFLICT, "该邀请已失效");
+        }
+        if (invite.getExpiresAt() != null && invite.getExpiresAt().isBefore(Instant.now())) {
+            invite.setStatus("EXPIRED");
+            invite.setResolvedAt(Instant.now());
+            inviteMapper.updateById(invite);
+            throw new ContractException(ErrorCode.CONFLICT, "该邀请已过期");
+        }
+        Galaxy galaxy = galaxyMapper.selectById(invite.getGalaxyId());
+        if (galaxy == null) {
+            throw new ContractException(ErrorCode.NOT_FOUND);
+        }
+        GalaxyView view = joinDirect(user, galaxy);
+        invite.setUsedCount((invite.getUsedCount() == null ? 0 : invite.getUsedCount()) + 1);
+        invite.setStatus("ACCEPTED");
+        invite.setResolvedAt(Instant.now());
+        inviteMapper.updateById(invite);
+        return view;
+    }
+
+    @Transactional
+    public void declineInvite(CommunityUser user, String inviteId) {
+        GalaxyInvite invite = inviteMapper.selectById(inviteId);
+        if (invite == null || !user.getId().equals(invite.getInviteeUserId())) {
+            throw new ContractException(ErrorCode.NOT_FOUND);
+        }
+        if (!"PENDING".equals(invite.getStatus())) {
+            throw new ContractException(ErrorCode.CONFLICT, "该邀请已失效");
+        }
+        invite.setStatus("DECLINED");
+        invite.setResolvedAt(Instant.now());
+        inviteMapper.updateById(invite);
+    }
+
+    // ------------------------------------------------------------------
+    // 社区建系申请（有条件的普通星友提交 + 平台后台审批）
+    // ------------------------------------------------------------------
+
+    private static final int REQUIRED_PUBLISHED_ARTICLES_FOR_GALAXY = 1;
+
+    public GalaxyCreationEligibilityView getCreationEligibility(CommunityUser user) {
+        long publishedCount = articleMapper.countPublishedByOwner(user.getId());
+        boolean eligible = publishedCount >= REQUIRED_PUBLISHED_ARTICLES_FOR_GALAXY;
+        return GalaxyCreationEligibilityView.builder()
+                .eligible(eligible)
+                .publishedArticleCount(publishedCount)
+                .requiredPublishedArticles(REQUIRED_PUBLISHED_ARTICLES_FOR_GALAXY)
+                .reason(eligible ? null : "至少公开发布 " + REQUIRED_PUBLISHED_ARTICLES_FOR_GALAXY + " 篇文章后可申请创建星系")
+                .build();
+    }
+
+    @Transactional
+    public GalaxyCreationApplicationView submitCreationApplication(
+            CommunityUser user, Map<String, Object> body) {
+        GalaxyCreationEligibilityView eligibility = getCreationEligibility(user);
+        if (!eligibility.eligible()) {
+            throw new ContractException(ErrorCode.AUTH_FORBIDDEN, eligibility.reason());
+        }
+        if (body == null) {
+            throw new ContractException(ErrorCode.VALIDATION_FAILED, "请填写建系申请信息");
+        }
+        String name = trimRequired(String.valueOf(body.getOrDefault("name", "")), "name");
+        if (name.length() > 64) {
+            throw new FieldContractException("name", "星系名称不能超过 64 字");
+        }
+        String slug = trimRequired(String.valueOf(body.getOrDefault("slug", "")), "slug").toLowerCase();
+        if (!slug.matches("^[a-z0-9]+(?:-[a-z0-9]+)*$") || slug.length() > 64) {
+            throw new FieldContractException("slug", "星系别名仅支持小写字母、数字和连字符");
+        }
+        if (galaxyMapper.findBySlug(slug) != null || applicationMapper.findPendingBySlug(slug) != null) {
+            throw new ContractException(ErrorCode.CONFLICT, "该星系别名已被占用或正在审核中");
+        }
+        String reason = trimRequired(String.valueOf(body.getOrDefault("reason", "")), "reason");
+        if (reason.length() > 500) {
+            throw new FieldContractException("reason", "申请理由不能超过 500 字");
+        }
+        String description = body.get("description") == null
+                ? null
+                : trimToNull(String.valueOf(body.get("description")));
+        if (description != null && description.length() > 512) {
+            throw new FieldContractException("description", "简介不能超过 512 字");
+        }
+        String coverUrl = body.get("coverUrl") == null
+                ? null
+                : trimToNull(String.valueOf(body.get("coverUrl")));
+        String joinMode = body.get("joinMode") == null
+                ? "OPEN"
+                : String.valueOf(body.get("joinMode")).trim().toUpperCase();
+        if (!"OPEN".equals(joinMode) && !"APPROVAL".equals(joinMode)) {
+            throw new FieldContractException("joinMode", "入群模式无效");
+        }
+
+        GalaxyCreationApplication app = new GalaxyCreationApplication();
+        app.setId(TokenSupport.newId());
+        app.setApplicantId(user.getId());
+        app.setName(name);
+        app.setSlug(slug);
+        app.setDescription(description);
+        app.setCoverUrl(coverUrl);
+        app.setJoinMode(joinMode);
+        app.setReason(reason);
+        app.setStatus("PENDING");
+        app.setCreatedAt(Instant.now());
+        applicationMapper.insert(app);
+        return toApplicationViews(List.of(app)).get(0);
+    }
+
+    public List<GalaxyCreationApplicationView> listMyCreationApplications(CommunityUser user, int limit) {
+        int effective = limit <= 0 ? 20 : Math.min(limit, 50);
+        return toApplicationViews(applicationMapper.listByApplicant(user.getId(), effective));
+    }
+
+    public List<GalaxyCreationApplicationView> listPendingCreationApplicationsForAdmin(int limit) {
+        int effective = limit <= 0 ? 50 : Math.min(limit, 200);
+        return toApplicationViews(applicationMapper.listByStatus("PENDING", effective));
+    }
+
+    @Transactional
+    public void approveCreationApplicationForAdmin(String applicationId, String operatorId) {
+        GalaxyCreationApplication app = applicationMapper.selectById(applicationId);
+        if (app == null || !"PENDING".equals(app.getStatus())) {
+            throw new ContractException(ErrorCode.NOT_FOUND);
+        }
+        if (galaxyMapper.findBySlug(app.getSlug()) != null) {
+            throw new ContractException(ErrorCode.CONFLICT, "星系别名已被占用");
+        }
+        Galaxy galaxy = new Galaxy();
+        galaxy.setId(TokenSupport.newId());
+        galaxy.setSeedKey(app.getSlug());
+        galaxy.setSlug(app.getSlug());
+        galaxy.setName(app.getName());
+        galaxy.setOfficial(false);
+        galaxy.setDescription(app.getDescription());
+        galaxy.setCoverUrl(app.getCoverUrl());
+        galaxy.setJoinMode(app.getJoinMode());
+        galaxyMapper.insert(galaxy);
+
+        GalaxyMember owner = new GalaxyMember();
+        owner.setId(TokenSupport.newId());
+        owner.setGalaxyId(galaxy.getId());
+        owner.setUserId(app.getApplicantId());
+        owner.setRole("OWNER");
+        owner.setJoinedAt(Instant.now());
+        memberMapper.insert(owner);
+
+        app.setStatus("APPROVED");
+        app.setCreatedGalaxyId(galaxy.getId());
+        app.setResolvedBy(operatorId);
+        app.setResolvedAt(Instant.now());
+        applicationMapper.updateById(app);
+
+        notificationService.notifyGalaxyEvent(
+                app.getApplicantId(),
+                null,
+                "你的建系申请已通过",
+                "你申请创建的星系「" + galaxy.getName() + "」已开通，你已成为星主");
+    }
+
+    @Transactional
+    public void rejectCreationApplicationForAdmin(
+            String applicationId, String reason, String operatorId) {
+        GalaxyCreationApplication app = applicationMapper.selectById(applicationId);
+        if (app == null || !"PENDING".equals(app.getStatus())) {
+            throw new ContractException(ErrorCode.NOT_FOUND);
+        }
+        String trimmed = trimRequired(reason, "reason");
+        if (trimmed.length() > 200) {
+            throw new FieldContractException("reason", "拒绝理由不能超过 200 字");
+        }
+        app.setStatus("REJECTED");
+        app.setRejectReason(trimmed);
+        app.setResolvedBy(operatorId);
+        app.setResolvedAt(Instant.now());
+        applicationMapper.updateById(app);
+
+        notificationService.notifyGalaxyEvent(
+                app.getApplicantId(),
+                null,
+                "你的建系申请未通过",
+                "你申请创建的星系「" + app.getName() + "」未通过审核：" + trimmed);
+    }
+
+    private List<GalaxyInviteView> toInviteViews(
+            List<GalaxyInvite> rows, Map<String, Galaxy> galaxies) {
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        List<String> userIds = new ArrayList<>();
+        for (GalaxyInvite row : rows) {
+            if (row.getInviterId() != null) userIds.add(row.getInviterId());
+            if (row.getInviteeUserId() != null) userIds.add(row.getInviteeUserId());
+        }
+        Map<String, CommunityProfile> profiles = new HashMap<>();
+        List<String> distinct = userIds.stream().distinct().toList();
+        if (!distinct.isEmpty()) {
+            for (CommunityProfile p : profileMapper.findByUserIds(distinct)) {
+                profiles.putIfAbsent(p.getUserId(), p);
+            }
+        }
+        List<GalaxyInviteView> views = new ArrayList<>();
+        for (GalaxyInvite row : rows) {
+            Galaxy g = galaxies.get(row.getGalaxyId());
+            CommunityProfile inviter = profiles.get(row.getInviterId());
+            CommunityProfile invitee = row.getInviteeUserId() == null ? null : profiles.get(row.getInviteeUserId());
+            views.add(GalaxyInviteView.builder()
+                    .id(row.getId())
+                    .galaxyId(row.getGalaxyId())
+                    .galaxySlug(g == null ? null : g.getSlug())
+                    .galaxyName(g == null ? null : g.getName())
+                    .inviteType(row.getInviteType())
+                    .inviterUserId(row.getInviterId())
+                    .inviterUsername(inviter == null ? null : inviter.getUsername())
+                    .inviterDisplayName(inviter == null ? null : inviter.getDisplayName())
+                    .inviterAvatar(ProfileSettingsSupport.resolveAvatar(inviter))
+                    .inviteeUserId(row.getInviteeUserId())
+                    .inviteeUsername(invitee == null ? null : invitee.getUsername())
+                    .inviteeDisplayName(invitee == null ? null : invitee.getDisplayName())
+                    .inviteeAvatar(ProfileSettingsSupport.resolveAvatar(invitee))
+                    .note(row.getNote())
+                    .status(row.getStatus())
+                    .createdAt(row.getCreatedAt())
+                    .expiresAt(row.getExpiresAt())
+                    .resolvedAt(row.getResolvedAt())
+                    .build());
+        }
+        return views;
+    }
+
+    private List<GalaxyCreationApplicationView> toApplicationViews(List<GalaxyCreationApplication> rows) {
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        List<String> applicantIds = rows.stream().map(GalaxyCreationApplication::getApplicantId).distinct().toList();
+        Map<String, CommunityProfile> profiles = new HashMap<>();
+        for (CommunityProfile p : profileMapper.findByUserIds(applicantIds)) {
+            profiles.putIfAbsent(p.getUserId(), p);
+        }
+        return rows.stream().map(app -> {
+            CommunityProfile profile = profiles.get(app.getApplicantId());
+            return GalaxyCreationApplicationView.builder()
+                    .id(app.getId())
+                    .applicantId(app.getApplicantId())
+                    .applicantUsername(profile == null ? null : profile.getUsername())
+                    .applicantDisplayName(profile == null ? null : profile.getDisplayName())
+                    .applicantAvatar(ProfileSettingsSupport.resolveAvatar(profile))
+                    .name(app.getName())
+                    .slug(app.getSlug())
+                    .description(app.getDescription())
+                    .coverUrl(app.getCoverUrl())
+                    .joinMode(app.getJoinMode())
+                    .reason(app.getReason())
+                    .status(app.getStatus())
+                    .rejectReason(app.getRejectReason())
+                    .createdGalaxyId(app.getCreatedGalaxyId())
+                    .createdAt(app.getCreatedAt())
+                    .resolvedAt(app.getResolvedAt())
+                    .build();
+        }).toList();
     }
 
     private GalaxyContentSubmission requirePendingSubmission(String submissionId) {
@@ -658,6 +1284,57 @@ public class GalaxyService {
         return toView(galaxy);
     }
 
+    @Transactional
+    public GalaxyView updateForManager(CommunityUser user, String slug, Map<String, Object> body) {
+        Galaxy galaxy = requireGalaxy(slug);
+        requireManager(galaxy, user);
+        if (body == null || body.isEmpty()) {
+            return getBySlug(slug);
+        }
+        UpdateWrapper<Galaxy> update = new UpdateWrapper<Galaxy>().eq("id", galaxy.getId());
+        boolean hasUpdate = false;
+        if (body.containsKey("name")) {
+            update.set("name", trimRequired(String.valueOf(body.get("name")), "name"));
+            hasUpdate = true;
+        }
+        if (body.containsKey("joinMode")) {
+            String joinMode = String.valueOf(body.get("joinMode")).trim().toUpperCase();
+            if (!"OPEN".equals(joinMode) && !"APPROVAL".equals(joinMode)) {
+                throw new FieldContractException("joinMode", "入群模式无效");
+            }
+            update.set("join_mode", joinMode);
+            hasUpdate = true;
+        }
+        if (body.containsKey("description")) {
+            Object raw = body.get("description");
+            String description = raw == null ? null : trimToNull(String.valueOf(raw));
+            if ("null".equals(description)) {
+                description = null;
+            }
+            if (description != null && description.length() > 512) {
+                throw new FieldContractException("description", "简介不能超过 512 字");
+            }
+            update.set("description", description);
+            hasUpdate = true;
+        }
+        if (body.containsKey("coverUrl")) {
+            Object raw = body.get("coverUrl");
+            String coverUrl = raw == null ? null : trimToNull(String.valueOf(raw));
+            if ("null".equals(coverUrl)) {
+                coverUrl = null;
+            }
+            if (coverUrl != null && coverUrl.length() > 512) {
+                throw new FieldContractException("coverUrl", "封面地址不能超过 512 字");
+            }
+            update.set("cover_url", coverUrl);
+            hasUpdate = true;
+        }
+        if (hasUpdate) {
+            galaxyMapper.update(null, update);
+        }
+        return getBySlug(slug);
+    }
+
     private Galaxy requireGalaxy(String slug) {
         Galaxy galaxy = galaxyMapper.findBySlug(slug);
         if (galaxy == null) {
@@ -673,6 +1350,7 @@ public class GalaxyService {
                 .displayName(profile == null ? null : profile.getDisplayName())
                 .role(member.getRole())
                 .joinedAt(member.getJoinedAt())
+                .avatar(ProfileSettingsSupport.resolveAvatar(profile))
                 .build();
     }
 
@@ -733,7 +1411,28 @@ public class GalaxyService {
                 .build();
     }
 
+    private List<GalaxyJoinRequestView> toJoinRequestViews(List<GalaxyJoinRequest> rows, Galaxy galaxy) {
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        List<String> userIds = rows.stream().map(GalaxyJoinRequest::getUserId).distinct().toList();
+        Map<String, CommunityProfile> profiles = new HashMap<>();
+        if (!userIds.isEmpty()) {
+            for (CommunityProfile profile : profileMapper.findByUserIds(userIds)) {
+                profiles.putIfAbsent(profile.getUserId(), profile);
+            }
+        }
+        return rows.stream()
+                .map(request -> toJoinRequestView(request, galaxy, profiles.get(request.getUserId())))
+                .toList();
+    }
+
     private GalaxyJoinRequestView toJoinRequestView(GalaxyJoinRequest request, Galaxy galaxy) {
+        return toJoinRequestView(request, galaxy, null);
+    }
+
+    private GalaxyJoinRequestView toJoinRequestView(
+            GalaxyJoinRequest request, Galaxy galaxy, CommunityProfile profile) {
         return GalaxyJoinRequestView.builder()
                 .id(request.getId())
                 .galaxyId(galaxy.getId())
@@ -742,6 +1441,10 @@ public class GalaxyService {
                 .message(request.getMessage())
                 .status(request.getStatus())
                 .createdAt(request.getCreatedAt())
+                .applicantUserId(request.getUserId())
+                .applicantUsername(profile == null ? null : profile.getUsername())
+                .applicantDisplayName(profile == null ? null : profile.getDisplayName())
+                .applicantAvatar(ProfileSettingsSupport.resolveAvatar(profile))
                 .build();
     }
 

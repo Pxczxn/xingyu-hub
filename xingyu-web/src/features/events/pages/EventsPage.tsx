@@ -12,8 +12,7 @@ import {
 } from "@/api/events/events.types";
 import { ArchetypeFrame, FeedRow } from "@/components/layout";
 import { PageState } from "@/components/shared/PageState";
-import { PageHero } from "@/components/shared/PageHero";
-import { IllustrationSlot, LostOrbit } from "@/components/shared/illustrations";
+import { DiscoverFrame } from "@/features/discover/components/DiscoverFrame";
 import { Button } from "@/components/ui/button";
 import { EventDateBlock } from "../components/EventDateBlock";
 import { cn } from "@/lib/cn";
@@ -203,47 +202,69 @@ export function EventsPage({ now = Date.now() }: { now?: number } = {}) {
     (event) => isEventEnded(event, now) !== true && !isFutureStart(event, now),
   );
 
-  if (state.kind === "loading") return <PageState kind="loading" />;
-
   const hasEvents = state.kind === "ready" && events.length > 0;
   const shiftMonth = (delta: number) =>
     setCalendarDate((date) => new Date(date.getFullYear(), date.getMonth() + delta, 1));
 
+  const [selectedDate, setSelectedDate] = useState<{ key: string; label: string } | null>(null);
+
+  const handleDateClick = (date: Date) => {
+    const dateKey = dayKey(date);
+    if (selectedDate?.key === dateKey) {
+      setSelectedDate(null);
+      return;
+    }
+    const label = new Intl.DateTimeFormat("zh-CN", {
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    }).format(date);
+    setSelectedDate({ key: dateKey, label });
+  };
+
+  const visibleLive = selectedDate
+    ? live.filter((event) => cstDayKey(event.startsAt) === selectedDate.key)
+    : live;
+  const visibleUpcoming = selectedDate
+    ? upcoming.filter((event) => cstDayKey(event.startsAt) === selectedDate.key)
+    : upcoming;
+  const visibleEnded = selectedDate
+    ? ended.filter((event) => cstDayKey(event.startsAt) === selectedDate.key)
+    : ended;
+  const totalMatched = visibleLive.length + visibleUpcoming.length + visibleEnded.length;
+
   return (
-    <ArchetypeFrame
-      skeleton="SK2"
-      header="banner"
-      density="compact"
-      headerSlot={
-        <PageHero
-          eyebrow="EVENTS"
-          title="社区活动"
-          description="探索正在进行的活动，和同好一起参与创作。"
-          illustration={
-            <IllustrationSlot id="hero" fallback={<LostOrbit className="h-full w-full" />} />
-          }
-        />
-      }
-      /*
-       * 右轨只在真有活动时出现：日历的用处是把列表上的日期映射到月历，没有列表时
-       * 它只是一片没有标记的格子。「即将开始」同理会退化成一句「暂无」，与空态
-       * 重复。无 rail 时 frame 自动退回单列（`SOLO.SK2`）。
-       */
-      rail={
-        hasEvents ? (
-          <EventsRail
-            monthTitle={monthTitle}
-            monthDays={monthDays}
-            month={calendarDate.getMonth()}
-            eventDays={eventDays}
-            upcoming={upcoming}
-            now={now}
-            onShiftMonth={shiftMonth}
-          />
-        ) : null
-      }
-      railLabel="活动侧栏"
+    <DiscoverFrame
+      title="社区活动"
+      description="探索正在进行的活动，和同好一起参与创作。"
+      contentClassName="mt-[10px]"
     >
+      {state.kind === "loading" ? (
+        <PageState kind="loading" />
+      ) : (
+        <ArchetypeFrame
+          skeleton="SK2"
+          header="shell"
+          density="compact"
+          rail={
+            hasEvents ? (
+              <EventsRail
+                monthTitle={monthTitle}
+                monthDays={monthDays}
+                month={calendarDate.getMonth()}
+                eventDays={eventDays}
+                ended={visibleEnded}
+                onShiftMonth={shiftMonth}
+                onDateClick={handleDateClick}
+                selectedDate={selectedDate}
+                totalMatched={totalMatched}
+                onClearDate={() => setSelectedDate(null)}
+              />
+            ) : null
+          }
+          railLabel="活动侧栏"
+          railClassName="lg:top-[calc(var(--shell-header-height)+var(--discover-tabs-height,2.6875rem)+10px)]"
+        >
       {state.kind === "error" ? (
         <>
           <PageState
@@ -265,70 +286,123 @@ export function EventsPage({ now = Date.now() }: { now?: number } = {}) {
         />
       ) : (
         <>
-          {/*
-            首行是「焦点行」而不是「焦点卡」。D=紧 的判据是「无逐项卡面」，
-            所以它和下面的行共用同一条发丝线骨架，只靠**更大的日期块 + 倒计时 +
-            主按钮**表达优先级；再给它套一张卡面就等于在这一页里混进第二种行制
-            （B §7 R3）。
-
-            The server's own first still-open row is the feature — not a client
-            re-rank. An ended event must never be the hero, so the live set drives
-            this.
-          */}
-          {live.length > 0 ? <EventRow event={live[0]} now={now} featured /> : null}
-
-          <section aria-labelledby="events-live">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
-              <h2 id="events-live" className="section-heading">
-                进行中的活动
-              </h2>
-              <span className="text-meta tabular-nums text-muted-foreground">
-                共 {live.length} 场
+        <div className="rounded-card border border-border/70 bg-card p-5 shadow-sm">
+          {selectedDate ? (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-accent-line/60 bg-accent-soft/50 px-3.5 py-2 text-meta">
+              <span className="text-foreground">
+                当前筛选：<strong className="font-medium">{selectedDate.label}</strong>
               </span>
+              <button
+                type="button"
+                onClick={() => setSelectedDate(null)}
+                className="focus-ring rounded-sm font-medium text-accent-strong hover:underline"
+              >
+                显示全部
+              </button>
             </div>
-            {live.length === 0 ? (
-              <p className="mt-3 text-meta text-muted-foreground">当前没有进行中的活动。</p>
-            ) : (
-              <ul aria-label="活动列表" className="mt-1 flex flex-col">
-                {live.map((event) => (
-                  <EventRow key={event.id} event={event} now={now} />
-                ))}
-              </ul>
-            )}
-          </section>
-
-          {/*
-            Ended events stay browsable as history, but are visibly separated
-            from what a reader can still join. The layout doc calls this bucket
-            "P3, 去饱和" — and the desaturation is done by MOVING THE TEXTURE, not
-            by lowering opacity: the date block drops its gold (`muted`) and the
-            status chip goes grey, while every word keeps full contrast.
-
-            The stagger restarts at 0 rather than continuing from the live list.
-            They are two independent lists, and a reader who scrolls down to the
-            ended block should watch it fill in — not catch the tail of an
-            animation that started above the fold.
-          */}
-          {ended.length > 0 ? (
-            <section aria-labelledby="events-ended">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
-                <h2 id="events-ended" className="section-heading">
-                  已结束
-                </h2>
-                <span className="text-meta tabular-nums text-muted-foreground">
-                  共 {ended.length} 场
-                </span>
-              </div>
-              <ul aria-label="已结束的活动列表" className="mt-1 flex flex-col">
-                {ended.map((event) => (
-                  <EventRow key={event.id} event={event} now={now} />
-                ))}
-              </ul>
-            </section>
           ) : null}
+
+          {selectedDate && totalMatched === 0 ? (
+            <div className="py-10 text-center">
+              <p className="text-body font-medium text-foreground">
+                {selectedDate.label} 当天无活动
+              </p>
+              <p className="mt-1 text-meta text-muted-foreground">
+                试试选择日历上高亮的日期，或返回查看全部活动。
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="mt-4"
+                onClick={() => setSelectedDate(null)}
+              >
+                查看全部活动
+              </Button>
+            </div>
+          ) : (
+            <>
+              <section aria-labelledby="events-live">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 border-b border-border/50 pb-3">
+                  <h2 id="events-live" className="section-heading">
+                    进行中的活动
+                  </h2>
+                  <span className="text-meta tabular-nums text-muted-foreground">
+                    共 {visibleLive.length} 场
+                  </span>
+                </div>
+                {visibleLive.length === 0 ? (
+                  <p className="mt-3 text-meta text-muted-foreground">
+                    {selectedDate ? "当天没有进行中的活动。" : "当前没有进行中的活动。"}
+                  </p>
+                ) : (
+                  <ul aria-label="活动列表" className="mt-3 flex flex-col">
+                    {visibleLive.map((event, index) => (
+                      <EventRow
+                        key={event.id}
+                        event={event}
+                        now={now}
+                        featured={index === 0}
+                        id={`event-${event.id}`}
+                      />
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              <section className="mt-6 border-t border-border/50 pt-6">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
+                  <h2 className="section-heading">即将开始</h2>
+                  {visibleUpcoming.length > 0 ? (
+                    <span className="text-meta tabular-nums text-muted-foreground">
+                      共 {visibleUpcoming.length} 场
+                    </span>
+                  ) : null}
+                </div>
+                {visibleUpcoming.length === 0 ? (
+                  <p className="mt-2 text-meta text-muted-foreground">
+                    {selectedDate ? "当天没有即将开始的活动。" : "暂无即将开始的活动。"}
+                  </p>
+                ) : (
+                  <ul className="mt-4 flex flex-col gap-3">
+                    {visibleUpcoming.map((event) => (
+                      <li
+                        key={event.id}
+                        className="flex items-start gap-3 rounded-lg border border-border/60 bg-background p-4 shadow-sm transition-colors hover:border-accent-line/60 hover:bg-surface-sunken/30"
+                      >
+                        <time className="shrink-0 text-meta tabular-nums text-muted-foreground">
+                          {formatEventDay(event.startsAt) ?? "待定"}
+                        </time>
+                        <div className="min-w-0 flex-1">
+                          <Link
+                            to={`/events/${encodeURIComponent(event.id)}`}
+                            className="focus-ring block font-medium text-foreground transition-colors hover:text-accent-strong"
+                          >
+                            {event.title}
+                          </Link>
+                          <p className="mt-0.5 text-meta text-muted-foreground">
+                            {statusLabel(event, now)}
+                          </p>
+                        </div>
+                        <Link
+                          to={`/events/${encodeURIComponent(event.id)}`}
+                          className="focus-ring shrink-0 rounded border border-accent-line/60 bg-accent-soft px-3 py-1.5 text-meta font-medium text-accent-strong transition-colors hover:bg-accent/30"
+                        >
+                          查看详情
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            </>
+          )}
+        </div>
         </>
       )}
     </ArchetypeFrame>
+      )}
+    </DiscoverFrame>
   );
 }
 
@@ -345,10 +419,12 @@ function EventRow({
   event,
   now,
   featured = false,
+  id,
 }: {
   event: EventView;
   now: number;
   featured?: boolean;
+  id?: string;
 }) {
   const day = formatEventDay(event.startsAt);
   const ended = isEventEnded(event, now) === true;
@@ -360,7 +436,8 @@ function EventRow({
 
   return (
     <FeedRow
-      as={featured ? "article" : "li"}
+      as="li"
+      id={id}
       meta={
         <>
           <span
@@ -375,7 +452,12 @@ function EventRow({
           </span>
           <Link
             to={`/events/${encodeURIComponent(event.id)}`}
-            className="focus-ring rounded-md border border-input px-3 py-1.5 text-meta text-foreground transition-colors hover:bg-surface-sunken"
+            className={cn(
+              "focus-ring rounded-md px-3 py-1.5 text-meta font-medium transition-colors",
+              featured && event.submissionOpen && !ended
+                ? "bg-primary text-primary-foreground hover:bg-primary-hover"
+                : "border border-input text-foreground hover:bg-surface-sunken",
+            )}
           >
             {featured ? (event.submissionOpen && !ended ? "立即参与" : "查看活动") : cta}
           </Link>
@@ -388,7 +470,12 @@ function EventRow({
       }
     >
       <h3 className="truncate text-h3 text-primary">
-        {event.title}
+        <Link
+          to={`/events/${encodeURIComponent(event.id)}`}
+          className="focus-ring hover:text-accent-strong hover:underline"
+        >
+          {event.title}
+        </Link>
       </h3>
       <p className="mt-0.5 line-clamp-2 text-meta text-muted-foreground">
         {event.body?.trim() || (featured ? "活动说明将在详情页中展示。" : "活动详情将在进入活动后展示。")}
@@ -430,19 +517,28 @@ function EventsRail({
   monthDays,
   month,
   eventDays,
-  upcoming,
-  now,
+  ended,
   onShiftMonth,
+  onDateClick,
+  selectedDate,
+  totalMatched,
+  onClearDate,
 }: {
   monthTitle: string;
   monthDays: Date[];
   /** 当前月的 `getMonth()`，用于把跨月补齐的格子压暗。 */
   month: number;
   eventDays: Set<string>;
-  upcoming: EventView[];
-  now: number;
+  ended: EventView[];
   onShiftMonth: (delta: number) => void;
+  onDateClick: (date: Date) => void;
+  selectedDate: { key: string; label: string } | null;
+  totalMatched: number;
+  onClearDate: () => void;
 }) {
+  const [showAllEnded, setShowAllEnded] = useState(false);
+  const endedVisible = showAllEnded ? ended : ended.slice(0, 6);
+
   return (
     <div className="flex flex-col gap-4">
       <section aria-label="活动日历" className="rounded-card border border-border/70 bg-card p-4">
@@ -503,58 +599,93 @@ function EventsRail({
             // the month the browser is currently in — an off-by-one would
             // mark the wrong square, which is why the key is built the
             // same way on both sides rather than from getDate().
-            const marked = inMonth && eventDays.has(dayKey(day));
+            const key = dayKey(day);
+            const marked = inMonth && eventDays.has(key);
+            const isSelected = selectedDate?.key === key;
             return (
-              <span
+              <button
+                type="button"
                 key={day.toISOString()}
+                onClick={() => onDateClick(day)}
                 data-event={marked ? "true" : undefined}
-                aria-label={marked ? `${day.getDate()} 日有活动` : undefined}
+                aria-pressed={isSelected}
+                aria-label={marked ? `${day.getDate()} 日有活动` : `${day.getDate()} 日`}
                 className={cn(
-                  "grid h-7 place-items-center rounded text-meta",
-                  !inMonth && "text-muted-foreground/40",
-                  inMonth && !marked && "text-foreground",
-                  marked && "bg-accent/20 font-semibold text-accent-strong",
+                  "focus-ring grid h-7 cursor-pointer place-items-center rounded text-meta transition-colors",
+                  isSelected
+                    ? "bg-primary font-semibold text-primary-foreground"
+                    : !inMonth
+                      ? "text-muted-foreground/40 hover:bg-surface-sunken/50"
+                      : marked
+                        ? "bg-accent/20 font-semibold text-accent-strong hover:bg-accent/30"
+                        : "text-foreground hover:bg-surface-sunken/50",
                 )}
               >
                 {day.getDate()}
-              </span>
+              </button>
             );
           })}
         </div>
+        {selectedDate ? (
+          <div className="mt-3 flex items-center justify-between gap-2 border-t border-border/50 pt-2.5 text-caption">
+            <span className="text-foreground-soft">
+              {totalMatched === 0
+                ? `${selectedDate.label} 当天无活动`
+                : `${selectedDate.label} · ${totalMatched} 场活动`}
+            </span>
+            <button
+              type="button"
+              onClick={onClearDate}
+              className="focus-ring shrink-0 rounded-sm font-medium text-accent-strong hover:underline"
+            >
+              {totalMatched === 0 ? "清除" : "显示全部"}
+            </button>
+          </div>
+        ) : null}
       </section>
 
       <section className="rounded-card border border-border/70 bg-card p-4">
-        <h2 className="section-heading">即将开始</h2>
-        {upcoming.length === 0 ? (
-          <p className="mt-2 text-meta text-muted-foreground">暂无即将开始的活动。</p>
+        <div className="flex items-baseline justify-between gap-2 border-b border-border/50 pb-3">
+          <h2 className="section-heading">已结束</h2>
+          {ended.length > 0 ? (
+            <span className="text-caption tabular-nums text-muted-foreground">
+              {ended.length} 场
+            </span>
+          ) : null}
+        </div>
+        {ended.length === 0 ? (
+          <p className="pt-3 text-meta text-muted-foreground">
+            {selectedDate ? "当天无已结束活动。" : "暂无已结束的活动记录。"}
+          </p>
         ) : (
-          /*
-            All three lines sit at `text-meta` and are told apart by weight
-            and colour instead of by size. A rail has no room for a fourth type
-            step, and shrinking the date and the status to 12px and 10px — which
-            is what this row used to do — made the two facts a reader is actually
-            scanning for the hardest things to read.
-          */
-          <ul className="mt-2 flex flex-col gap-2">
-            {upcoming.slice(0, 3).map((event) => (
-              <li key={event.id}>
-                <Link
-                  to={`/events/${encodeURIComponent(event.id)}`}
-                  className="focus-ring flex items-start gap-2 rounded-md p-1.5 transition-colors hover:bg-surface-sunken"
-                >
-                  <time className="shrink-0 text-meta tabular-nums text-muted-foreground">
-                    {formatEventDay(event.startsAt) ?? "待定"}
-                  </time>
-                  <span className="min-w-0">
-                    <span className="block truncate text-meta font-medium text-foreground">
+          <>
+            <ul className="mt-2.5 flex flex-col gap-1.5">
+              {endedVisible.map((event) => (
+                <li key={event.id} id={`event-${event.id}`}>
+                  <Link
+                    to={`/events/${encodeURIComponent(event.id)}`}
+                    className="focus-ring flex items-baseline gap-2.5 rounded-md px-2 py-1.5 transition-colors hover:bg-surface-sunken"
+                  >
+                    <time className="shrink-0 text-caption tabular-nums text-muted-foreground">
+                      {formatEventDay(event.startsAt) ?? "待定"}
+                    </time>
+                    <span className="min-w-0 flex-1 truncate text-meta font-medium text-foreground">
                       {event.title}
                     </span>
-                    <span className="text-meta text-muted-foreground">{statusLabel(event, now)}</span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            {ended.length > 6 ? (
+              <button
+                type="button"
+                onClick={() => setShowAllEnded((prev) => !prev)}
+                className="focus-ring mt-3 w-full rounded-md border border-border/60 py-1.5 text-center text-caption text-foreground-soft transition-colors hover:bg-surface-sunken hover:text-foreground"
+              >
+                {showAllEnded ? "收起" : `展开全部 ${ended.length} 场`}
+              </button>
+            ) : null}
+          </>
         )}
       </section>
     </div>

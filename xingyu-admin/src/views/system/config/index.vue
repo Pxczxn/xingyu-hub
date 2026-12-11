@@ -1,14 +1,14 @@
 <template>
   <div class="system-workspace page-container page-container--scroll">
     <header class="admin-page-heading">
-      <div><p class="admin-page-heading__kicker">PLATFORM SETTINGS</p><h1>系统配置</h1><span class="admin-page-heading__description">集中管理站点、注册、登录、存储和消息服务配置。</span></div>
+      <div><p class="admin-page-heading__kicker">PLATFORM SETTINGS</p><h1>基础与安全</h1><span class="admin-page-heading__description">集中管理站点、注册、登录、存储和消息服务配置。</span></div>
       <div class="admin-page-heading__actions"><n-button secondary @click="handleRefresh">刷新缓存</n-button><n-button type="primary" :loading="saving" @click="handleSave">保存配置</n-button></div>
     </header>
     <n-card class="config-card">
       <!-- 顶部操作栏 -->
       <!-- Tab 导航 -->
       <n-tabs v-model:value="activeTab" type="line" animated @update:value="handleTabChange">
-        <n-tab-pane v-for="group in configGroups" :key="group.groupCode" :name="group.groupCode" :tab="group.groupName">
+        <n-tab-pane v-for="group in visibleConfigGroups" :key="group.groupCode" :name="group.groupCode" :tab="group.groupName">
           <div class="config-content">
             <!-- 系统配置 -->
             <template v-if="group.groupCode === 'system'">
@@ -159,65 +159,57 @@
 
             <!-- 邮件配置 -->
             <template v-else-if="group.groupCode === 'email'">
-              <n-alert type="info" style="margin-bottom: 16px" :bordered="false">
-                SMTP 配置同时用于管理端与社区（邮箱验证、密码重置）。下方「邮件模板」中验证码类用于管理端，带链接的模板用于社区。
+              <n-alert type="info" class="email-lead" :bordered="false">
+                SMTP 同时用于管理端与社区。正文按场景分组，保存时一并写入。
               </n-alert>
-              <n-form :model="configs.email" label-placement="left" label-width="120">
-                <n-form-item label="启用邮件">
-                  <n-switch v-model:value="configs.email.enabled" />
-                </n-form-item>
-                <n-form-item label="SMTP服务器">
-                  <n-input v-model:value="configs.email.host" placeholder="如: smtp.qq.com" />
-                </n-form-item>
-                <n-form-item label="端口">
-                  <n-input-number v-model:value="configs.email.port" :min="1" :max="65535" />
-                </n-form-item>
-                <n-form-item label="用户名">
-                  <n-input v-model:value="configs.email.username" placeholder="发件人邮箱" />
-                </n-form-item>
-                <n-form-item label="密码/授权码">
-                  <n-input v-model:value="configs.email.password" type="password" show-password-on="click" placeholder="邮箱密码或授权码" />
-                </n-form-item>
-                <n-form-item label="发件人名称">
-                  <n-input v-model:value="configs.email.fromName" placeholder="显示的发件人名称" />
-                </n-form-item>
-                <n-form-item label="SSL加密">
-                  <n-switch v-model:value="configs.email.ssl" />
-                </n-form-item>
-                <n-divider />
-                <n-form-item label="测试邮件">
-                  <n-input-group>
-                    <n-input v-model:value="testEmailAddress" placeholder="输入收件人邮箱" style="width: 280px" />
-                    <n-button type="primary" @click="handleTestEmail" :loading="emailTesting" :disabled="!configs.email.enabled">
-                      发送测试邮件
-                    </n-button>
-                  </n-input-group>
-                </n-form-item>
-              </n-form>
-            </template>
+              <div class="email-config">
+                <n-card size="small" title="发信通道">
+                  <n-form :model="configs.email" label-placement="left" label-width="120">
+                    <n-form-item label="启用邮件">
+                      <n-switch v-model:value="configs.email.enabled" />
+                    </n-form-item>
+                    <n-form-item label="SMTP服务器">
+                      <n-input v-model:value="configs.email.host" placeholder="如: smtp.qq.com" />
+                    </n-form-item>
+                    <n-form-item label="端口">
+                      <n-input-number v-model:value="configs.email.port" :min="1" :max="65535" />
+                    </n-form-item>
+                    <n-form-item label="用户名">
+                      <n-input v-model:value="configs.email.username" placeholder="发件人邮箱" />
+                    </n-form-item>
+                    <n-form-item label="密码/授权码">
+                      <n-input v-model:value="configs.email.password" type="password" show-password-on="click" placeholder="邮箱密码或授权码" />
+                    </n-form-item>
+                    <n-form-item label="发件人名称">
+                      <n-input v-model:value="configs.email.fromName" placeholder="显示的发件人名称" />
+                    </n-form-item>
+                    <n-form-item label="SSL加密">
+                      <n-switch v-model:value="configs.email.ssl" />
+                    </n-form-item>
+                    <n-form-item label="测试邮件">
+                      <n-input-group>
+                        <n-input v-model:value="testEmailAddress" placeholder="输入收件人邮箱" />
+                        <n-button type="primary" @click="handleTestEmail" :loading="emailTesting" :disabled="!configs.email.enabled">
+                          发送测试邮件
+                        </n-button>
+                      </n-input-group>
+                    </n-form-item>
+                  </n-form>
+                </n-card>
 
-            <!-- 邮件模板 -->
-            <template v-else-if="group.groupCode === 'emailTemplate'">
-              <n-alert type="info" style="margin-bottom: 16px" :bordered="false">
-                验证码类模板用于管理端；带链接的模板用于社区邮箱验证与密码重置。
-              </n-alert>
-              <n-form :model="configs.emailTemplate" label-placement="top">
-                <n-form-item label="验证码邮件模板">
-                  <n-input v-model:value="configs.emailTemplate.verifyCode" type="textarea" :rows="3" placeholder="支持变量: {code}, {expire}" />
-                </n-form-item>
-                <n-form-item label="重置密码邮件模板（验证码）">
-                  <n-input v-model:value="configs.emailTemplate.resetPassword" type="textarea" :rows="3" placeholder="支持变量: {code}, {expire}" />
-                </n-form-item>
-                <n-form-item label="社区邮箱验证模板">
-                  <n-input v-model:value="configs.emailTemplate.verifyEmail" type="textarea" :rows="3" placeholder="支持变量: {link}, {siteName}" />
-                </n-form-item>
-                <n-form-item label="社区密码重置模板">
-                  <n-input v-model:value="configs.emailTemplate.passwordResetLink" type="textarea" :rows="3" placeholder="支持变量: {link}, {siteName}" />
-                </n-form-item>
-                <n-form-item label="欢迎邮件模板">
-                  <n-input v-model:value="configs.emailTemplate.welcome" type="textarea" :rows="3" placeholder="支持变量: {siteName}, {username}" />
-                </n-form-item>
-              </n-form>
+                <n-card size="small" title="邮件正文">
+                  <ul class="email-template-list">
+                    <li v-for="group in emailTemplateGroups" :key="group.id">
+                      <div class="email-template-copy">
+                        <strong>{{ group.title }}</strong>
+                        <span>{{ group.hint }}</span>
+                        <p>{{ previewEmailTemplate(group.keys[0]) }}</p>
+                      </div>
+                      <n-button size="small" @click="emailTemplateGroup = group.id">编辑</n-button>
+                    </li>
+                  </ul>
+                </n-card>
+              </div>
             </template>
 
             <!-- 短信配置 -->
@@ -933,6 +925,51 @@
       </n-tabs>
     </n-card>
 
+    <n-modal
+      :show="emailTemplateGroup !== null"
+      :mask-closable="false"
+      :auto-focus="false"
+      @update:show="onEmailTemplateModalShow"
+    >
+      <div v-if="activeEmailTemplateGroup" class="email-modal">
+        <header class="email-modal__head">
+          <div>
+            <p>邮件正文</p>
+            <h2>{{ activeEmailTemplateGroup.title }}</h2>
+          </div>
+          <n-button quaternary circle size="small" @click="onEmailTemplateModalShow(false)">
+            <template #icon><n-icon><CloseOutline /></n-icon></template>
+          </n-button>
+        </header>
+        <article v-for="field in activeEmailTemplateGroup.fields" :key="field.key" class="email-modal__block">
+          <div class="email-modal__block-head">
+            <h3>{{ field.label }}</h3>
+            <n-button text size="tiny" @click="resetEmailTemplateField(field)">恢复默认</n-button>
+          </div>
+          <div v-if="field.expireKey" class="email-modal__expire">
+            <label>有效期</label>
+            <n-input-number
+              v-model:value="configs.emailTemplate[field.expireKey]"
+              :min="field.expireMin"
+              :max="field.expireMax"
+              :step="1"
+            />
+            <span>{{ field.expireUnit }}</span>
+          </div>
+          <n-input
+            v-model:value="configs.emailTemplate[field.key]"
+            type="textarea"
+            :rows="field.rows"
+            :placeholder="field.placeholder"
+          />
+        </article>
+        <footer class="email-modal__foot">
+          <n-button @click="onEmailTemplateModalShow(false)">取消</n-button>
+          <n-button type="primary" @click="onEmailTemplateModalShow(false)">完成</n-button>
+        </footer>
+      </div>
+    </n-modal>
+
     <!-- 短信记录模态框 -->
     <n-modal v-model:show="showSmsLogsModal" preset="card" title="短信发送记录" style="width: 800px">
       <n-space vertical>
@@ -988,7 +1025,80 @@ const route = useRoute()
 
 // 配置分组列表
 const configGroups = ref<SysConfigGroup[]>([])
+const visibleConfigGroups = computed(() =>
+  configGroups.value.filter((group) => group.groupCode !== 'emailTemplate')
+)
 const activeTab = ref('system')
+type EmailTemplateGroupId = 'otp' | 'account' | 'security'
+const emailTemplateGroup = ref<EmailTemplateGroupId | null>(null)
+const EMAIL_TEMPLATE_DEFAULTS = {
+  verifyCode: '您的验证码是：{验证码}，有效期{有效期}分钟。',
+  resetPassword: '您正在重置密码，验证码：{验证码}，有效期{有效期}分钟。',
+  verifyEmail: '请点击链接完成邮箱验证：{链接}',
+  passwordResetLink: '请点击链接设置新密码：{链接}',
+  welcome: '欢迎注册{站点名称}，您的账号已创建成功。',
+  emailChangeAlert:
+    '有人申请将{站点名称}账号的登录邮箱改为 {新邮箱}。若非本人操作，请点击链接报告异常并冻结本次申请：{链接}。若是你本人的操作，可忽略此邮件。',
+  accountDeactivation: '您正在停用账号，验证码：{验证码}，有效期{有效期}分钟。若非本人操作请忽略此邮件。',
+  verifyCodeExpireMinutes: 5,
+  resetPasswordExpireMinutes: 5,
+  accountDeactivationExpireMinutes: 15,
+  verifyEmailExpireHours: 24,
+  passwordResetLinkExpireHours: 1,
+  emailChangeAlertExpireHours: 24
+}
+const emailTemplateGroups = [
+  {
+    id: 'otp' as const,
+    title: '验证码',
+    hint: '2 封 · 管理端登录与重置密码',
+    keys: ['verifyCode', 'resetPassword'],
+    fields: [
+      { key: 'verifyCode', label: '验证码', rows: 4, placeholder: '变量: {验证码}, {有效期}', expireKey: 'verifyCodeExpireMinutes', expireUnit: '分钟', expireMin: 1, expireMax: 120 },
+      { key: 'resetPassword', label: '重置密码', rows: 4, placeholder: '变量: {验证码}, {有效期}', expireKey: 'resetPasswordExpireMinutes', expireUnit: '分钟', expireMin: 1, expireMax: 120 }
+    ]
+  },
+  {
+    id: 'account' as const,
+    title: '社区账号',
+    hint: '3 封 · 注册验证、找回密码、欢迎',
+    keys: ['verifyEmail', 'passwordResetLink', 'welcome'],
+    fields: [
+      { key: 'verifyEmail', label: '邮箱验证', rows: 4, placeholder: '变量: {链接}, {站点名称}', expireKey: 'verifyEmailExpireHours', expireUnit: '小时', expireMin: 1, expireMax: 72 },
+      { key: 'passwordResetLink', label: '密码重置', rows: 4, placeholder: '变量: {链接}, {站点名称}', expireKey: 'passwordResetLinkExpireHours', expireUnit: '小时', expireMin: 1, expireMax: 72 },
+      { key: 'welcome', label: '欢迎邮件', rows: 3, placeholder: '变量: {站点名称}, {用户名}' }
+    ]
+  },
+  {
+    id: 'security' as const,
+    title: '安全通知',
+    hint: '2 封 · 换绑告警与账号停用',
+    keys: ['emailChangeAlert', 'accountDeactivation'],
+    fields: [
+      { key: 'emailChangeAlert', label: '邮箱换绑告警', rows: 5, placeholder: '变量: {站点名称}, {新邮箱}, {链接}', expireKey: 'emailChangeAlertExpireHours', expireUnit: '小时', expireMin: 1, expireMax: 72 },
+      { key: 'accountDeactivation', label: '账号停用验证码', rows: 4, placeholder: '变量: {验证码}, {有效期}', expireKey: 'accountDeactivationExpireMinutes', expireUnit: '分钟', expireMin: 1, expireMax: 120 }
+    ]
+  }
+]
+const activeEmailTemplateGroup = computed(() =>
+  emailTemplateGroups.find((group) => group.id === emailTemplateGroup.value) ?? null
+)
+function previewEmailTemplate(key: string) {
+  const text = String(configs.emailTemplate[key] || '').replace(/\s+/g, ' ').trim()
+  if (!text) return '尚未填写'
+  return text.length > 48 ? `${text.slice(0, 48)}…` : text
+}
+function resetEmailTemplateField(field: { key: string; expireKey?: string }) {
+  const fallback = EMAIL_TEMPLATE_DEFAULTS[field.key as keyof typeof EMAIL_TEMPLATE_DEFAULTS]
+  if (fallback !== undefined) configs.emailTemplate[field.key] = fallback
+  if (field.expireKey) {
+    const expireFallback = EMAIL_TEMPLATE_DEFAULTS[field.expireKey as keyof typeof EMAIL_TEMPLATE_DEFAULTS]
+    if (expireFallback !== undefined) configs.emailTemplate[field.expireKey] = expireFallback
+  }
+}
+function onEmailTemplateModalShow(show: boolean) {
+  if (!show) emailTemplateGroup.value = null
+}
 const activePushTab = ref('dingtalk')
 const saving = ref(false)
 
@@ -999,7 +1109,7 @@ const configs = reactive<Record<string, any>>({
   login: { captchaEnabled: false, captchaType: 'image', maxRetryCount: 5, lockTime: 30, rememberMe: true, singleLogin: false },
   password: { minLength: 6, maxLength: 20, requireUppercase: false, requireLowercase: false, requireNumber: false, requireSpecial: false, expireDays: 0 },
   email: { host: '', port: 465, username: '', password: '', fromName: '', ssl: true, enabled: false },
-  emailTemplate: { verifyCode: '', resetPassword: '', verifyEmail: '', passwordResetLink: '', welcome: '' },
+  emailTemplate: { ...EMAIL_TEMPLATE_DEFAULTS },
   sms: { provider: 'console', accessKeyId: '', accessKeySecret: '', signName: '', tencentAppId: '', templateVerifyCode: '', templateResetPassword: '', templateNotice: '', enabled: false },
   smsTemplate: { verifyCode: '', resetPassword: '', notification: '' },
   storage: {
@@ -1621,9 +1731,10 @@ async function loadGroups() {
     configGroups.value = await configGroupApi.list()
     if (configGroups.value.length > 0) {
       const requestedTab = typeof route.query.tab === 'string' ? route.query.tab : ''
-      activeTab.value = configGroups.value.some(group => group.groupCode === requestedTab)
-        ? requestedTab
-        : configGroups.value[0].groupCode
+      const resolvedTab = requestedTab === 'emailTemplate' ? 'email' : requestedTab
+      activeTab.value = visibleConfigGroups.value.some(group => group.groupCode === resolvedTab)
+        ? resolvedTab
+        : visibleConfigGroups.value[0]?.groupCode || configGroups.value[0].groupCode
       await loadConfig(activeTab.value)
     }
   } catch (error) {
@@ -1645,6 +1756,31 @@ function deepMergeReactive(target: any, source: any): void {
   }
 }
 
+function applyEmailTemplateDefaults() {
+  for (const [key, value] of Object.entries(EMAIL_TEMPLATE_DEFAULTS)) {
+    if (!configs.emailTemplate[key]) {
+      configs.emailTemplate[key] = value
+    }
+  }
+  const rewrites: [string, string][] = [
+    ['{code}', '{验证码}'],
+    ['{expire}', '{有效期}'],
+    ['{link}', '{链接}'],
+    ['{siteName}', '{站点名称}'],
+    ['{newEmail}', '{新邮箱}'],
+    ['{username}', '{用户名}']
+  ]
+  for (const key of Object.keys(configs.emailTemplate)) {
+    const text = configs.emailTemplate[key]
+    if (typeof text !== 'string') continue
+    let next = text
+    for (const [from, to] of rewrites) {
+      if (next.includes(from)) next = next.replaceAll(from, to)
+    }
+    configs.emailTemplate[key] = next
+  }
+}
+
 // 加载指定分组配置
 async function loadConfig(groupCode: string) {
   try {
@@ -1656,6 +1792,11 @@ async function loadConfig(groupCode: string) {
         configs[groupCode] = {}
       }
       deepMergeReactive(configs[groupCode], value)
+    }
+
+    if (groupCode === 'email') {
+      await loadConfig('emailTemplate')
+      applyEmailTemplateDefaults()
     }
 
     // 如果是公众号配置，自动获取当前菜单
@@ -1676,7 +1817,12 @@ async function handleTabChange(tab: string) {
 async function handleSave() {
   saving.value = true
   try {
-    await configGroupApi.save(activeTab.value, configs[activeTab.value])
+    if (activeTab.value === 'email') {
+      await configGroupApi.save('email', configs.email)
+      await configGroupApi.save('emailTemplate', configs.emailTemplate)
+    } else {
+      await configGroupApi.save(activeTab.value, configs[activeTab.value])
+    }
     message.success('保存成功')
 
     if (activeTab.value === 'security') {
@@ -1754,10 +1900,181 @@ async function loadWechatMpMenu() {
 }
 </script>
 
+<style>
+.system-workspace.page-container--scroll > .config-card {
+  flex: none;
+  min-height: auto;
+  height: auto;
+  overflow: visible;
+}
+</style>
+
 <style scoped>
 .config-card {
-  flex: 1;
-  min-height: 0;
+  flex: none;
+  height: auto;
+  overflow: visible;
+}
+
+.email-lead {
+  margin-bottom: 16px;
+}
+
+.email-config {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.85fr);
+  align-items: start;
+  gap: 16px;
+  padding-bottom: 24px;
+
+  :deep(.n-card) {
+    height: 100%;
+  }
+
+  :deep(.n-form) {
+    max-width: none;
+  }
+
+  :deep(.n-input),
+  :deep(.n-input-number),
+  :deep(.n-input-group) {
+    max-width: none;
+    width: 100%;
+  }
+}
+
+@media (max-width: 960px) {
+  .email-config {
+    grid-template-columns: 1fr;
+  }
+}
+
+.email-group-hint {
+  margin: 0 0 12px;
+  color: #768297;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.email-template-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.email-template-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid #f0ece5;
+}
+
+.email-template-list li:first-child {
+  padding-top: 0;
+}
+
+.email-template-list li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.email-template-copy strong {
+  display: block;
+  font-size: 14px;
+}
+
+.email-template-copy span {
+  display: block;
+  margin-top: 2px;
+  color: #8a93a3;
+  font-size: 12px;
+}
+
+.email-template-copy p {
+  margin: 6px 0 0;
+  overflow: hidden;
+  color: #5b6575;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.email-modal {
+  width: min(560px, calc(100vw - 32px));
+  padding: 22px 24px 18px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 24px 64px rgb(24 43 76 / 0.18);
+}
+
+.email-modal__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.email-modal__head p {
+  margin: 0;
+  color: #e7893f;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.email-modal__head h2 {
+  margin: 4px 0 0;
+  color: #182b4c;
+  font-size: 22px;
+  line-height: 1.2;
+}
+
+.email-modal__block {
+  margin-top: 16px;
+  padding: 14px 14px 12px;
+  border: 1px solid #e8edf4;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.email-modal__block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.email-modal__block-head h3 {
+  margin: 0;
+  color: #182b4c;
+  font-size: 14px;
+}
+
+.email-modal__expire {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  color: #53627b;
+  font-size: 13px;
+}
+
+.email-modal__expire :deep(.n-input-number) {
+  max-width: 120px;
+}
+
+.email-modal__block :deep(.n-input) {
+  max-width: none;
+}
+
+.email-modal__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
 }
 
 .config-content {

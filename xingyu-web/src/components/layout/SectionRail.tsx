@@ -3,13 +3,6 @@ import { useId } from "react";
 import { cn } from "@/lib/cn";
 
 /*
- * `tabIndex` on the rail is deliberate and is what A §5 asks for: a scrollable
- * pane must be reachable from the keyboard (the rule cannot see that the
- * element scrolls). Same ruling, same disable, as DiscoverReadingPanel.tsx:251.
- */
-/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- Keyboard access to the scrollable rail. */
-
-/*
  * SectionRail — the sticky side rail.
  *
  * BELONGS TO: SK1 阅读栏 / SK3 控制台 / SK6 信息流 (the trailing 220–300 rail)
@@ -17,15 +10,19 @@ import { cn } from "@/lib/cn";
  * AXIS: R = 错 — this is the "main column + side track" rhythm that breaks a
  * single vertical column.
  *
- * Presentational only: it owns stickiness, scrolling and the landmark, never
- * content. The headless `<h2>` exists so the rail is announced by name
- * (A §5: side rails must be semanticised) without inventing a visible title
- * that every caller would then have to suppress.
+ * Presentational only: it owns stickiness and the landmark, never content.
+ * The headless `<h2>` exists so the rail is announced by name (A §5: side
+ * rails must be semanticised) without inventing a visible title that every
+ * caller would then have to suppress.
  *
- * `self-start` and the bounded `max-h` are load-bearing and were measured as
- * failures on the mailbox split pane: a stretched grid item sizes to its
- * neighbour, so the rail grows with the content instead of scrolling, and the
- * sticky offset then never engages.
+ * `self-start` is load-bearing: a stretched grid item sizes to its neighbour,
+ * so the rail grows with the feed and sticky has no travel. It must size to
+ * its own content. There is no nested `overflow-y: auto` — the page scrollbar
+ * is the only scroller.
+ *
+ * Sticky `top` matches `#main.content-shell`'s `md:py-8` (2rem). `header + 1rem`
+ * is tighter than the in-flow offset, so the rail climbs toward the header on
+ * the first scroll.
  */
 export type SectionRailProps = {
   /** Landmark name. Rendered as a visually hidden `<h2>`. */
@@ -40,11 +37,9 @@ export function SectionRail({ label, children, className }: SectionRailProps) {
   return (
     <aside
       aria-labelledby={headingId}
-      tabIndex={0}
       className={cn(
-        "focus-ring min-w-0 rounded-card",
-        "lg:sticky lg:top-[calc(var(--shell-header-height)+1rem)] lg:self-start",
-        "lg:max-h-[calc(100vh-var(--shell-header-height)-2rem)] lg:overflow-y-auto lg:pr-1",
+        "min-w-0 rounded-card [overflow-anchor:none] scrollbar-none",
+        "lg:sticky lg:top-[calc(var(--shell-header-height)+1rem)] lg:max-h-[calc(100vh-var(--shell-header-height)-2rem)] lg:overflow-y-auto lg:self-start",
         className,
       )}
     >

@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
+  ArrowLeft,
   CalendarClock,
   CheckCircle2,
   Clock3,
-  FileText,
   PenLine,
   Sparkles,
-  UsersRound,
 } from "lucide-react";
 import { ApiError } from "@/api/client";
 import { eventsApi } from "@/api/events/events.api";
@@ -22,7 +21,6 @@ import {
   type EventView,
 } from "@/api/events/events.types";
 import { ArchetypeFrame } from "@/components/layout";
-import { PageMasthead } from "@/components/shared/PageMasthead";
 import { PageState } from "@/components/shared/PageState";
 import { EventDateBlock } from "../components/EventDateBlock";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -203,122 +201,76 @@ export function EventDetailPage() {
 
   return (
     <ArchetypeFrame
-      skeleton="SK1"
+      skeleton="SK2"
       header="line"
-      density="loose"
-      rail={<EventDetailRail event={event} ended={ended} canSubmit={canSubmit} />}
-      /* landmark 名与右轨里两块卡的标题（参与方式 / 投稿须知）都不同名。 */
+      density="compact"
+      rail={
+        <EventDetailRail
+          event={event}
+          ended={ended}
+          canSubmit={canSubmit}
+          isAuthenticated={isAuthenticated}
+          registered={registered === true}
+          registrationBusy={registrationBusy}
+          onRegister={() => void onRegister()}
+          onCancelRegistration={() => void onCancelRegistration()}
+        />
+      }
       railLabel="活动侧栏"
       headerSlot={
-        <div className="flex flex-col gap-4">
-          <Link
-            to="/events"
-            className="focus-ring self-start rounded-sm text-meta text-accent-strong hover:underline"
-          >
-            返回活动广场
-          </Link>
-
-          {/*
-            H=线：标题是页面唯一的 h1，动作挂在同一条阅读线的尾端（`PageMasthead`
-            的 actions 槽），描述就是活动说明——它既是「这是什么活动」，也是正文
-            之前的 lede，因此不再在正文里重复一遍。
-          */}
-          <PageMasthead
-            eyebrow="社区活动"
-            title={event.title}
-            description={event.body?.trim() || "主办方暂未提供详细说明。"}
-            actions={
-              <>
-                {canSubmit ? (
-                  /*
-                    `buttonVariants({ variant: "accent" })` instead of a
-                    hand-written class string. The inline version carried no
-                    height, so this link and the two real <Button>s sitting
-                    beside it disagreed about how tall a control is — `h-9` is
-                    the answer and it only comes from the variant. It also
-                    brings the focus ring.
-                  */
-                  <Link
-                    to={`/events/${encodeURIComponent(event.id)}/submit`}
-                    className={cn(buttonVariants({ variant: "accent" }))}
-                  >
-                    提交作品
-                  </Link>
-                ) : null}
-
-                {/* Registration is a separate action, and only meaningful for a
-                    signed-in user on an event that has not ended. An ended event
-                    keeps no write affordance at all — the server rejects it. */}
-                {isAuthenticated && !ended ? (
-                  registered ? (
-                    <Button
-                      variant="outline"
-                      disabled={registrationBusy}
-                      onClick={() => void onCancelRegistration()}
-                    >
-                      {registrationBusy ? "处理中…" : "已报名 · 取消报名"}
-                    </Button>
-                  ) : (
-                    <Button
-                      variant="outline"
-                      disabled={registrationBusy}
-                      onClick={() => void onRegister()}
-                    >
-                      {registrationBusy ? "处理中…" : "报名参加"}
-                    </Button>
-                  )
-                ) : null}
-
-                {/* 「登录后参与」is an invitation to act; an ended event must not
-                    offer it, or it would imply the event is still joinable. */}
-                {!isAuthenticated && !ended ? (
-                  <Link
-                    to={`/login?returnTo=${encodeURIComponent(`/events/${event.id}`)}`}
-                    className={cn(buttonVariants({ variant: "outline" }))}
-                  >
-                    登录后参与
-                  </Link>
-                ) : null}
-              </>
-            }
-          />
-
-          {/*
-            日期块 + 状态 + 时间窗：与广场行同一个 `EventDateBlock`，同一个理由
-            （这是读者到达这一页要回答的第一个问题：还赶得上吗、要不要报名）。
-            它原来是标题下一行 12px 灰字，在一张以「还能不能参加」为目的的页面上
-            把那两个事实压成了最难读的东西。H=线 只是「页头没有面」，不是「页头
-            没有信息」。
-          */}
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-            <EventDateBlock startsAt={event.startsAt} size="large" muted={ended} />
-            <div className="flex min-w-0 flex-col gap-1.5">
-              <span className="self-start rounded border border-accent-line/60 bg-accent-soft px-1.5 py-0.5 text-[length:var(--type-caption)] font-medium text-accent-strong">
-                {ended ? "已结束" : event.submissionOpen ? "开放投稿" : "暂未开放投稿"}
-              </span>
-              <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-meta">
-                <span className="flex items-center gap-1 text-foreground-soft">
-                  <CalendarClock className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                  {event.startsAt ? `开始：${formatEventDateTime(event.startsAt)}` : "开始时间待公布"}
-                </span>
-                <span className="flex items-center gap-1">
-                  <Clock3 className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                  {countdown ? (
-                    <span className="font-medium text-accent-strong">
-                      距离结束 {countdown}
-                    </span>
-                  ) : (
-                    <span className="text-muted-foreground">
-                      {ended ? "活动已结束" : "结束时间待公布"}
-                    </span>
-                  )}
-                </span>
-              </p>
-            </div>
-          </div>
-        </div>
+        <Link
+          to="/events"
+          className="focus-ring -ml-2 inline-flex items-center gap-1.5 self-start rounded-md px-2 py-1 text-meta text-muted-foreground transition-colors hover:bg-surface-sunken hover:text-foreground"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
+          返回活动广场
+        </Link>
       }
     >
+      <section
+        aria-labelledby="event-nameplate"
+        className="rounded-card border border-border bg-card p-6 shadow-card"
+      >
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
+          <EventDateBlock startsAt={event.startsAt} size="large" muted={ended} />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="rounded border border-accent-line/60 bg-accent-soft px-2 py-0.5 text-[length:var(--type-caption)] font-medium text-accent-strong">
+                {ended ? "已结束" : event.submissionOpen ? "开放投稿" : "暂未开放投稿"}
+              </span>
+              {countdown ? (
+                <span className="inline-flex items-center gap-1 text-caption font-medium text-accent-strong">
+                  <Clock3 className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                  距离结束 {countdown}
+                </span>
+              ) : null}
+            </div>
+
+            <h1 id="event-nameplate" className="mt-2.5 text-h1 text-primary">
+              {event.title}
+            </h1>
+
+            <p className="mt-3 whitespace-pre-wrap text-body leading-7 text-foreground-soft">
+              {event.body?.trim() || "主办方暂未提供详细说明。"}
+            </p>
+
+            <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border/50 pt-3 text-meta text-muted-foreground">
+              <span className="flex items-center gap-1.5 text-foreground-soft">
+                <CalendarClock className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                {event.startsAt ? `开始：${formatEventDateTime(event.startsAt)}` : "开始时间待公布"}
+              </span>
+              <span>
+                {event.endsAt
+                  ? `结束：${formatEventDateTime(event.endsAt)}`
+                  : ended
+                    ? "活动已结束"
+                    : "结束时间待公布"}
+              </span>
+            </p>
+          </div>
+        </div>
+      </section>
+
       {actionError ? (
         <p role="alert" className="text-sm text-destructive">
           {actionError}
@@ -326,43 +278,34 @@ export function EventDetailPage() {
       ) : null}
 
       <section
-        aria-labelledby="event-detail-info"
-        className="rounded-card border border-border/70 bg-card p-5"
-      >
-        <h2 id="event-detail-info" className="section-heading flex items-center gap-1.5">
-          <FileText className="h-4 w-4" aria-hidden />
-          活动说明
-        </h2>
-        <dl className="mt-3 grid gap-3 sm:grid-cols-2">
-          <Meta label="开始时间" value={formatEventDateTime(event.startsAt) ?? "待公布"} />
-          <Meta label="结束时间" value={formatEventDateTime(event.endsAt) ?? "待公布"} />
-          <Meta
-            label="投稿状态"
-            value={ended ? "活动已结束" : event.submissionOpen ? "开放中" : "暂未开放投稿"}
-          />
-          <Meta label="参与方式" value="提交已发布的内容即可参与" />
-        </dl>
-      </section>
-
-      <section
         aria-labelledby="event-detail-submissions"
-        className="rounded-card border border-border/70 bg-card p-5"
+        className="rounded-card border border-border/70 bg-card p-6"
       >
-        <h2 id="event-detail-submissions" className="section-heading flex items-center gap-1.5">
-          <PenLine className="h-4 w-4" aria-hidden />
-          活动投稿
-        </h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border/50 pb-3">
+          <h2 id="event-detail-submissions" className="section-heading flex items-center gap-1.5">
+            <PenLine className="h-4 w-4" aria-hidden />
+            活动投稿
+          </h2>
+          {submissions.length > 0 ? (
+            <span className="text-caption tabular-nums text-muted-foreground">
+              共 {submissions.length} 篇
+            </span>
+          ) : null}
+        </div>
         {submissions.length === 0 ? (
-          /*
-            `text-meta`, matching the two empty-list lines on the plaza. They
-            are the same thing — a sentence standing in for a list that has
-            nothing in it — and they used to differ by one pixel, 14 here and
-            13 there, which is the kind of gap nobody can name and everybody
-            can see once the two pages are open side by side.
-          */
-          <p className="mt-3 text-meta text-muted-foreground">
-            暂无通过审核的投稿。投稿需要经过审核后才会公示。
-          </p>
+          <div className="py-6 text-center">
+            <p className="text-meta text-muted-foreground">
+              暂无通过审核的投稿。投稿需要经过审核后才会公示。
+            </p>
+            {canSubmit ? (
+              <Link
+                to={`/events/${encodeURIComponent(event.id)}/submit`}
+                className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mt-3")}
+              >
+                成为第一位投稿者
+              </Link>
+            ) : null}
+          </div>
         ) : (
           /*
             The rows rise in on their own delays, like the plaza lists. This
@@ -430,73 +373,133 @@ function EventDetailRail({
   event,
   ended,
   canSubmit,
+  isAuthenticated,
+  registered,
+  registrationBusy,
+  onRegister,
+  onCancelRegistration,
 }: {
   event: EventView;
   ended: boolean;
   canSubmit: boolean;
+  isAuthenticated: boolean;
+  registered: boolean;
+  registrationBusy: boolean;
+  onRegister: () => void;
+  onCancelRegistration: () => void;
 }) {
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       <section
-        aria-labelledby="event-detail-rules"
-        className="rounded-card border border-border/70 bg-card p-4"
+        aria-labelledby="event-detail-actions"
+        className="rounded-card border border-border bg-card p-4 shadow-card"
       >
-        <h2 id="event-detail-rules" className="section-heading flex items-center gap-1.5">
-          <Sparkles className="h-4 w-4" aria-hidden />
-          {ended ? "参与方式（活动规则）" : "参与方式"}
+        <h2 id="event-detail-actions" className="text-h3 font-semibold text-primary">
+          活动参与
         </h2>
-        {/* Kept as the historical rule set for an ended event, but demoted
-            from an instruction to a record: no imperative verbs, and no
-            「去投稿」entry. */}
-        <ol className="mt-3 flex list-none flex-col gap-2 p-0 text-meta text-muted-foreground">
-          <li>1. 选择自己已发布的文章、系列或动态</li>
-          <li>2. 填写投稿说明后提交</li>
-          <li>3. 在「我的活动」查看投稿进度</li>
-        </ol>
-        {ended ? (
-          <p className="mt-3 text-meta text-muted-foreground">
-            活动已结束，以上为本次活动当时的参与规则。
-          </p>
-        ) : null}
-        <div className="mt-3 flex flex-col gap-2">
-          {canSubmit ? (
-            <Link
-              to={`/events/${encodeURIComponent(event.id)}/submit`}
-              className={cn(buttonVariants({ variant: "outline" }))}
-            >
-              去投稿
-            </Link>
+        <dl className="mt-2.5 flex flex-col gap-1.5 text-meta">
+          <Meta label="开始时间" value={formatEventDateTime(event.startsAt) ?? "待公布"} />
+          <Meta label="结束时间" value={formatEventDateTime(event.endsAt) ?? "待公布"} />
+          <Meta
+            label="投稿状态"
+            value={ended ? "活动已结束" : event.submissionOpen ? "开放中" : "暂未开放"}
+          />
+        </dl>
+
+        <div className="mt-3 flex flex-col gap-1.5">
+          {canSubmit || !ended ? (
+            <div className={cn("grid gap-2", canSubmit && !ended ? "grid-cols-2" : "grid-cols-1")}>
+              {canSubmit ? (
+                <Link
+                  to={`/events/${encodeURIComponent(event.id)}/submit`}
+                  className={cn(buttonVariants({ variant: "accent", size: "sm" }), "w-full")}
+                >
+                  提交作品
+                </Link>
+              ) : null}
+
+              {isAuthenticated && !ended ? (
+                registered ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-full"
+                    disabled={registrationBusy}
+                    onClick={onCancelRegistration}
+                  >
+                    {registrationBusy ? "处理中…" : "已报名"}
+                  </Button>
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-full"
+                    disabled={registrationBusy}
+                    onClick={onRegister}
+                  >
+                    {registrationBusy ? "处理中…" : "报名参加"}
+                  </Button>
+                )
+              ) : null}
+
+              {!isAuthenticated && !ended ? (
+                <Link
+                  to={`/login?returnTo=${encodeURIComponent(`/events/${event.id}`)}`}
+                  className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-full")}
+                >
+                  登录后参与
+                </Link>
+              ) : null}
+            </div>
           ) : null}
-          <Link to="/me/events" className={cn(buttonVariants({ variant: "ghost" }))}>
+
+          <Link
+            to="/me/events"
+            className={cn(
+              buttonVariants({ variant: "ghost", size: "sm" }),
+              "h-8 w-full text-meta text-muted-foreground",
+            )}
+          >
             我的活动
           </Link>
         </div>
       </section>
 
-      {/* An ended event has no submission rules that can still be acted on. */}
-      {ended ? null : (
-        <section
-          aria-labelledby="event-detail-notice"
-          className="rounded-card border border-border/70 bg-card p-4"
+      <section
+        aria-labelledby="event-detail-rules"
+        className="rounded-card border border-border/70 bg-card p-4"
+      >
+        <h2
+          id="event-detail-rules"
+          className="flex items-center gap-1.5 text-h3 font-semibold text-primary"
         >
-          <h2 id="event-detail-notice" className="section-heading flex items-center gap-1.5">
-            <UsersRound className="h-4 w-4" aria-hidden />
-            投稿须知
-          </h2>
-          <p className="mt-2 text-meta text-muted-foreground">
-            只能提交自己已发布的内容。草稿和审核中的文章不在可投稿范围内，投稿后原内容不会被修改。
+          <Sparkles className="h-4 w-4" aria-hidden />
+          {ended ? "参与方式（活动规则）" : "参与方式与须知"}
+        </h2>
+        <ol className="mt-2.5 flex list-none flex-col gap-1.5 p-0 text-meta leading-6 text-muted-foreground">
+          <li>1. 选择自己已发布的文章、星册或此刻</li>
+          <li>2. 填写投稿说明后提交</li>
+          <li>3. 在「我的活动」查看投稿进度</li>
+        </ol>
+        {ended ? (
+          <p className="mt-2.5 border-t border-border/50 pt-2.5 text-meta leading-6 text-muted-foreground">
+            活动已结束，以上为本次活动当时的参与规则。
           </p>
-        </section>
-      )}
+        ) : (
+          <p className="mt-2.5 border-t border-border/50 pt-2.5 text-meta leading-6 text-muted-foreground">
+            须知：只能提交自己已发布的内容。草稿和审核中的文章不在可投稿范围内，投稿后原内容不会被修改。
+          </p>
+        )}
+      </section>
     </div>
   );
 }
 
 function Meta({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-baseline justify-between gap-2 border-b border-border pb-2">
-      <dt className="text-meta text-muted-foreground">{label}</dt>
-      <dd className="text-meta font-medium text-foreground">{value}</dd>
+    <div className="flex items-baseline justify-between gap-2 border-b border-border/60 pb-1.5 text-meta">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="font-medium text-foreground">{value}</dd>
     </div>
   );
 }

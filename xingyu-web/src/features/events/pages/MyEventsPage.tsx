@@ -7,12 +7,12 @@ import {
   SUBMISSION_OBJECT_LABELS,
   formatEventDay,
   isEventEnded,
-  isSubmissionSettled,
   submissionStatusLabel,
   type EventSubmissionView,
   type EventView,
 } from "@/api/events/events.types";
 import { ArchetypeFrame, FeedRow } from "@/components/layout";
+import { contentHref } from "@/components/shared/ContentCard";
 import { PageMasthead } from "@/components/shared/PageMasthead";
 import { PageState } from "@/components/shared/PageState";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -342,7 +342,12 @@ export function MyEventsPage() {
               >
                 {/* 列表项标题走 h3（B §1：行主标题），页头是唯一的 h1。 */}
                 <h3 className="truncate text-h3 text-primary">
-                  {submission.objectTitle?.trim() || "未命名作品"}
+                  <Link
+                    to={contentHref({ id: submission.objectId, objectType: submission.objectType })}
+                    className="focus-ring hover:text-accent-strong hover:underline"
+                  >
+                    {submission.objectTitle?.trim() || "未命名作品"}
+                  </Link>
                 </h3>
                 {/* One line, two steps on purpose: the chip is a badge and
                     keeps 11px, the status words are prose and rose to
@@ -352,7 +357,6 @@ export function MyEventsPage() {
                     {SUBMISSION_OBJECT_LABELS[submission.objectType] ?? submission.objectType}
                   </span>
                   <span>{submissionStatusLabel(submission.status)}</span>
-                  <span>{isSubmissionSettled(submission.status) ? "已审核" : "审核中"}</span>
                 </p>
 
                 {/* The event title is the row's context; without the event in

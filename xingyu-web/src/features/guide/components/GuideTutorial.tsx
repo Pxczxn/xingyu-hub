@@ -1,9 +1,10 @@
 import type { CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { cn } from "@/lib/cn";
 import type { GuideCatalogEntry } from "@/features/guide/guide-catalog";
 import type { GuideListItem, GuideSegment, GuideStep } from "@/features/guide/guide-steps";
-import { FeedRow, READER_DEFAULT_FONT_SIZE, READER_DEFAULT_LINE_HEIGHT } from "@/components/layout";
+import { READER_DEFAULT_FONT_SIZE, READER_DEFAULT_LINE_HEIGHT } from "@/components/layout";
 
 /*
  * Guide prose — rendered inside the shared 内容阅读页 column.
@@ -179,10 +180,6 @@ function NestedLists({ items }: { items: GuideListItem[] }) {
   );
 }
 
-/*
- * 「上一篇 / 下一篇」— a row list, not two cards (用户 2026-11-10 修正:
- * content pages use the SK6 row rhythm; the whole row is the link).
- */
 export function GuidePager({
   previous,
   next,
@@ -193,16 +190,18 @@ export function GuidePager({
   if (!previous && !next) return null;
 
   return (
-    <nav aria-label="相邻指南">
-      <ul className="list-none p-0">
-        {previous ? <PagerRow entry={previous} direction="previous" /> : null}
-        {next ? <PagerRow entry={next} direction="next" /> : null}
-      </ul>
+    <nav aria-label="相邻指南" className="grid gap-3 sm:grid-cols-2">
+      {previous ? (
+        <PagerCard entry={previous} direction="previous" />
+      ) : (
+        <span aria-hidden className="hidden sm:block" />
+      )}
+      {next ? <PagerCard entry={next} direction="next" /> : null}
     </nav>
   );
 }
 
-function PagerRow({
+function PagerCard({
   entry,
   direction,
 }: {
@@ -213,24 +212,19 @@ function PagerRow({
   const Icon = forward ? ChevronRight : ChevronLeft;
 
   return (
-    <FeedRow
-      meta={
-        <span className="flex items-center gap-1 text-caption text-muted-foreground">
-          {forward ? "下一篇" : "上一篇"}
-          <Icon aria-hidden className="h-3.5 w-3.5" />
-        </span>
-      }
+    <Link
+      to={entry.href}
+      className={cn(
+        "focus-ring flex flex-col rounded-xl border border-border/80 bg-card/40 px-4 py-3 transition-colors hover:border-accent-line hover:bg-card",
+        forward ? "items-end text-right" : "items-start text-left",
+      )}
     >
-      <Link
-        to={entry.href}
-        className="focus-ring block rounded-sm text-sm font-medium text-foreground transition-colors hover:text-accent-strong"
-      >
-        {/* The direction stays in the link's accessible name: the meta slot is
-            a separate node, so "下一篇" would otherwise announce nothing. */}
-        <span className="sr-only">{forward ? "下一篇 " : "上一篇 "}</span>
-        {entry.title}
-      </Link>
-      <p className="mt-1 text-meta text-muted-foreground">{entry.description}</p>
-    </FeedRow>
+      <span className="flex items-center gap-1 text-caption text-muted-foreground">
+        {forward ? null : <Icon aria-hidden className="h-3.5 w-3.5" />}
+        {forward ? "下一篇" : "上一篇"}
+        {forward ? <Icon aria-hidden className="h-3.5 w-3.5" /> : null}
+      </span>
+      <span className="mt-1 text-sm font-medium text-foreground">{entry.title}</span>
+    </Link>
   );
 }

@@ -23,7 +23,7 @@
               </div>
               <div class="feature-item">
                 <div class="feature-dot"></div>
-                <span>系统配置与安全</span>
+                <span>基础与安全</span>
               </div>
             </div>
           </div>
@@ -341,7 +341,7 @@ const themeStore = useThemeStore()
 
 // 站点配置（带默认值）
 const siteName = computed(() => siteStore.siteName || '星语社区 · 运营台')
-const siteDescription = computed(() => siteStore.siteDescription || '社区运营与系统配置入口')
+const siteDescription = computed(() => siteStore.siteDescription || '社区运营与基础配置入口')
 const siteLogo = computed(() => siteStore.siteLogo)
 const copyright = computed(() => siteStore.copyright || '星语社区 · 运营台')
 

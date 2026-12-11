@@ -6,6 +6,7 @@ import top.pxczxn.xingyu.community.entity.CommunityUser;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 import java.util.List;
 
@@ -39,6 +40,9 @@ public interface CommunityUserMapper extends BaseMapper<CommunityUser> {
      */
     @Select("SELECT * FROM community_user WHERE id = #{id} FOR UPDATE")
     CommunityUser findByIdForUpdate(@Param("id") String id);
+
+    @Update("UPDATE community_user SET status = 'ACTIVE', deactivated_at = NULL WHERE id = #{id}")
+    int restoreActive(@Param("id") String id);
 
     /**
      * 管理端社区用户列表：服务端分页（第一个参数为 MyBatis-Plus 分页对象，由分页插件自动追加 COUNT 与 LIMIT）。

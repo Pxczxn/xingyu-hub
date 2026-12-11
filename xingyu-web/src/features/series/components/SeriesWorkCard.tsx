@@ -1,4 +1,4 @@
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, BookOpen, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { PublicSeriesSummary } from "@/api/series/series.types";
 import { SeriesCover } from "@/components/visual/SeriesCover";
@@ -27,10 +27,12 @@ import { SeriesCover } from "@/components/visual/SeriesCover";
 export function SeriesWorkCard({
   item,
   showAuthor = true,
+  showCategory = true,
 }: {
   item: PublicSeriesSummary;
   /** The profile page already names the author in its header — repeating it on every card is noise. */
   showAuthor?: boolean;
+  showCategory?: boolean;
 }) {
   const author = item.author.displayName?.trim() || `@${item.author.username}`;
 
@@ -39,18 +41,24 @@ export function SeriesWorkCard({
       <Link
         to={`/series/${encodeURIComponent(item.id)}`}
         data-testid="series-work-card"
-        className="group focus-ring flex h-full gap-4 rounded-card border border-border/70 bg-card p-4 transition-[border-color,background-color] duration-200 hover:border-border hover:bg-muted/20 sm:gap-5 sm:p-6"
+        className="group focus-ring flex h-full gap-3.5 rounded-card border border-border/80 bg-card p-4 transition-[border-color,background-color] duration-200 hover:border-foreground/20 hover:bg-surface-sunken/40"
       >
         <SeriesCover
           stableKey={`${item.id}:${item.slug}`}
           title={item.title}
+          coverUrl={item.coverUrl}
           variant="poster"
-          className="w-[88px] sm:w-[104px]"
+          className="w-[72px] self-start sm:w-[76px]"
         />
 
         <div className="flex min-w-0 flex-1 flex-col">
+          {showCategory && item.category ? (
+            <span className="mb-1 truncate text-[11px] font-medium text-accent-strong/85">
+              {item.category}
+            </span>
+          ) : null}
           {/* The title is the one thing a reader scans for; everything else is support. */}
-          <h3 className="line-clamp-2 text-h3 text-primary transition-colors group-hover:text-accent-strong">
+          <h3 className="line-clamp-2 text-card font-semibold leading-snug text-primary transition-colors group-hover:text-accent-strong">
             {item.title}
           </h3>
 
@@ -67,23 +75,38 @@ export function SeriesWorkCard({
             left blank — otherwise the whole footer collapses into a lone right-
             aligned block that reads as detached from the title.
           */}
-          <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 pt-3 text-meta text-muted-foreground">
+          <div className="mt-auto flex items-center justify-between gap-2 pt-3 text-caption text-muted-foreground">
             {showAuthor ? (
               <span className="min-w-0 truncate" title={author}>
                 {author}
               </span>
-            ) : (
-              <span className="tabular-nums">{item.chapterCount} 章</span>
-            )}
-            <span className="flex shrink-0 items-center gap-3">
-              {showAuthor ? <span className="tabular-nums">{item.chapterCount} 章</span> : null}
-              <span className="flex items-center gap-1 font-medium text-accent-strong">
-                查看系列
-                <ArrowRight
-                  className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
-                  aria-hidden
-                />
+            ) : item.chapterCount > 0 ? (
+              <span className="inline-flex shrink-0 items-center gap-1 tabular-nums">
+                <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                {item.chapterCount} 章
               </span>
+            ) : null}
+            <span className="flex shrink-0 items-center gap-2">
+              {showAuthor && item.chapterCount > 0 ? (
+                <span className="inline-flex items-center gap-1 tabular-nums">
+                  <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                  {item.chapterCount} 章
+                </span>
+              ) : null}
+              {typeof item.subscriberCount === "number" && item.subscriberCount > 0 ? (
+                <span className="inline-flex items-center gap-1 tabular-nums">
+                  <Users className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                  {item.subscriberCount}
+                </span>
+              ) : null}
+              {/*
+               * 整卡就是一个链接，footer 再写「查看系列」是同一句话讲两遍，读屏
+               * 名称也被拉长。只留一个箭头作 affordance，hover 时轻微右移。
+               */}
+              <ArrowRight
+                className="h-3.5 w-3.5 text-muted-foreground/50 transition-all group-hover:translate-x-0.5 group-hover:text-accent-strong"
+                aria-hidden
+              />
             </span>
           </div>
         </div>

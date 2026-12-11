@@ -8,7 +8,7 @@ const mockedRequest = vi.mocked(apiRequest);
 
 const VIEW = {
   id: "m-1",
-  body: "一段动态",
+  body: "一段此刻",
   authorId: "u-1",
   createdAt: "2026-09-24T16:43:08Z",
 };
@@ -29,11 +29,11 @@ describe("momentsApi", () => {
   it("creates POST /api/v1/moments with a body payload", async () => {
     mockedRequest.mockResolvedValue(VIEW);
 
-    await momentsApi.create({ body: "一段动态" });
+    await momentsApi.create({ body: "一段此刻" });
 
     expect(mockedRequest).toHaveBeenCalledWith("/api/v1/moments", {
       method: "POST",
-      body: { body: "一段动态" },
+      body: { body: "一段此刻" },
     });
   });
 

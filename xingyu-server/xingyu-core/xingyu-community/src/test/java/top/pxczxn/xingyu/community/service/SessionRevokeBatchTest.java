@@ -17,7 +17,7 @@ class SessionRevokeBatchTest {
     private final CommunitySessionMapper sessions = mock(CommunitySessionMapper.class);
     private final CommunityAccountService service = new CommunityAccountService(
             null, null, null, null, null, sessions,
-            null, null, null, null, null, null, null, null, null, null);
+            null, null, null, null, null, null, null, null, null, null, null);
 
     @Test
     void revokeOtherSessionsUpdatesOnceAndLeavesTheCurrentToken() {

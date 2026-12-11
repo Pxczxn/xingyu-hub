@@ -34,4 +34,10 @@ export const collectionsApi = {
 
   remove: (id: string): Promise<void> =>
     apiRequest<void>(`/api/v1/me/collections/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  removeItem: (collectionId: string, itemId: string): Promise<void> =>
+    apiRequest<void>(
+      `/api/v1/me/collections/${encodeURIComponent(collectionId)}/items/${encodeURIComponent(itemId)}`,
+      { method: "DELETE" },
+    ),
 };

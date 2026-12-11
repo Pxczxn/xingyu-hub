@@ -12,7 +12,7 @@ import {
 import { ArchetypeFrame, FeedRow } from "@/components/layout";
 import { PageMasthead } from "@/components/shared/PageMasthead";
 import { PageState } from "@/components/shared/PageState";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { ModerationSwitch } from "@/features/moderation/components/ModerationSwitch";
 
 /*
@@ -124,34 +124,31 @@ export function MyReportsPage() {
 
   const { reports } = state;
   /*
-    SK6 信息流 · H=线 / D=紧 / R=错（`.team/design/A-archetypes.md` §3 的 MyReports 行）。
+    SK6 信息流 · H=线 / D=紧 / R=齐（2026-12-08 与 /appeals 统一）。
 
-    骨架由 `ArchetypeFrame skeleton="SK6"` 给出 `[1fr 行式流 | 300 右轨]`，页面不再自己
-    写栏宽：
+      H=线：页头是 `PageMasthead` —— 无面、无边框，标题贴内容列左缘。
+      D=紧：条目是「行」不是「格」。`FeedRow` 自带发丝线分隔、无逐项卡面。
+      R=齐：单列到底。切换器与「查看社区规则」都在主列，与 /appeals 同一位置。
+        此前本页走 R=错（主列 + 300px 右轨放切换器），两页同一份控件却在不同位置，
+        读者往返切换时读成两个不同产品，已收敛。仍不放任何统计卡 —— 文件头那段
+        「这是个人事务记录，不是仪表盘」是本页的硬约束。
 
-      H=线：页头是 `PageMasthead` —— 无面、无边框，标题贴内容列左缘。改前那个手写的
-        `<header>` + `text-2xl` 是 A §4 点名的 30 处之一，就此收敛（去卡片、去图标
-        的理由继续成立：一张只装标题的卡不是状态卡，是装饰）。
-      D=紧：条目是「行」不是「格」。`FeedRow` 自带发丝线分隔、无逐项卡面；改前是
-        「一张大卡 + `divide-y`」，那仍然是一张卡，行只是卡里的条纹。
-      R=错：主列 + 侧轨。右轨由 frame 的 `rail` 出（`SectionRail` 自带
-        `<aside aria-labelledby>` 与 sticky），承载页内本来就有的两个入口：举报/申诉
-        切换器与「查看社区规则」。**不放任何统计卡** —— 文件头那段「这是个人事务记录，
-        不是仪表盘」是本页的硬约束，`my-reports-page.test.tsx` 逐条钉着（不收「共 N 条」
-        / 成功率 / 已处理数）。
-
-    行不再做错峰入场：错峰是为「一格一格落下的卡格」准备的，行流是连续读数，逐行延迟
-    只会让人等；整页入场仍由 AppLayout 的 `animate-page-enter` 负责。
+    行不做错峰入场：行流是连续读数，逐行延迟只会让人等；整页入场由 AppLayout 负责。
   */
   return (
     <ArchetypeFrame
       skeleton="SK6"
       header="line"
       density="compact"
-      railLabel="举报与申诉入口"
+      /*
+       * 2026-12-08：与 /appeals 统一为单列（R=齐）。此前本页把切换器放进 300px
+       * 右轨，两页读起来像两个不同的产品；两页其实只是同一份事务记录的两个
+       * 口径，切换器应在同一个位置（页头下方主列首块），底部出口也一致。
+       */
       headerSlot={<PageMasthead title="我的举报" description="你提交过的举报记录与处理进展。" />}
-      rail={<ModerationSwitch active="reports" className="flex-col" />}
     >
+      <ModerationSwitch active="reports" />
+
       <section aria-labelledby="reports-list-heading">
         <div className="flex items-baseline justify-between border-b border-border/70 pb-2">
           <h2 id="reports-list-heading" className="section-heading">
@@ -204,6 +201,13 @@ export function MyReportsPage() {
           </ul>
         )}
       </section>
+
+      {/* 与 /appeals 同款出口：治理页读者要能随时查到社区规则。 */}
+      <p className="text-center">
+        <Link to="/guide" className={buttonVariants({ variant: "outline", className: "text-sm" })}>
+          查看社区规则
+        </Link>
+      </p>
     </ArchetypeFrame>
   );
 }

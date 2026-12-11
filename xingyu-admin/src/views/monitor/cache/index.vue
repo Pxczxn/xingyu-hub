@@ -76,11 +76,11 @@
 
 <script setup lang="ts">
 import { ref, reactive, h, onMounted, onUnmounted } from 'vue'
-import { NButton, NTag, NSelect, NForm, NFormItem, NIcon, NCard, NGrid, NGi, NAlert, NDescriptions, NDescriptionsItem, NDataTable, NModal, NScrollbar, NCode, useMessage, useDialog, type DataTableColumns } from 'naive-ui'
-import { SearchOutline, EyeOutline, TrashOutline } from '@vicons/ionicons5'
+import { NButton, NTag, NSelect, NForm, NFormItem, NCard, NGrid, NGi, NAlert, NDescriptions, NDescriptionsItem, NDataTable, NModal, NScrollbar, NCode, useMessage, useDialog, type DataTableColumns } from 'naive-ui'
+import { SearchOutline, EyeOutline } from '@vicons/ionicons5'
 import { cacheApi } from '@/api/monitor'
 import { colLayout, tableScrollFromColumns, tableListProps } from '@/utils/table-layout'
-import { renderEllipsisText, renderTableActionCell } from '@/utils/table-cells'
+import { renderDangerAction, renderEllipsisText, renderTableActionButton, renderTableActionCell } from '@/utils/table-cells'
 
 const message = useMessage()
 const dialog = useDialog()
@@ -106,12 +106,8 @@ const columns: DataTableColumns<string> = [
   { title: '键名', key: 'key', ...colLayout('title'), render: row => renderEllipsisText(row) },
   { title: '操作', key: 'actions', ...colLayout('action2'), render(row) {
     return renderTableActionCell([
-      h(NButton, { size: 'small', quaternary: true, type: 'primary', onClick: () => handleView(row) }, {
-        default: () => [h(NIcon, null, { default: () => h(EyeOutline) }), ' 查看']
-      }),
-      h(NButton, { size: 'small', quaternary: true, type: 'error', onClick: () => handleDelete(row) }, {
-        default: () => [h(NIcon, null, { default: () => h(TrashOutline) }), ' 删除']
-      })
+      renderTableActionButton('查看', () => handleView(row), { type: 'primary', icon: EyeOutline }),
+      renderDangerAction(() => handleDelete(row), '删除')
     ])
   }}
 ]

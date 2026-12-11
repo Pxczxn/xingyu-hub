@@ -39,6 +39,8 @@ export type ArchetypeFrameProps = {
   /** Trailing rail (SK1/2/3/6) or leading contents rail (SK7). */
   rail?: ReactNode;
   railLabel?: string;
+  /** Forwarded to `SectionRail` (e.g. override sticky `top` under a page chrome). */
+  railClassName?: string;
   /**
    * When a trailing SK3 rail becomes a column. `lg` is the archetype default.
    * `settings` is only for pages nested inside the 200px settings nav: the
@@ -67,9 +69,9 @@ const DENSITY: Record<ArchetypeDensity, string> = {
 
 /** A §1 anatomy: `[main | rail]` from `lg` up. */
 const WITH_RAIL: Record<ColumnSkeleton, string> = {
-  SK1: "mx-auto lg:grid lg:grid-cols-[minmax(0,var(--reading-measure))_220px] lg:gap-8",
-  SK2: "lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-6",
-  SK3: "lg:grid lg:grid-cols-[minmax(0,1fr)_280px] lg:gap-6",
+  SK1: "mx-auto lg:grid lg:grid-cols-[minmax(0,var(--reading-measure))_var(--rail-medium)] lg:gap-8",
+  SK2: "lg:grid lg:grid-cols-[minmax(0,1fr)_var(--rail-info)] lg:gap-8",
+  SK3: "lg:grid lg:grid-cols-[minmax(0,1fr)_var(--rail-wide)] lg:gap-6",
   /*
    * SK5's rail is a LATER addition (2026-11-10) and it is what R=错 returned to
    * the three SK5 flow pages (`PendingAudit` / `VerifyEmail` /
@@ -89,9 +91,9 @@ const WITH_RAIL: Record<ColumnSkeleton, string> = {
    * one committed action has no second column to fill, and widening it would
    * push the form away from the axis for no gain.
    */
-  SK5: "mx-auto w-full max-w-[880px] lg:grid lg:grid-cols-[minmax(0,1fr)_220px] lg:gap-6",
-  SK6: "lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-6",
-  SK7: "mx-auto lg:grid lg:grid-cols-[256px_minmax(0,var(--reading-measure))] lg:gap-10",
+  SK5: "mx-auto w-full max-w-[880px] lg:grid lg:grid-cols-[minmax(0,1fr)_var(--rail-medium)] lg:gap-6",
+  SK6: "lg:grid lg:grid-cols-[minmax(0,1fr)_var(--rail-info)] lg:gap-8",
+  SK7: "mx-auto lg:grid lg:grid-cols-[var(--rail-nav)_minmax(0,var(--reading-measure))] lg:gap-10",
 };
 
 /*
@@ -103,7 +105,7 @@ const WITH_RAIL: Record<ColumnSkeleton, string> = {
  * document order, under the form, at the full content width.
  */
 const SK3_SETTINGS_RAIL =
-  "min-[1176px]:grid min-[1176px]:grid-cols-[minmax(0,1fr)_280px] min-[1176px]:gap-6";
+  "min-[1176px]:grid min-[1176px]:grid-cols-[minmax(0,1fr)_var(--rail-wide)] min-[1176px]:gap-6";
 
 /** The same archetypes with no rail: the main column alone. */
 const SOLO: Record<ColumnSkeleton, string> = {
@@ -122,6 +124,7 @@ export function ArchetypeFrame({
   density = "compact",
   rail,
   railLabel,
+  railClassName,
   railAt = "lg",
   toolbar,
   toolbarLabel,
@@ -149,7 +152,11 @@ export function ArchetypeFrame({
       </CanvasFrame>
     );
 
-  const railNode = rail ? <SectionRail label={railLabel ?? "侧栏"}>{rail}</SectionRail> : null;
+  const railNode = rail ? (
+    <SectionRail label={railLabel ?? "侧栏"} className={railClassName}>
+      {rail}
+    </SectionRail>
+  ) : null;
   const leadRail = skeleton === "SK7";
   const columns = railNode
     ? skeleton === "SK3" && railAt === "settings"

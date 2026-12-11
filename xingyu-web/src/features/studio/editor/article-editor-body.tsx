@@ -1,7 +1,7 @@
 import styles from "./editor-workspace.module.css";
 import { cn } from "@/lib/cn";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { EditorFormatState } from "@/lib/milkdown-editor-format-state";
 import { ArticleEditorMarkdownBody } from "./article-editor-markdown-body";
 import { ArticleEditorMilkdownBody } from "./article-editor-milkdown-body";
@@ -23,13 +23,12 @@ import { ensureCanonicalMarkdownBody } from "@/lib/article-body-markdown";
  */
 
 type ArticleEditorBodyProps = {
+  articleId?: string;
   bodyMode: ArticleBodyMode;
   title: string;
-  summary: string;
   value: string;
   previewEnabled?: boolean;
   onTitleChange: (value: string) => void;
-  onSummaryChange: (value: string) => void;
   onChange: (value: string) => void;
   onModeChange: (mode: ArticleBodyMode, nextBody: string) => void;
   onControllerChange?: (controller: ArticleEditorBodyController | null) => void;
@@ -49,61 +48,13 @@ type LinkOverlayState = {
   anchor: EditorCaretAnchor;
 };
 
-function EditorField({
-  label,
-  htmlFor,
-  meta,
-  variant = "default",
-  children,
-}: {
-  label: string;
-  htmlFor?: string;
-  meta?: ReactNode;
-  variant?: "default" | "title" | "summary";
-  children: ReactNode;
-}) {
-  const labelNode = htmlFor ? (
-    <label className={cn(styles.fieldLabel)} htmlFor={htmlFor}>
-      {label}
-    </label>
-  ) : (
-    <p className={cn(styles.fieldLabel)}>{label}</p>
-  );
-
-  if (variant === "default") {
-    return (
-      <section className={cn(styles.field)}>
-        {labelNode}
-        {children}
-      </section>
-    );
-  }
-
-  return (
-    <section
-      className={cn(
-        styles.field,
-        variant === "title" && styles.fieldTitle,
-        variant === "summary" && styles.fieldSummary,
-      )}
-    >
-      <div className={cn(styles.fieldHead)}>
-        {labelNode}
-        {meta ? <div className={cn(styles.fieldMeta)}>{meta}</div> : null}
-      </div>
-      <div className={cn(styles.fieldSurface)}>{children}</div>
-    </section>
-  );
-}
-
 export function ArticleEditorBody({
+  articleId,
   bodyMode,
   title,
-  summary,
   value,
   previewEnabled = false,
   onTitleChange,
-  onSummaryChange,
   onChange,
   onModeChange,
   onControllerChange,
@@ -190,62 +141,43 @@ export function ArticleEditorBody({
         disabled={uploading || readOnly}
       />
 
-      <EditorField label="标题" htmlFor="article-editor-title" variant="title">
-        <input
-          id="article-editor-title"
-          className={cn(styles.titleInput)}
-          value={title}
-          readOnly={readOnly}
-          onChange={(event) => onTitleChange(event.target.value)}
-          placeholder="输入文章标题"
-          maxLength={120}
-        />
-      </EditorField>
+      <input
+        id="article-editor-title"
+        className={cn(styles.titleInput)}
+        value={title}
+        readOnly={readOnly}
+        onChange={(event) => onTitleChange(event.target.value)}
+        placeholder="输入文章标题"
+        aria-label="文章标题"
+        maxLength={120}
+      />
 
-      <EditorField
-        label="摘要"
-        htmlFor="article-editor-summary"
-        variant="summary"
-        meta={<span className={cn(styles.fieldBadge)}>选填</span>}
-      >
-        <textarea
-          id="article-editor-summary"
-          className={cn(styles.summaryInput)}
-          value={summary}
+      {bodyMode === "MARKDOWN" ? (
+        <ArticleEditorMarkdownBody
+          key="markdown"
+          articleId={articleId}
+          value={value}
           readOnly={readOnly}
-          onChange={(event) => onSummaryChange(event.target.value)}
-          placeholder="用一两句话概括文章要点，会展示在列表与分享卡片中"
-          rows={3}
-          maxLength={280}
+          previewEnabled={previewEnabled}
+          onChange={onChange}
+          onUploadError={onUploadError}
+          onRegister={registerController}
+          onUploadingChange={setUploading}
         />
-      </EditorField>
-
-      <EditorField label="正文">
-        {bodyMode === "MARKDOWN" ? (
-          <ArticleEditorMarkdownBody
-            key="markdown"
-            value={value}
-            readOnly={readOnly}
-            previewEnabled={previewEnabled}
-            onChange={onChange}
-            onUploadError={onUploadError}
-            onRegister={registerController}
-            onUploadingChange={setUploading}
-          />
-        ) : (
-          <ArticleEditorMilkdownBody
-            key="rich"
-            value={value}
-            readOnly={readOnly}
-            previewEnabled={previewEnabled}
-            onChange={onChange}
-            onUploadError={onUploadError}
-            onRegister={registerController}
-            onUploadingChange={setUploading}
-            onSettle={onRichTextSettle}
-          />
-        )}
-      </EditorField>
+      ) : (
+        <ArticleEditorMilkdownBody
+          key="rich"
+          articleId={articleId}
+          value={value}
+          readOnly={readOnly}
+          previewEnabled={previewEnabled}
+          onChange={onChange}
+          onUploadError={onUploadError}
+          onRegister={registerController}
+          onUploadingChange={setUploading}
+          onSettle={onRichTextSettle}
+        />
+      )}
 
       {linkOverlay ? (
         <ArticleEditorLinkPortal

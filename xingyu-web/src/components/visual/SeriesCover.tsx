@@ -2,10 +2,10 @@ import { cn } from "@/lib/cn";
 import { stableVariant } from "./visual-seed";
 
 const COVER_TONES = [
-  "border-primary/20 bg-primary text-primary-foreground",
-  "border-accent/40 bg-muted text-primary",
   "border-border bg-card text-primary",
-  "border-primary/15 bg-primary/90 text-primary-foreground",
+  "border-border/80 bg-surface-sunken text-primary",
+  "border-accent-line/60 bg-primary-soft text-primary",
+  "border-border bg-muted text-primary",
 ] as const;
 
 export type SeriesCoverVariant = "thumbnail" | "cover" | "poster" | "jacket";
@@ -40,16 +40,38 @@ export type SeriesCoverVariant = "thumbnail" | "cover" | "poster" | "jacket";
  */
 export function SeriesCover({
   stableKey,
-  title: _title,
+  title,
+  coverUrl,
   variant: sizeVariant = "cover",
   className,
 }: {
   stableKey: string;
   title: string;
+  coverUrl?: string | null;
   variant?: SeriesCoverVariant;
   className?: string;
 }) {
   const toneVariant = stableVariant(stableKey, COVER_TONES.length);
+  const resolvedCover = coverUrl?.trim();
+
+  if (resolvedCover) {
+    return (
+      <span
+        data-testid="series-custom-cover"
+        data-cover-key={stableKey}
+        className={cn(
+          "relative block shrink-0 overflow-hidden border border-border/70 bg-muted",
+          sizeVariant === "thumbnail" && "h-20 w-[120px] rounded-md",
+          sizeVariant === "cover" && "h-24 w-[72px] rounded-md",
+          sizeVariant === "poster" && "aspect-[3/4] w-full rounded-[3px]",
+          sizeVariant === "jacket" && "aspect-[3/4] w-full rounded-[5px_10px_10px_5px]",
+          className,
+        )}
+      >
+        <img src={resolvedCover} alt={title} className="h-full w-full object-cover" />
+      </span>
+    );
+  }
 
   if (sizeVariant === "jacket") {
     return (
@@ -116,29 +138,29 @@ export function SeriesCover({
       {/* The spine: every book-shaped cover keeps a bound left edge. */}
       <span
         className={cn(
-          "absolute inset-y-0 left-0 border-r border-accent/35 bg-accent/20",
+          "absolute inset-y-0 left-0 border-r border-primary/15 bg-primary/[0.06]",
           poster ? "w-2" : "w-1.5",
         )}
       />
       {/* An inner panel reads as the printed area inside the jacket. */}
       {poster ? (
-        <span className="absolute inset-y-2.5 left-4 right-2.5 rounded-[2px] border border-accent/15" />
+        <span className="absolute inset-y-2.5 left-4 right-2.5 rounded-[2px] border border-primary/10" />
       ) : null}
       <span
         className={cn(
-          "absolute rounded-full border border-accent/60",
+          "absolute rounded-full border border-primary/20",
           poster ? "h-[62px] w-[62px]" : "h-14 w-14",
         )}
         style={{ right: -orbitOffset, top: orbitOffset - 4 }}
       />
       <span
         className={cn(
-          "absolute rotate-[-24deg] rounded-[50%] border-t border-accent/70",
+          "absolute rotate-[-24deg] rounded-[50%] border-t border-accent-strong/50",
           poster ? "h-10 w-[72px]" : "h-9 w-16",
         )}
         style={{ right: -Math.floor(orbitOffset / 2), top: orbitOffset + 12 }}
       />
-      <span className="absolute right-3 top-3 h-1.5 w-1.5 rounded-full bg-accent" />
+      <span className="absolute right-3 top-3 h-1.5 w-1.5 rounded-full bg-accent-strong" />
       <span
         className={cn(
           "absolute left-3 right-2",
@@ -148,7 +170,7 @@ export function SeriesCover({
         <span className="block text-[9px] font-medium uppercase tracking-[0.18em] opacity-60">
           XINGYU SERIES
         </span>
-        {thumbnail ? null : <span className="mt-1 block h-px w-8 bg-accent/80" />}
+        {thumbnail ? null : <span className="mt-1 block h-px w-8 bg-primary/35" />}
       </span>
     </span>
   );

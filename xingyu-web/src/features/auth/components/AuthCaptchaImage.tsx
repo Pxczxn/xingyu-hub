@@ -16,7 +16,20 @@
  * The border stays `border-border`: `--border` and `--input` resolve to the same
  * value in `tokens.css` (40 14% 87%), so the distinction would be semantic only,
  * and this is an image frame, not a control.
+ *
+ * Clicking the picture must request a new challenge. The control is a
+ * `type="button"` so it cannot submit the surrounding login/register form.
  */
-export function AuthCaptchaImage({ src }: { src: string }) {
-  return <img src={src} alt="验证码" className="h-9 shrink-0 rounded-md border border-border" />;
+export function AuthCaptchaImage({ src, onRefresh }: { src: string; onRefresh: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onRefresh}
+      aria-label="换一张验证码"
+      title="点击换一张"
+      className="h-10 shrink-0 cursor-pointer overflow-hidden rounded-lg border border-border bg-surface-sunken p-0"
+    >
+      <img src={src} alt="" className="pointer-events-none block h-10 w-auto max-w-[8.5rem]" />
+    </button>
+  );
 }

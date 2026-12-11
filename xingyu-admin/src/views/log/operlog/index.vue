@@ -105,7 +105,7 @@ import { SearchOutline, RefreshOutline, TrashOutline } from '@vicons/ionicons5'
 import { operLogApi, type SysOperLog } from '@/api/monitor'
 import { useUserStore } from '@/stores/user'
 import { colLayout, tableScrollFromColumns, tableListProps } from '@/utils/table-layout'
-import { renderDateTime, renderTableActionCell } from '@/utils/table-cells'
+import { renderDateTime, renderDangerAction, renderTableActionButton, renderTableActionCell } from '@/utils/table-cells'
 
 const message = useMessage()
 const dialog = useDialog()
@@ -142,9 +142,9 @@ const columns: DataTableColumns<SysOperLog> = [
   { title: '耗时', key: 'costTime', ...colLayout('number'), render(row) { return h('span', {}, `${row.costTime}ms`) }},
   { title: '操作时间', key: 'operTime', ...colLayout('datetime'), render: row => renderDateTime(row.operTime) },
   { title: '操作', key: 'actions', ...colLayout('action2'), render(row) {
-    const buttons = [h(NButton, { size: 'small', onClick: () => handleDetail(row) }, { default: () => '详情' })]
+    const buttons = [renderTableActionButton('详情', () => handleDetail(row))]
     if (hasPermission('sys:operlog:delete')) {
-      buttons.push(h(NButton, { size: 'small', type: 'error', onClick: () => handleDelete(row) }, { default: () => '删除' }))
+      buttons.push(renderDangerAction(() => handleDelete(row), '删除'))
     }
     return renderTableActionCell(buttons)
   }}

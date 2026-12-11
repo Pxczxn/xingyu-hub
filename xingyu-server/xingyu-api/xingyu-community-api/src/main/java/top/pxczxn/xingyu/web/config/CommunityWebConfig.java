@@ -47,6 +47,8 @@ public class CommunityWebConfig implements WebMvcConfigurer {
                         // 拦截器把它当「公开读取 + 有 token 就带上身份」处理。
                         "/api/v1/topics",
                         "/api/v1/topics/**",
+                        "/api/v1/creators",
+                        "/api/v1/creators/**",
                         // 系列公开详情的 hasSubscribed 字段同样是 viewer-scoped 读取
                         // （订阅者看到 true，游客 null）。该路由只有 GET、面向游客，
                         // 拦截器当「公开读取 + 有 token 就带上身份」（Series

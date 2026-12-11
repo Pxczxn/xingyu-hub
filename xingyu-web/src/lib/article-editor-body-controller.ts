@@ -18,6 +18,7 @@ export type EditorFormatAction =
   | "code"
   | "ul"
   | "ol"
+  | "table"
   | "image"
   | "undo"
   | "redo";

@@ -1,24 +1,39 @@
-import { useEffect, useId, useState } from "react";
-import { useAuth } from "@/features/auth/auth.store";
+import { useEffect, useMemo, useState } from "react";
 import { articlesApi } from "@/api/articles/articles.api";
 import { seriesApi } from "@/api/series/series.api";
 import { momentsApi } from "@/api/moments/moments.api";
-import { interactionsApi } from "@/api/interactions/interactions.api";
 import type { ArticleDetail } from "@/api/articles/articles.types";
 import type { PublicSeriesDetail } from "@/api/series/series.types";
 import type { MomentView } from "@/api/moments/moments.types";
-import type { CommentItem } from "@/api/interactions/interactions.types";
 import type { ContentSummary } from "@/api/common.types";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DiscoverReadingPanel } from "./DiscoverReadingPanel";
 import { DiscoverMomentPanel } from "./DiscoverMomentPanel";
 import { Button } from "@/components/ui/button";
-import { Loader2, MessageSquare } from "lucide-react";
+import { ArrowUpRight, Loader2, MessageSquare } from "lucide-react";
 import { Link } from "react-router-dom";
 import { contentHref } from "@/components/shared/ContentCard";
-import { buildLoginPath } from "@/features/auth/login-return-path";
+import { extractArticleOutline } from "@/lib/article-markdown";
+import { prepareArticleBodyForRead } from "@/lib/article-body-read";
 import { formatDateTime, formatRelativeTime } from "@/lib/relative-time";
+import { interactionsApi } from "@/api/interactions/interactions.api";
+import type { CommentItem } from "@/api/interactions/interactions.types";
 import { cn } from "@/lib/cn";
+
+/*
+ * A reading sheet, not a second article page.
+ *
+ * It carries the outline and the body. The full comment section stays on the
+ * article page: this body is 5,000+ px tall, so a thread parked under it sat six
+ * screens below the sheet's viewport, and duplicated the article page's own
+ * CommentSection (login prompt, loading/empty/error states, "view all").
+ *
+ * What remains here is a three-comment excerpt, read from the public
+ * `/comments/preview/{type}/{id}` endpoint (no auth, max three, ARTICLE and
+ * SERIES only) — the same excerpt CommentSection already shows guests. It gives
+ * "看看别人的意见？" something to point at without rebuilding a thread, and the
+ * closing row carries the reader to the real discussion.
+ */
 
 interface DiscoverReadingSheetProps {
   item: ContentSummary | null;
@@ -27,20 +42,16 @@ interface DiscoverReadingSheetProps {
 }
 
 export function DiscoverReadingSheet({ item, open, onOpenChange }: DiscoverReadingSheetProps) {
-  const { isAuthenticated } = useAuth();
   const [detailContent, setDetailContent] = useState<
     ArticleDetail | PublicSeriesDetail | MomentView | null
   >(null);
-  const [comments, setComments] = useState<CommentItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [commentsLoading, setCommentsLoading] = useState(false);
-  const [commentsError, setCommentsError] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
-  const commentsSectionId = useId();
 
   const isSeriesType = item?.objectType === "SERIES";
   const isMomentType = item?.objectType === "MOMENT";
+
 
   // Load detail content
   useEffect(() => {
@@ -76,100 +87,165 @@ export function DiscoverReadingSheet({ item, open, onOpenChange }: DiscoverReadi
     };
   }, [open, item?.id, isSeriesType, isMomentType, retryKey]);
 
-  // Load comments
+  /*
+   * Comment excerpt. Only fetched when the summary already claims comments
+   * exist: a zero-comment article would otherwise pay a request to render
+   * nothing, and `commentCount === undefined` (search and topic entries do not
+   * fill it) means we cannot tell, so we keep the neutral CTA instead of
+   * guessing. MOMENT is skipped — the preview endpoint only serves ARTICLE and
+   * SERIES and 404s for anything else.
+   */
+  const [preview, setPreview] = useState<CommentItem[] | null>(null);
+  const previewObjectId = item?.id;
+  const previewType = (item?.objectType ?? "ARTICLE").toUpperCase();
+  const previewable = previewType === "ARTICLE" || previewType === "SERIES";
+  const previewEligible =
+    previewable && typeof item?.commentCount === "number" && item.commentCount > 0;
+
   useEffect(() => {
-    if (!open || !item) {
-      setComments([]);
+    if (!open || !previewObjectId || !previewEligible) {
+      setPreview(null);
       return;
     }
-
-    setComments([]);
-    setCommentsError(false);
-
-    if (!isAuthenticated && isMomentType) {
-      setCommentsLoading(false);
-      return;
-    }
-
     let active = true;
-    setCommentsLoading(true);
-
-    const objectType = isMomentType ? "MOMENT" : isSeriesType ? "SERIES" : "ARTICLE";
-    const request = isAuthenticated
-      ? interactionsApi.getComments(objectType, item.id)
-      : interactionsApi.getCommentPreview(objectType, item.id);
-
-    request
+    interactionsApi
+      .getCommentPreview(previewType, previewObjectId)
       .then((items) => {
-        if (active) setComments(items);
+        if (active) setPreview(items.length > 0 ? items : null);
       })
       .catch(() => {
-        if (active) setCommentsError(true);
-      })
-      .finally(() => {
-        if (active) setCommentsLoading(false);
+        // A preview failure must not break the body: drop back to the card CTA.
+        if (active) setPreview(null);
       });
-
     return () => {
       active = false;
     };
-  }, [open, item?.id, item?.objectType, isAuthenticated, isMomentType, isSeriesType, retryKey]);
+  }, [open, previewObjectId, previewType, previewEligible]);
+
+  const hasOutline = useMemo(() => {
+    if (!detailContent || !("body" in detailContent)) return false;
+    const prepared = prepareArticleBodyForRead(detailContent.body);
+    return extractArticleOutline(prepared.markdown).length > 0;
+  }, [detailContent]);
 
   if (!item) return null;
 
+  /*
+   * Hand-off copy. `commentCount` is optional on ContentSummary (home rails fill
+   * it, search and topics do not), so "unknown" gets its own wording rather than
+   * claiming there are no comments.
+   */
+  const commentCount = item.commentCount;
+  const hasComments = typeof commentCount === "number" && commentCount > 0;
+  const ctaTitle = hasComments
+    ? "看看别人的意见？"
+    : commentCount === 0
+      ? "还没有人开口，来第一个？"
+      : "想看看大家的看法？";
+  const ctaMeta = hasComments
+    ? `${commentCount} 条评论在文章页，去读完整讨论`
+    : commentCount === 0
+      ? "去文章页说两句"
+      : "评论都在文章页";
+  /* When the excerpt already holds every comment, "查看全部 N 条" would send the
+     reader to look at what they just read; only then offer the reply instead. */
+  const moreLabel =
+    typeof commentCount !== "number"
+      ? "查看全部并参与讨论"
+      : commentCount <= (preview?.length ?? 0)
+        ? "看完想说两句？"
+        : `查看全部 ${commentCount} 条，也能说两句`;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[min(1200px,95vw)] max-h-[90vh] overflow-hidden p-0 gap-0">
+      {/* `data-sheet-variant` lets the stylesheet collapse the outline column for
+          content that has no outline (a moment), instead of sizing by guess. */}
+      <DialogContent
+        data-sheet-variant={
+          isMomentType ? "moment" : isSeriesType || hasOutline ? "reading" : "compact"
+        }
+        className="discover-reading-sheet flex max-h-[90vh] max-w-[min(1080px,95vw)] flex-col overflow-hidden p-0 gap-0"
+      >
         <DialogHeader className="sr-only">
           <DialogTitle>{item.title}</DialogTitle>
         </DialogHeader>
 
         {/* 头部信息栏 */}
         {!loading && !error && detailContent && (
-          <div className="border-b bg-muted/30 px-6 py-5 md:px-8">
+          <div className="border-b border-border/70 bg-card px-6 py-5 pr-14 md:px-8 md:pr-14">
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0 flex-1">
-                <h2 className="mb-2 text-h2 text-foreground">
+                <h2 className="mb-2.5 line-clamp-2 text-balance text-h1 text-primary">
                   {item.title}
                 </h2>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-                  {item.authorName && (
-                    <span className="font-medium text-foreground/80">{item.authorName}</span>
-                  )}
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-caption text-muted-foreground">
+                  {item.authorName && (() => {
+                    const authorUsername =
+                      "ownerUsername" in detailContent
+                        ? detailContent.ownerUsername
+                        : "author" in detailContent
+                          ? detailContent.author.username
+                          : null;
+                    const initial = item.authorName.slice(0, 1).toUpperCase();
+                    return (
+                      <span className="inline-flex items-center gap-1.5">
+                        <span
+                          aria-hidden="true"
+                          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 text-caption font-semibold text-primary"
+                        >
+                          {initial}
+                        </span>
+                        {authorUsername ? (
+                          <Link
+                            to={`/u/${encodeURIComponent(authorUsername)}`}
+                            className="font-medium text-foreground-soft transition-colors hover:text-accent-strong"
+                          >
+                            {item.authorName}
+                          </Link>
+                        ) : (
+                          <span className="font-medium text-foreground-soft">{item.authorName}</span>
+                        )}
+                      </span>
+                    );
+                  })()}
                   <span
                     className={cn(
-                      "rounded-full px-2.5 py-0.5 text-xs font-medium",
+                      "rounded-chip px-2 py-0.5 text-caption font-medium",
                       item.objectType === "SERIES"
-                        ? "bg-purple-50 text-purple-700"
-                        : "bg-muted-foreground/10 text-muted-foreground",
+                        ? "bg-accent-soft text-accent-strong"
+                        : "bg-surface-sunken text-muted-foreground",
                     )}
                   >
                     {item.objectType === "SERIES"
-                      ? "系列"
+                      ? "星册"
                       : item.objectType === "MOMENT"
-                        ? "动态"
+                        ? "此刻"
                         : "文章"}
                   </span>
                   {item.updatedAt && (
-                    <time className="text-xs" dateTime={item.updatedAt}>
-                      {formatDateTime(item.updatedAt)}
+                    <time
+                      className="text-caption tabular-nums"
+                      dateTime={item.updatedAt}
+                      title={formatDateTime(item.updatedAt) ?? undefined}
+                    >
+                      {formatRelativeTime(item.updatedAt) ?? formatDateTime(item.updatedAt)}
                     </time>
                   )}
                 </div>
               </div>
-              <Link
-                to={contentHref(item)}
-                className="shrink-0 text-sm font-medium text-accent-strong hover:underline"
-              >
-                查看详情 →
-              </Link>
+              <Button asChild size="sm" className="shrink-0">
+                <Link to={contentHref(item)}>
+                  查看详情
+                  <ArrowUpRight className="size-3.5" aria-hidden />
+                </Link>
+              </Button>
             </div>
           </div>
         )}
 
-        {/* 内容区域带滚动 */}
-        <div className="overflow-y-auto">
-          <div className="px-6 py-6 md:px-8 md:py-8">
+        {/* 内容区域带滚动：lg 下 discover-reader 把正文放左、目录放右。 */}
+        <div data-reading-scroll className="min-h-0 flex-1 overflow-y-auto">
+          <div className="discover-reader px-6 py-6 md:px-10 md:py-8">
             {loading && (
               <div className="flex items-center justify-center py-12">
                 <Loader2 className="size-6 animate-spin text-muted-foreground" />
@@ -186,94 +262,98 @@ export function DiscoverReadingSheet({ item, open, onOpenChange }: DiscoverReadi
             )}
 
             {!loading && !error && detailContent && (
-              <div>
-                {/* 正文内容 */}
-                <div className="mb-8">
-                  {isMomentType ? (
-                    <DiscoverMomentPanel moment={detailContent as MomentView} />
-                  ) : (
-                    <DiscoverReadingPanel
-                      content={detailContent as ArticleDetail | PublicSeriesDetail}
-                    />
-                  )}
-                </div>
+              <>
+                {isMomentType ? (
+                  <DiscoverMomentPanel moment={detailContent as MomentView} />
+                ) : (
+                  <DiscoverReadingPanel
+                    content={detailContent as ArticleDetail | PublicSeriesDetail}
+                  />
+                )}
 
-                {/* 评论区 */}
-                <div id={commentsSectionId} className="rounded-xl border bg-muted/20 p-6">
-                  <div className="mb-5 flex items-center justify-between">
-                    <h4 className="flex items-center gap-2 text-[length:var(--type-h3)] font-semibold">
-                      <MessageSquare className="h-5 w-5 text-accent-strong" aria-hidden />
-                      {isAuthenticated ? `评论 ${comments.length}` : "评论预览"}
-                    </h4>
-                    {comments.length > 0 && (
-                      <Link
-                        to={contentHref(item)}
-                        className="text-sm font-medium text-accent-strong hover:underline"
-                      >
-                        查看全部 →
-                      </Link>
-                    )}
-                  </div>
-
-                  {!isAuthenticated && isMomentType ? (
-                    <div className="rounded-lg bg-background p-8 text-center shadow-sm">
-                      <MessageSquare className="mx-auto mb-3 h-12 w-12 text-muted-foreground/40" />
-                      <p className="mb-4 text-sm text-muted-foreground">动态评论需要登录后查看</p>
-                      <Link
-                        to={buildLoginPath(window.location.pathname)}
-                        className="inline-flex min-h-11 items-center rounded-lg bg-accent px-6 py-2.5 text-sm font-medium text-accent-foreground transition-colors hover:bg-accent/90"
-                      >
-                        去登录
-                      </Link>
-                    </div>
-                  ) : commentsLoading ? (
-                    <div className="flex items-center justify-center py-12">
-                      <Loader2 className="mr-2 h-5 w-5 animate-spin text-muted-foreground" />
-                      <span className="text-sm text-muted-foreground">加载评论...</span>
-                    </div>
-                  ) : commentsError ? (
-                    <div className="rounded-lg bg-destructive/5 p-8 text-center">
-                      <p className="mb-4 text-sm text-destructive">加载评论失败</p>
-                      <Button variant="outline" size="sm" onClick={() => setRetryKey((k) => k + 1)}>
-                        重试
-                      </Button>
-                    </div>
-                  ) : comments.length === 0 ? (
-                    <div className="rounded-lg bg-background py-12 text-center">
-                      <MessageSquare className="mx-auto mb-3 h-10 w-10 text-muted-foreground/30" />
-                      <p className="text-sm text-muted-foreground">还没有评论，来说两句吧</p>
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      {comments.map((comment) => (
-                        <div
-                          key={comment.id}
-                          className="rounded-lg bg-background p-4 shadow-sm transition-shadow hover:shadow-md"
-                        >
-                          <div className="mb-2.5 flex items-center gap-2">
-                            <div className="flex h-7 w-7 items-center justify-center rounded-full bg-accent-soft text-xs font-semibold text-accent-strong">
-                              {(comment.authorUsername || "?")[0].toUpperCase()}
+                {preview ? (
+                  /*
+                   * Excerpt, then one row to the rest. Not a card: three
+                   * comments are already a block of text, and wrapping them in
+                   * another surface would turn the end of the sheet into a
+                   * second panel. Hairlines keep it reading as one column.
+                   */
+                  <section
+                    aria-label="评论摘要"
+                    className="discover-sheet-preview mt-8 rounded-card border border-border/70 bg-surface-sunken/40 p-5"
+                  >
+                    <h3 className="discover-sheet-preview-heading flex items-center gap-1.5 text-muted-foreground">
+                      <MessageSquare className="h-3.5 w-3.5 text-accent-strong" aria-hidden />
+                      <span>评论</span>
+                      {typeof commentCount === "number" && commentCount > 0 && (
+                        <span aria-hidden>· {commentCount}</span>
+                      )}
+                    </h3>
+                    <ul className="flex flex-col divide-y divide-border/50">
+                      {preview.map((comment) => {
+                        const commenterName = comment.authorUsername || "匿名";
+                        const commenterInitial = commenterName.slice(0, 1).toUpperCase();
+                        return (
+                          <li key={comment.id} className="py-3.5 first:pt-2.5 last:pb-2.5">
+                            <div className="mb-1.5 flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
+                              <span
+                                aria-hidden="true"
+                                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-medium text-muted-foreground"
+                              >
+                                {commenterInitial}
+                              </span>
+                              {comment.authorUsername ? (
+                                <Link
+                                  to={`/u/${comment.authorUsername}`}
+                                  className="font-medium text-foreground-soft transition-colors hover:text-accent-strong"
+                                >
+                                  {comment.authorUsername}
+                                </Link>
+                              ) : (
+                                <span className="font-medium text-foreground-soft">匿名</span>
+                              )}
+                              <time dateTime={comment.createdAt} className="tabular-nums">
+                                {formatRelativeTime(comment.createdAt) ?? ""}
+                              </time>
                             </div>
-                            <span className="text-sm font-medium text-foreground">
-                              {comment.authorUsername || "匿名用户"}
-                            </span>
-                            <time
-                              dateTime={comment.createdAt}
-                              title={formatDateTime(comment.createdAt) ?? undefined}
-                              className="text-xs text-muted-foreground"
-                            >
-                              {formatRelativeTime(comment.createdAt) ?? comment.createdAt}
-                            </time>
-                          </div>
-                          <p className="pl-9 text-sm leading-relaxed text-foreground/90">
-                            {comment.body}
-                          </p>
-                        </div>
-                      ))}
+                            <p className="line-clamp-4 whitespace-pre-wrap break-words pl-7 text-meta leading-[1.7] text-foreground/90">
+                              {comment.body}
+                            </p>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    <Link
+                      to={`${contentHref(item)}#comments-heading`}
+                      className="discover-sheet-more group mt-1 flex items-center gap-3 border-t border-border/60 pt-3.5 text-meta transition-colors"
+                    >
+                      <span className="min-w-0 flex-1 text-muted-foreground transition-colors group-hover:text-foreground">
+                        {moreLabel}
+                      </span>
+                      <span className="shrink-0 font-medium text-accent-strong">
+                        去文章页 →
+                      </span>
+                    </Link>
+                  </section>
+                ) : (
+                  <Link
+                    to={`${contentHref(item)}#comments-heading`}
+                    className="discover-sheet-cta group mt-10 flex items-center gap-4 rounded-xl border border-border/60 bg-muted/40 px-6 py-5 transition-colors hover:border-border hover:bg-muted"
+                  >
+                    <MessageSquare
+                      className="size-5 shrink-0 text-muted-foreground transition-colors group-hover:text-accent-strong"
+                      aria-hidden
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-base font-semibold text-foreground">{ctaTitle}</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">{ctaMeta}</p>
                     </div>
-                  )}
-                </div>
-              </div>
+                    <span className="shrink-0 text-sm font-medium text-accent-strong">
+                      去看看 →
+                    </span>
+                  </Link>
+                )}
+              </>
             )}
           </div>
         </div>

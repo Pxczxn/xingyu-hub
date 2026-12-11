@@ -29,15 +29,15 @@ export function ProfileStats({ profile }: { profile: ProfileDetail }) {
     { label: "关注者", value: profile.followerCount ?? 0, to: owner ? "/me/followers" : null },
     { label: "正在关注", value: profile.followingCount ?? 0, to: owner ? "/me/following" : null },
     { label: "文章", value: profile.articleCount ?? 0, to: null },
-    { label: "系列", value: profile.seriesCount ?? 0, to: null },
-    { label: "动态", value: profile.momentCount ?? 0, to: null },
+    { label: "星册", value: profile.seriesCount ?? 0, to: null },
+    { label: "此刻", value: profile.momentCount ?? 0, to: null },
   ];
 
   return (
     <dl className="flex flex-wrap items-center gap-x-4 gap-y-1" data-testid="profile-stats">
       {stats.map((stat) => (
         <div key={stat.label} className="flex items-baseline gap-1.5 whitespace-nowrap">
-          <dt className="text-meta text-muted-foreground">{stat.label}</dt>
+          <dt className="text-meta text-foreground-soft">{stat.label}</dt>
           <dd className="text-meta font-semibold tabular-nums text-primary">
             {stat.to ? (
               <Link to={stat.to} className="focus-ring hover:text-accent-strong hover:underline">

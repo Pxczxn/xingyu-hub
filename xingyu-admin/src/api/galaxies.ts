@@ -96,5 +96,18 @@ export const galaxyApi = {
       method: 'post',
       data: { reason }
     })
+  },
+  listCreationApplications(): Promise<unknown[]> {
+    return request({ url: '/community/galaxies/applications', method: 'get' }).then(asApiList<unknown>)
+  },
+  approveCreationApplication(applicationId: string): Promise<void> {
+    return request({ url: `/community/galaxies/applications/${applicationId}/approve`, method: 'post' })
+  },
+  rejectCreationApplication(applicationId: string, reason: string): Promise<void> {
+    return request({
+      url: `/community/galaxies/applications/${applicationId}/reject`,
+      method: 'post',
+      data: { reason }
+    })
   }
 }

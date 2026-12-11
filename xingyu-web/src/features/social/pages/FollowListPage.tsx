@@ -150,6 +150,31 @@ export function FollowListPage({ direction }: { direction: Direction }) {
     }
   }
 
+  async function onUnfollow(user: FollowUser) {
+    if (pending[user.userId]) return;
+    setPending((map) => ({ ...map, [user.userId]: true }));
+    setRowError(null);
+    try {
+      await usersApi.unfollowUser(user.username);
+      setState((current) =>
+        current.kind === "ready"
+          ? {
+              kind: "ready",
+              users: current.users.filter((u) => u.userId !== user.userId),
+            }
+          : current,
+      );
+    } catch (err: unknown) {
+      setRowError(err instanceof ApiError ? err.problem.detail : "操作失败，请稍后重试。");
+    } finally {
+      setPending((map) => {
+        const next = { ...map };
+        delete next[user.userId];
+        return next;
+      });
+    }
+  }
+
   if (state.kind === "loading") return <PageState kind="loading" />;
   if (state.kind === "error") {
     return (
@@ -238,7 +263,16 @@ export function FollowListPage({ direction }: { direction: Direction }) {
               key={user.userId}
               user={user}
               action={
-                direction === "followers" && !user.followedAt ? (
+                direction === "following" ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={Boolean(pending[user.userId])}
+                    onClick={() => void onUnfollow(user)}
+                  >
+                    {pending[user.userId] ? "处理中…" : "取消关注"}
+                  </Button>
+                ) : direction === "followers" ? (
                   <Button
                     variant="outline"
                     size="sm"
@@ -266,7 +300,6 @@ export function FollowListPage({ direction }: { direction: Direction }) {
  * 名单用 `<span>` 而不是 `<Link>`：行流里那条才是唯一可点的目标，右栏只是索引副本。
  */
 function FollowingRail({ users }: { users: FollowUser[] }) {
-  const mutual = users.filter((user) => Boolean(user.followedAt)).length;
   const latest = [...users]
     .filter((user) => Boolean(user.followedAt))
     .sort((a, b) => followedAtMs(b.followedAt) - followedAtMs(a.followedAt))
@@ -281,16 +314,12 @@ function FollowingRail({ users }: { users: FollowUser[] }) {
         <h2 id="following-rail-overview" className="text-h2 text-primary">
           关注概览
         </h2>
-        <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
+        <dl className="mt-3">
           <div>
             <dt className="text-caption text-muted-foreground">关注人数</dt>
             <dd className="mt-1 text-metric leading-none tabular-nums text-primary">
               {users.length}
             </dd>
-          </div>
-          <div>
-            <dt className="text-caption text-muted-foreground">已回关</dt>
-            <dd className="mt-1 text-metric leading-none tabular-nums text-primary">{mutual}</dd>
           </div>
         </dl>
       </section>
@@ -306,7 +335,12 @@ function FollowingRail({ users }: { users: FollowUser[] }) {
           <ul className="mt-3 flex flex-col gap-3">
             {latest.map((user) => (
               <li key={user.userId} className="truncate text-meta text-foreground-soft">
-                {followUserLabel(user)}
+                <Link
+                  to={`/u/${encodeURIComponent(user.username)}`}
+                  className="focus-ring hover:text-accent-strong hover:underline"
+                >
+                  {followUserLabel(user)}
+                </Link>
               </li>
             ))}
           </ul>

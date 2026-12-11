@@ -46,7 +46,7 @@ function renderPage() {
     <MemoryRouter initialEntries={["/studio/collaboration"]}>
       <Routes>
         <Route path="/studio/collaboration" element={<CollaborationInvitePage />} />
-        <Route path="/studio" element={<p>创作中心</p>} />
+        <Route path="/studio" element={<p>星坊</p>} />
       </Routes>
     </MemoryRouter>,
   );

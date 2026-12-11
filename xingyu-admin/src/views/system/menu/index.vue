@@ -1,7 +1,7 @@
 <template>
   <div class="system-workspace page-container">
     <header class="admin-page-heading">
-      <div><p class="admin-page-heading__kicker">NAVIGATION CONTROL</p><h1>菜单管理</h1><span class="admin-page-heading__description">维护后台导航、路由入口和按钮权限标识。</span></div>
+      <div><p class="admin-page-heading__kicker">NAVIGATION CONTROL</p><h1>菜单权限</h1><span class="admin-page-heading__description">维护后台导航、路由入口和按钮权限标识。</span></div>
     </header>
     <n-card class="page-layout page-list-card">
       <div class="page-list-body">
@@ -148,7 +148,7 @@ import IconSelect from '@/components/IconSelect.vue'
 import { getIconComponent } from '@/utils/icons'
 import { useUserStore } from '@/stores/user'
 import { colLayout, tableScrollFromColumns, tableListProps } from '@/utils/table-layout'
-import { renderTableActionCell } from '@/utils/table-cells'
+import { renderDangerAction, renderEditAction, renderTableActionButton, renderTableActionCell } from '@/utils/table-cells'
 
 const message = useMessage()
 const dialog = useDialog()
@@ -272,13 +272,13 @@ const columns: DataTableColumns<SysMenu> = [
     render(row) {
       const buttons = []
       if (row.type !== 3 && hasPermission('sys:menu:add')) {
-        buttons.push(h(NButton, { size: 'small', onClick: () => handleAdd(row.id) }, { default: () => '新增' }))
+        buttons.push(renderTableActionButton('新增', () => handleAdd(row.id)))
       }
       if (hasPermission('sys:menu:edit')) {
-        buttons.push(h(NButton, { size: 'small', onClick: () => handleEdit(row) }, { default: () => '编辑' }))
+        buttons.push(renderEditAction(() => handleEdit(row)))
       }
       if (hasPermission('sys:menu:delete')) {
-        buttons.push(h(NButton, { size: 'small', type: 'error', onClick: () => handleDelete(row) }, { default: () => '删除' }))
+        buttons.push(renderDangerAction(() => handleDelete(row), '删除'))
       }
       return buttons.length > 0 ? renderTableActionCell(buttons) : '-'
     }

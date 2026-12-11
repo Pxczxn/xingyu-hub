@@ -22,7 +22,7 @@ import { StudioPage } from "./StudioPage";
  * flag would still pass every other test in the repo — and would fail here.
  *
  * Query names deliberately avoid the ones StudioNav pins (its header lists
- * them: 新建文章 / 我的内容 / 我的系列 …). These tests render the page WITHOUT
+ * them: 新建文章 / 我的内容 / 我的星册 …). These tests render the page WITHOUT
  * the shell, so nothing collides today; keeping the names apart leaves room for
  * a future shell-level test.
  */
@@ -296,7 +296,7 @@ describe("structure", () => {
     // every /studio route. A second copy here would give both instances the
     // same accessible name — a duplicate link for screen readers and an
     // ambiguous query for any role-based lookup.
-    for (const label of ["我的系列", "我的内容", "投稿记录", "数据分析"]) {
+    for (const label of ["我的星册", "我的内容", "投稿记录", "数据分析"]) {
       expect(screen.queryByRole("link", { name: label })).not.toBeInTheDocument();
     }
   });

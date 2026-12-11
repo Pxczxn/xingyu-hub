@@ -124,6 +124,7 @@ public class ReadingService {
                     .objectType("SERIES")
                     .title(series.getTitle())
                     .summary(series.getDescription())
+                    .cover(series.getCoverUrl())
                     .updatedAt(subscription.getCreatedAt())
                     .build());
         }

@@ -1,57 +1,58 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
+import { BookOpen, Copy, Link2, Plus, RotateCcw, Trash2, Users } from "lucide-react";
+import { articlesApi } from "@/api/articles/articles.api";
+import type { MyArticleSummary } from "@/api/articles/articles.types";
 import { ApiError } from "@/api/client";
 import { collaborationApi } from "@/api/collaboration/collaboration.api";
 import type {
   CollaborationInvite,
   CollaborationParticipant,
 } from "@/api/collaboration/collaboration.types";
-import { ArchetypeFrame } from "@/components/layout";
-import { PageMasthead } from "@/components/shared/PageMasthead";
-import { Button } from "@/components/ui/button";
+import { seriesApi } from "@/api/series/series.api";
+import type { SeriesSummary } from "@/api/series/series.types";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
-  ACCEPTANCE_BOUNDARY_NOTE,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { StudioSettingsSubTabs } from "@/features/studio/components/StudioSubTabs";
+import { cn } from "@/lib/cn";
+import {
   INVITE_NOTE_MAX_LENGTH,
   absoluteInviteUrl,
   formatExpiry,
-  inviteLifetimeHint,
   normalizeNote,
 } from "../collaboration-invite";
 
-/*
- * /studio/collaboration — 邀请协作 (Phase 2M)
- *
- * 骨架迁移（批次 D）：SK5 流程 · H 线 / D 松 / R 齐
- * --------------------------------------------------
- *   SK5  `ArchetypeFrame skeleton="SK5"` 给出居中窄栏（`SOLO.SK5` = 720）。流程页
- *        的终点是**一个**动作：生成邀请链接。所以提交按钮不在表单中部，而是粘在
- *        视口底部（`sticky bottom-0` 的收尾条），滚动到哪儿都只差一步按下。
- *   H=线：页头用 `PageMasthead`（无面 masthead，它自带 `h1`）；页面不再手写标题，
- *        所以整页恰好 1 个 h1。
- *   D=松：字段组各是一块独立面（卡内 padding 24、块间 24），由 frame 的
- *        `density="loose"` 提供。
- *   R=齐：没有侧轨、没有出血带 —— 窄栏之内所有块同宽同边。
- *
- * 为什么不用 `StepFlow`：它把子内容硬编码成 `density-compact`（`StepFlow.tsx:111`），
- * 会把本页声明的 D=松 抹掉；这里只借它那条粘底条的形状（同样的 `z-rail` + 半透明 +
- * backdrop-blur），密度交给 `ArchetypeFrame`。
- *
- * Creates a shareable 7-day invite link. The accepter becomes an EDITOR on the
- * inviter's drafts. Submit and trash stay with the author; the page says that.
- *
- * `inviteUrl` is RELATIVE (`/studio/collaboration/accept?token=...`). It is
- * made absolute here before being shown or copied.
- */
+const PREVIEW_LIMIT = 3;
 
-type CreatedState =
-  | { kind: "idle" }
-  | { kind: "creating" }
-  | { kind: "created"; invite: CollaborationInvite }
-  | { kind: "failed"; message: string };
+type ListModalKind = "invites" | "editors" | "hosts";
 
-type CopyState = "idle" | "copied" | "failed";
+const EXPIRY_OPTIONS = [
+  { days: 1, label: "1 天" },
+  { days: 3, label: "3 天" },
+  { days: 7, label: "7 天" },
+  { days: 30, label: "30 天" },
+] as const;
+
+function targetTypeLabel(targetType?: string): string {
+  if (targetType === "ARTICLE") return "文章";
+  if (targetType === "SERIES") return "星册";
+  return "空间";
+}
+
+function targetEditHref(targetType?: string, targetId?: string): string | null {
+  if (!targetId) return null;
+  if (targetType === "ARTICLE") return `/studio/content/${encodeURIComponent(targetId)}`;
+  if (targetType === "SERIES") return `/studio/series/${encodeURIComponent(targetId)}/articles`;
+  return null;
+}
 
 function describeError(error: unknown, fallback: string): string {
   if (error instanceof ApiError) {
@@ -61,297 +62,596 @@ function describeError(error: unknown, fallback: string): string {
 }
 
 export function CollaborationInvitePage() {
-  const [note, setNote] = useState("");
-  const [state, setState] = useState<CreatedState>({ kind: "idle" });
-  const [copyState, setCopyState] = useState<CopyState>("idle");
+  const [invites, setInvites] = useState<CollaborationInvite[]>([]);
   const [editors, setEditors] = useState<CollaborationParticipant[]>([]);
   const [hosts, setHosts] = useState<CollaborationParticipant[]>([]);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [listModal, setListModal] = useState<ListModalKind | null>(null);
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [targetType, setTargetType] = useState<"ARTICLE" | "SERIES">("ARTICLE");
+  const [targetId, setTargetId] = useState("");
+  const [expiresInDays, setExpiresInDays] = useState<number>(7);
+  const [note, setNote] = useState("");
+  const [articles, setArticles] = useState<MyArticleSummary[]>([]);
+  const [seriesList, setSeriesList] = useState<SeriesSummary[]>([]);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [createdInvite, setCreatedInvite] = useState<CollaborationInvite | null>(null);
   const pendingRef = useRef(false);
 
-  const reloadMemberships = useCallback(() => {
-    return Promise.all([collaborationApi.listEditors(), collaborationApi.listHosts()]).then(
-      ([nextEditors, nextHosts]) => {
-        setEditors(nextEditors);
-        setHosts(nextHosts);
-      },
-    );
+  const loadAll = useCallback(async () => {
+    const [nextInvites, nextEditors, nextHosts] = await Promise.all([
+      collaborationApi.listActiveInvites(),
+      collaborationApi.listEditors(),
+      collaborationApi.listHosts(),
+    ]);
+    setInvites(nextInvites);
+    setEditors(nextEditors);
+    setHosts(nextHosts);
   }, []);
 
   useEffect(() => {
     let active = true;
-    void reloadMemberships().catch(() => {
+    void loadAll().catch(() => {
       if (!active) return;
+      setInvites([]);
       setEditors([]);
       setHosts([]);
     });
     return () => {
       active = false;
     };
-  }, [reloadMemberships]);
+  }, [loadAll]);
 
-  async function removeEditor(member: CollaborationParticipant) {
-    await collaborationApi.removeEditor(member.userId);
-    setEditors((current) => current.filter((item) => item.userId !== member.userId));
-  }
+  const openCreateModal = useCallback(() => {
+    setCreateError(null);
+    setCreatedInvite(null);
+    setNote("");
+    setExpiresInDays(7);
+    setModalOpen(true);
 
-  async function leaveHost(host: CollaborationParticipant) {
-    await collaborationApi.leaveHost(host.userId);
-    setHosts((current) => current.filter((item) => item.userId !== host.userId));
-  }
+    void Promise.all([articlesApi.listMine(), seriesApi.listMine()])
+      .then(([myArticles, mySeries]) => {
+        const ownedArticles = myArticles.filter((a) => a.collaborationRole !== "EDITOR");
+        const ownedSeries = mySeries.filter((s) => s.collaborationRole !== "EDITOR");
+        setArticles(ownedArticles);
+        setSeriesList(ownedSeries);
+        setTargetId((prev) => {
+          if (targetType === "ARTICLE") {
+            return ownedArticles.some((a) => a.id === prev) ? prev : (ownedArticles[0]?.id ?? "");
+          }
+          return ownedSeries.some((s) => s.id === prev) ? prev : (ownedSeries[0]?.id ?? "");
+        });
+      })
+      .catch(() => {
+        // Keep modal usable even if one list fails.
+      });
+  }, [targetType]);
 
-  const onSubmit = useCallback(
-    async (event: React.FormEvent<HTMLFormElement>) => {
-      event.preventDefault();
-      if (pendingRef.current) return;
-      pendingRef.current = true;
-      setState({ kind: "creating" });
-      setCopyState("idle");
-      try {
-        const invite = await collaborationApi.createInvite(normalizeNote(note));
-        setState({ kind: "created", invite });
-      } catch (error) {
-        const status = error instanceof ApiError ? error.problem.status : 0;
-        if (status === 401) {
-          setState({ kind: "failed", message: "登录状态已过期，请重新登录后再试。" });
-        } else {
-          setState({ kind: "failed", message: describeError(error, "创建邀请失败，请稍后重试。") });
-        }
-      } finally {
-        pendingRef.current = false;
-      }
-    },
-    [note],
+  const handleTargetTypeChange = (nextType: "ARTICLE" | "SERIES") => {
+    setTargetType(nextType);
+    if (nextType === "ARTICLE") {
+      setTargetId(articles[0]?.id ?? "");
+    } else {
+      setTargetId(seriesList[0]?.id ?? "");
+    }
+  };
+
+  const handleCreate = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (pendingRef.current) return;
+    if (!targetId) {
+      setCreateError(targetType === "ARTICLE" ? "请先选择一篇文章" : "请先选择一本星册");
+      return;
+    }
+    pendingRef.current = true;
+    setCreating(true);
+    setCreateError(null);
+    try {
+      const invite = await collaborationApi.createInvite({
+        targetType,
+        targetId,
+        expiresInDays,
+        note: normalizeNote(note),
+      });
+      setCreatedInvite(invite);
+      setInvites((prev) => [invite, ...prev]);
+    } catch (error) {
+      setCreateError(describeError(error, "创建协作邀请失败，请稍后重试。"));
+    } finally {
+      pendingRef.current = false;
+      setCreating(false);
+    }
+  };
+
+  const copyUrl = async (invite: CollaborationInvite) => {
+    const url = absoluteInviteUrl(invite.inviteUrl, window.location.origin);
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedId(invite.id);
+      setTimeout(() => setCopiedId((cur) => (cur === invite.id ? null : cur)), 2000);
+    } catch {
+      // Ignore clipboard failure.
+    }
+  };
+
+  const handleResetInvite = async (inviteId: string) => {
+    const next = await collaborationApi.resetInviteById(inviteId);
+    setInvites((prev) => [next, ...prev.filter((item) => item.id !== inviteId)]);
+  };
+
+  const handleRevokeInvite = async (inviteId: string) => {
+    await collaborationApi.revokeInvite(inviteId);
+    setInvites((prev) => prev.filter((item) => item.id !== inviteId));
+  };
+
+  const removeEditor = async (member: CollaborationParticipant) => {
+    await collaborationApi.removeEditor(member.id ?? member.userId);
+    setEditors((current) =>
+      current.filter((item) => (item.id ?? item.userId) !== (member.id ?? member.userId)),
+    );
+  };
+
+  const leaveHost = async (host: CollaborationParticipant) => {
+    await collaborationApi.leaveHost(host.id ?? host.userId);
+    setHosts((current) =>
+      current.filter((item) => (item.id ?? item.userId) !== (host.id ?? host.userId)),
+    );
+  };
+
+  const currentOptions =
+    targetType === "ARTICLE"
+      ? articles.map((a) => ({ id: a.id, title: a.title?.trim() || "未命名文章" }))
+      : seriesList.map((s) => ({ id: s.id, title: s.title?.trim() || "未命名星册" }));
+
+  const renderInviteRow = (invite: CollaborationInvite) => (
+    <li
+      key={invite.id}
+      className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+    >
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded-pill border border-border bg-muted/60 px-2 py-0.5 text-caption text-muted-foreground">
+            {targetTypeLabel(invite.targetType)}
+          </span>
+          <span className="truncate text-meta font-medium text-primary">
+            {invite.targetTitle}
+          </span>
+        </div>
+        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-muted-foreground">
+          {invite.note ? <span>备注：{invite.note}</span> : null}
+          {formatExpiry(invite.expiresAt) ? (
+            <span>有效期至 {formatExpiry(invite.expiresAt)}</span>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="gap-1"
+          onClick={() => void copyUrl(invite)}
+        >
+          <Copy className="h-3.5 w-3.5" aria-hidden />
+          {copiedId === invite.id ? "已复制" : "复制链接"}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="gap-1"
+          onClick={() => void handleResetInvite(invite.id)}
+        >
+          <RotateCcw className="h-3.5 w-3.5" aria-hidden />
+          重置
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="gap-1 text-destructive hover:text-destructive"
+          onClick={() => void handleRevokeInvite(invite.id)}
+        >
+          <Trash2 className="h-3.5 w-3.5" aria-hidden />
+          撤销
+        </Button>
+      </div>
+    </li>
   );
 
-  const shareUrl =
-    state.kind === "created"
-      ? absoluteInviteUrl(state.invite.inviteUrl, window.location.origin)
-      : "";
-
-  const copy = useCallback(async () => {
-    try {
-      // Copy the ABSOLUTE url, from state — never the relative path, and never
-      // out of the DOM.
-      await navigator.clipboard.writeText(shareUrl);
-      setCopyState("copied");
-    } catch {
-      setCopyState("failed");
-    }
-  }, [shareUrl]);
-
-  const reset = useCallback(() => {
-    setState({ kind: "idle" });
-    setNote("");
-    setCopyState("idle");
-  }, []);
-
-  return (
-    <ArchetypeFrame
-      skeleton="SK5"
-      header="line"
-      density="loose"
-      headerSlot={
-        <div className="flex flex-col gap-3">
-          <Link
-            to="/studio"
-            className="focus-ring inline-flex w-fit items-center gap-1 rounded-sm text-meta text-accent-strong hover:underline"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden />
-            返回创作中心
-          </Link>
-          <PageMasthead
-            title="邀请协作"
-            description="生成一条邀请链接，发给你想一起创作的人。"
-          />
-        </div>
-      }
-    >
-      {/* The boundary notice sits ABOVE the form, not below it: the user should
-          read what accepting does and does not do BEFORE they send the link. */}
-      <p
-        data-testid="collaboration-boundary"
-        className="rounded-control border border-border bg-surface-sunken/60 p-3 text-meta leading-6 text-muted-foreground"
+  const renderEditorRow = (member: CollaborationParticipant) => {
+    const key = member.id ?? `${member.userId}-${member.targetId ?? ""}`;
+    return (
+      <li
+        key={key}
+        className="flex items-center justify-between gap-3 py-2.5 text-meta first:pt-0 last:pb-0"
       >
-        {ACCEPTANCE_BOUNDARY_NOTE}
-      </p>
-
-      <form onSubmit={(event) => void onSubmit(event)} className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1 rounded-card border border-border/70 bg-card p-[var(--density-card-pad)]">
-          <label htmlFor="collaboration-note" className="text-meta font-semibold text-foreground">
-            邀请备注（可选）
-          </label>
-          <Input
-            id="collaboration-note"
-            data-testid="collaboration-note"
-            value={note}
-            maxLength={INVITE_NOTE_MAX_LENGTH}
-            disabled={state.kind === "creating"}
-            onChange={(event) => setNote(event.target.value)}
-            placeholder="想先说明一下来意吗？"
-          />
-          <p className="text-caption text-muted-foreground">
-            {note.length}/{INVITE_NOTE_MAX_LENGTH} 字，会随邀请一起展示给对方。
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-medium text-foreground">
+            {member.displayName.trim() || member.username}
+          </p>
+          <p className="mt-0.5 truncate text-caption text-muted-foreground">
+            {targetTypeLabel(member.targetType)} · {member.targetTitle || "全空间草稿"}
+            {member.note ? ` · ${member.note}` : ""}
           </p>
         </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="shrink-0"
+          onClick={() => void removeEditor(member)}
+        >
+          移除
+        </Button>
+      </li>
+    );
+  };
 
-        {state.kind === "failed" ? (
-          <p
-            role="alert"
-            data-testid="collaboration-error"
-            className="rounded-control border border-destructive/40 bg-card p-3 text-meta text-destructive"
-          >
-            {state.message}
+  const renderHostRow = (host: CollaborationParticipant) => {
+    const key = host.id ?? `${host.userId}-${host.targetId ?? ""}`;
+    const editHref = targetEditHref(host.targetType, host.targetId);
+    return (
+      <li
+        key={key}
+        className="flex items-center justify-between gap-3 py-2.5 text-meta first:pt-0 last:pb-0"
+      >
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-medium text-foreground">
+            {host.targetTitle || "全空间草稿"}
           </p>
-        ) : null}
-
-        {/* 粘底操作条：SK5 的终点动作。刻意用边框而不是阴影（E1 只给离开文档流的
-            浮层，B §3），半透明 + blur 让被压在下面的字段仍然可读。 */}
-        <div className="sticky bottom-0 z-rail -mx-4 mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-border/70 bg-card/95 px-4 py-3 backdrop-blur md:-mx-6 md:px-6">
-          <span className="text-caption text-muted-foreground">{inviteLifetimeHint()}</span>
+          <p className="mt-0.5 truncate text-caption text-muted-foreground">
+            {targetTypeLabel(host.targetType)} · 来自{" "}
+            {host.displayName.trim() || host.username}
+            {host.note ? ` · ${host.note}` : ""}
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {editHref ? (
+            <Link
+              to={editHref}
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+            >
+              去编辑
+            </Link>
+          ) : null}
           <Button
-            type="submit"
+            type="button"
+            variant="ghost"
             size="sm"
-            data-testid="collaboration-create"
-            disabled={state.kind === "creating"}
+            className="text-destructive hover:text-destructive"
+            onClick={() => void leaveHost(host)}
           >
-            {state.kind === "creating" ? "生成中…" : "生成邀请链接"}
+            退出
           </Button>
         </div>
-      </form>
+      </li>
+    );
+  };
 
-      {state.kind === "created" ? (
-        <div
-          className="flex flex-col gap-3 rounded-card border border-border/70 bg-card p-[var(--density-card-pad)]"
-          data-testid="collaboration-result"
-        >
-          <h2 className="section-heading">邀请链接已生成</h2>
-
-          <div className="flex flex-col gap-1">
-            <label htmlFor="collaboration-link" className="text-meta text-muted-foreground">
-              邀请链接
-            </label>
-            <code
-              id="collaboration-link"
-              data-testid="collaboration-link"
-              className="block break-all rounded-control border border-border bg-surface-sunken px-3 py-2 font-mono text-caption text-foreground"
-            >
-              {shareUrl}
-            </code>
-          </div>
-
-          {state.invite.note?.trim() ? (
-            <p className="text-meta text-muted-foreground">备注：{state.invite.note}</p>
-          ) : null}
-
-          <p className="text-caption text-muted-foreground">
-            {formatExpiry(state.invite.expiresAt)
-              ? `有效期至 ${formatExpiry(state.invite.expiresAt)}`
-              : "有效期由服务端决定，请尽快发送。"}
-          </p>
-
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" data-testid="collaboration-copy" onClick={() => void copy()}>
-              {copyState === "copied" ? "已复制" : "复制链接"}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              data-testid="collaboration-reset"
-              onClick={reset}
-            >
-              再创建一条
-            </Button>
-          </div>
-
-          {copyState === "copied" ? (
-            <p data-testid="collaboration-copy-status" className="text-caption text-muted-foreground">
-              已复制到剪贴板。
-            </p>
-          ) : null}
-          {copyState === "failed" ? (
-            <p
-              role="alert"
-              data-testid="collaboration-copy-status"
-              className="text-caption text-destructive"
-            >
-              复制失败，请手动选中上面的链接复制。
-            </p>
-          ) : null}
-
-          {/* Restates the limit next to the artifact the user is about to
-              send, so the honest note cannot be missed by scrolling past it. */}
-          <p className="text-caption leading-5 text-muted-foreground">{ACCEPTANCE_BOUNDARY_NOTE}</p>
+  return (
+    <div className="flex flex-col gap-5">
+      {/* ── 顶卡：分段 Tab + 唯一主按钮 ──────────────────────────────── */}
+      <section className="rounded-card border border-border/70 bg-card px-5 py-4 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="sr-only">邀请协作</h1>
+          <StudioSettingsSubTabs active="collaboration" />
+          <Button type="button" size="sm" className="gap-1.5" onClick={openCreateModal}>
+            <Plus className="h-3.5 w-3.5" aria-hidden />
+            新建协作邀请
+          </Button>
         </div>
-      ) : null}
+      </section>
 
-      <section
-        aria-labelledby="collaboration-editors"
-        className="flex flex-col gap-[var(--density-heading-gap)]"
-      >
-        <h2 id="collaboration-editors" className="section-heading">
-          可以编辑我的草稿的人
-        </h2>
-        {editors.length === 0 ? (
-          <p className="text-meta text-muted-foreground">还没有人接受邀请。</p>
+      {/* ── 我发起的有效邀请 ──────────────────────────────────────────── */}
+      <section className="flex flex-col gap-4 rounded-card border border-border/70 bg-card p-5 sm:p-6">
+        <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-3">
+          <div className="flex items-center gap-2">
+            <Link2 className="h-4 w-4 text-muted-foreground" aria-hidden />
+            <h2 className="text-meta font-semibold text-primary">待接受的邀请</h2>
+            <span className="rounded-pill border border-border bg-muted/60 px-2 py-0.5 text-caption tabular-nums text-muted-foreground">
+              {invites.length}
+            </span>
+          </div>
+          {invites.length > PREVIEW_LIMIT ? (
+            <button
+              type="button"
+              onClick={() => setListModal("invites")}
+              className="focus-ring rounded-sm text-caption text-muted-foreground transition-colors hover:text-foreground"
+            >
+              更多
+            </button>
+          ) : null}
+        </div>
+        {invites.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-2 py-8 text-center">
+            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-surface-sunken/80 text-muted-foreground">
+              <Link2 className="h-4 w-4" aria-hidden />
+            </div>
+            <p className="text-meta text-muted-foreground">暂无进行中的邀请</p>
+          </div>
         ) : (
-          <ul className="flex list-none flex-col divide-y divide-border/70 border-y border-border/70 p-0">
-            {editors.map((member) => (
-              <li
-                key={member.userId}
-                className="flex items-center justify-between gap-3 py-[var(--density-list-gap)] text-meta"
-              >
-                <span className="min-w-0 truncate text-foreground">
-                  {member.displayName.trim() || member.username}
-                </span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="shrink-0"
-                  onClick={() => void removeEditor(member)}
-                >
-                  {`移除 ${member.username}`}
-                </Button>
-              </li>
-            ))}
+          <ul className="divide-y divide-border/60">
+            {invites.slice(0, PREVIEW_LIMIT).map(renderInviteRow)}
           </ul>
         )}
       </section>
 
-      <section
-        aria-labelledby="collaboration-hosts"
-        className="flex flex-col gap-[var(--density-heading-gap)]"
-      >
-        <h2 id="collaboration-hosts" className="section-heading">
-          我可以编辑的创作
-        </h2>
-        {hosts.length === 0 ? (
-          <p className="text-meta text-muted-foreground">你还没有加入别人的创作。</p>
-        ) : (
-          <ul className="flex list-none flex-col divide-y divide-border/70 border-y border-border/70 p-0">
-            {hosts.map((host) => (
-              <li
-                key={host.userId}
-                className="flex items-center justify-between gap-3 py-[var(--density-list-gap)] text-meta"
+      {/* ── 下方两列白卡：我的协作者 & 我参与的协作 ───────────────────── */}
+      <div className="grid gap-5 md:grid-cols-2">
+        <section
+          aria-labelledby="collaboration-editors"
+          className="flex flex-col gap-4 rounded-card border border-border/70 bg-card p-5"
+        >
+          <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-3">
+            <div className="flex items-center gap-2">
+              <Users className="h-4 w-4 text-muted-foreground" aria-hidden />
+              <h2 id="collaboration-editors" className="text-meta font-semibold text-primary">
+                我的协作者
+              </h2>
+              <span className="rounded-pill border border-border bg-muted/60 px-2 py-0.5 text-caption tabular-nums text-muted-foreground">
+                {editors.length}
+              </span>
+            </div>
+            {editors.length > PREVIEW_LIMIT ? (
+              <button
+                type="button"
+                onClick={() => setListModal("editors")}
+                className="focus-ring rounded-sm text-caption text-muted-foreground transition-colors hover:text-foreground"
               >
-                <span className="min-w-0 truncate text-foreground">
-                  {host.displayName.trim() || host.username}
-                </span>
+                更多
+              </button>
+            ) : null}
+          </div>
+          {editors.length === 0 ? (
+            <div className="flex flex-col items-center justify-center gap-2 py-8 text-center">
+              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-surface-sunken/80 text-muted-foreground">
+                <Users className="h-4 w-4" aria-hidden />
+              </div>
+              <p className="text-meta text-muted-foreground">暂无协作者</p>
+            </div>
+          ) : (
+            <ul className="divide-y divide-border/60">
+              {editors.slice(0, PREVIEW_LIMIT).map(renderEditorRow)}
+            </ul>
+          )}
+        </section>
+
+        <section
+          aria-labelledby="collaboration-hosts"
+          className="flex flex-col gap-4 rounded-card border border-border/70 bg-card p-5"
+        >
+          <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-3">
+            <div className="flex items-center gap-2">
+              <BookOpen className="h-4 w-4 text-muted-foreground" aria-hidden />
+              <h2 id="collaboration-hosts" className="text-meta font-semibold text-primary">
+                我参与的协作
+              </h2>
+              <span className="rounded-pill border border-border bg-muted/60 px-2 py-0.5 text-caption tabular-nums text-muted-foreground">
+                {hosts.length}
+              </span>
+            </div>
+            {hosts.length > PREVIEW_LIMIT ? (
+              <button
+                type="button"
+                onClick={() => setListModal("hosts")}
+                className="focus-ring rounded-sm text-caption text-muted-foreground transition-colors hover:text-foreground"
+              >
+                更多
+              </button>
+            ) : null}
+          </div>
+          {hosts.length === 0 ? (
+            <div className="flex flex-col items-center justify-center gap-2 py-8 text-center">
+              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-surface-sunken/80 text-muted-foreground">
+                <BookOpen className="h-4 w-4" aria-hidden />
+              </div>
+              <p className="text-meta text-muted-foreground">暂未参与他人作品</p>
+            </div>
+          ) : (
+            <ul className="divide-y divide-border/60">
+              {hosts.slice(0, PREVIEW_LIMIT).map(renderHostRow)}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      {/* ── 查看全部 Modal ────────────────────────────────────────────── */}
+      <Dialog open={listModal !== null} onOpenChange={(open) => { if (!open) setListModal(null); }}>
+        <DialogContent className="max-w-lg rounded-xl bg-card">
+          <DialogTitle className="text-primary">
+            {listModal === "invites"
+              ? `待接受的邀请 (${invites.length})`
+              : listModal === "editors"
+                ? `我的协作者 (${editors.length})`
+                : `我参与的协作 (${hosts.length})`}
+          </DialogTitle>
+          <div className="max-h-[60vh] overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <ul className="divide-y divide-border/60">
+              {listModal === "invites"
+                ? invites.map(renderInviteRow)
+                : listModal === "editors"
+                  ? editors.map(renderEditorRow)
+                  : hosts.map(renderHostRow)}
+            </ul>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" size="sm" onClick={() => setListModal(null)}>
+              关闭
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── 新建协作邀请 Modal ──────────────────────────────────────── */}
+      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
+        <DialogContent className="max-w-md rounded-xl bg-card" data-testid="collaboration-result">
+          <DialogTitle className="text-primary">
+            {createdInvite ? "邀请链接已生成" : "新建协作邀请"}
+          </DialogTitle>
+
+          {createdInvite ? (
+            <>
+              <div className="flex flex-col gap-3">
+                <div className="flex items-center gap-2 text-meta">
+                  <span className="rounded-pill border border-border bg-muted/60 px-2 py-0.5 text-caption text-muted-foreground">
+                    {targetTypeLabel(createdInvite.targetType)}
+                  </span>
+                  <span className="font-medium text-primary">{createdInvite.targetTitle}</span>
+                </div>
+                <code
+                  data-testid="collaboration-link"
+                  className="block break-all rounded-control border border-border bg-surface-sunken/50 px-3 py-2 font-mono text-caption text-foreground"
+                >
+                  {absoluteInviteUrl(createdInvite.inviteUrl, window.location.origin)}
+                </code>
+                {formatExpiry(createdInvite.expiresAt) ? (
+                  <p className="text-caption text-muted-foreground">
+                    有效期至 {formatExpiry(createdInvite.expiresAt)}
+                  </p>
+                ) : null}
+              </div>
+              <DialogFooter className="gap-2">
+                <Button type="button" variant="outline" size="sm" onClick={() => setModalOpen(false)}>
+                  关闭
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  data-testid="collaboration-copy"
+                  onClick={() => void copyUrl(createdInvite)}
+                >
+                  {copiedId === createdInvite.id ? "已复制" : "复制链接"}
+                </Button>
+              </DialogFooter>
+            </>
+          ) : (
+            <form onSubmit={(e) => void handleCreate(e)} className="flex flex-col gap-4">
+              <div className="flex flex-col gap-1.5">
+                <span className="text-meta font-medium text-foreground">协作对象</span>
+                <div className="inline-flex w-fit rounded-pill border border-border bg-surface-sunken/70 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => handleTargetTypeChange("ARTICLE")}
+                    className={cn(
+                      "rounded-pill px-3 py-1 text-caption font-medium transition-colors",
+                      targetType === "ARTICLE"
+                        ? "bg-primary text-primary-foreground"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    文章 / 草稿
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleTargetTypeChange("SERIES")}
+                    className={cn(
+                      "rounded-pill px-3 py-1 text-caption font-medium transition-colors",
+                      targetType === "SERIES"
+                        ? "bg-primary text-primary-foreground"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    星册
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="collab-target" className="text-meta font-medium text-foreground">
+                  {targetType === "ARTICLE" ? "选择文章" : "选择星册"}
+                </label>
+                {currentOptions.length === 0 ? (
+                  <div className="flex h-9 items-center rounded-control border border-border/70 bg-surface-sunken/50 px-3 text-meta text-muted-foreground">
+                    {targetType === "ARTICLE" ? "暂无可选文章" : "暂无可选星册"}
+                  </div>
+                ) : (
+                  <Select value={targetId} onValueChange={setTargetId}>
+                    <SelectTrigger
+                      id="collab-target"
+                      className="h-9 rounded-control bg-card text-meta shadow-none"
+                    >
+                      <SelectValue placeholder={targetType === "ARTICLE" ? "选择文章" : "选择星册"} />
+                    </SelectTrigger>
+                    <SelectContent className="z-[100]">
+                      {currentOptions.map((opt) => (
+                        <SelectItem key={opt.id} value={opt.id}>
+                          {opt.title}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <span className="text-meta font-medium text-foreground">有效期</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {EXPIRY_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.days}
+                      type="button"
+                      onClick={() => setExpiresInDays(opt.days)}
+                      className={cn(
+                        "rounded-chip border px-3 py-1 text-caption transition-colors",
+                        expiresInDays === opt.days
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border bg-card text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="collaboration-note" className="text-meta font-medium text-foreground">
+                  备注 / 缘由（可选）
+                </label>
+                <Input
+                  id="collaboration-note"
+                  data-testid="collaboration-note"
+                  value={note}
+                  maxLength={INVITE_NOTE_MAX_LENGTH}
+                  disabled={creating}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="说明协作内容或邀请缘由…"
+                />
+              </div>
+
+              {createError ? (
+                <p role="alert" className="text-caption text-destructive">
+                  {createError}
+                </p>
+              ) : null}
+
+              <DialogFooter className="gap-2">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="shrink-0"
-                  onClick={() => void leaveHost(host)}
+                  disabled={creating}
+                  onClick={() => setModalOpen(false)}
                 >
-                  {`退出 ${host.username}`}
+                  取消
                 </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </ArchetypeFrame>
+                <Button
+                  type="submit"
+                  size="sm"
+                  data-testid="collaboration-create"
+                  disabled={creating || currentOptions.length === 0}
+                >
+                  {creating ? "生成中…" : "生成链接"}
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }

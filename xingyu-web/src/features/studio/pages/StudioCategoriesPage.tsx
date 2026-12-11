@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import { ApiError } from "@/api/client";
 import { creationSpaceApi } from "@/api/creation-space/creation-space.api";
 import type { CreationSpaceCategory } from "@/api/creation-space/creation-space.types";
-import { ArchetypeFrame } from "@/components/layout";
 import { PageState } from "@/components/shared/PageState";
 import { Button } from "@/components/ui/button";
+import { StudioSettingsSubTabs } from "@/features/studio/components/StudioSubTabs";
 import {
   Dialog,
   DialogContent,
@@ -123,7 +122,6 @@ export function StudioCategoriesPage() {
   const displayed = useMemo(() => sortForDisplay(categories), [categories]);
   const archivedCount = countArchived(categories);
 
-  const derivedSlug = effectiveSlug(name, slug);
   const nameProblem = validateName(name);
   const slugProblem = validateSlug(slug);
 
@@ -283,25 +281,28 @@ export function StudioCategoriesPage() {
   }
 
   return (
-    <ArchetypeFrame skeleton="SK3" header="shell" density="compact">
-      {/* B 类壳：恰好 1 个 h1，视觉隐藏；首块仍是内容。 */}
-      <h1 className="sr-only">创作空间分类</h1>
+    <div className="flex flex-col gap-5">
+      {/* ── 卡片 1：与协作管理同构的顶卡 + 新建分类表单 ─────────────────── */}
+      <section className="rounded-card border border-border/70 bg-card p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-4">
+          <h1 className="sr-only">创作空间分类</h1>
+          <StudioSettingsSubTabs active="categories" />
+          {categories.length > 0 ? (
+            <span className="text-caption tabular-nums text-muted-foreground">
+              共 {categories.length} 个分类
+              {archivedCount > 0 ? `（${archivedCount} 已归档）` : ""}
+            </span>
+          ) : null}
+        </div>
 
-      <p className="text-meta leading-6 text-muted-foreground">
-        给作品分组，方便在你的主页里按分类浏览。
-        {categories.length > 0
-          ? ` 共 ${categories.length} 个分类${archivedCount > 0 ? `，其中 ${archivedCount} 个已归档。` : "。"}`
-          : null}
-      </p>
-
-      <form
-        className="flex flex-col gap-3 rounded-card border border-border/70 bg-card p-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void onCreate();
-        }}
-      >
-        <h2 className="section-heading">新建分类</h2>
+        <form
+          className="mt-4 flex flex-col gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void onCreate();
+          }}
+        >
+          <h2 className="text-meta font-semibold text-primary">新建分类</h2>
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="flex flex-col gap-1">
@@ -329,6 +330,7 @@ export function StudioCategoriesPage() {
               id="category-slug"
               data-testid="category-slug"
               value={slug}
+              placeholder="留空自动生成"
               disabled={creating || !slugTouched}
               onChange={(event) => {
                 setSlugTouched(true);
@@ -337,16 +339,6 @@ export function StudioCategoriesPage() {
             />
           </div>
         </div>
-
-        {/* Shows the value that will actually be submitted, including the
-            one the server would derive — so "leave it blank" is not a
-            mystery. It names the slug's job rather than a URL: a category
-            has no page of its own (see creation-space-category.ts). */}
-        <p className="text-meta text-muted-foreground" data-testid="category-slug-preview">
-          {derivedSlug
-            ? `提交后使用别名「${derivedSlug}」，用于按分类筛选你的作品。`
-            : "留空时会根据名称自动生成别名。"}
-        </p>
 
         {createError ? (
           <p
@@ -358,35 +350,38 @@ export function StudioCategoriesPage() {
           </p>
         ) : null}
 
-        <div>
-          <Button type="submit" size="sm" data-testid="category-create" disabled={creating}>
-            {creating ? "创建中…" : "创建分类"}
-          </Button>
-        </div>
-      </form>
+          <div>
+            <Button type="submit" size="sm" data-testid="category-create" disabled={creating}>
+              {creating ? "创建中…" : "创建分类"}
+            </Button>
+          </div>
+        </form>
+      </section>
 
-      {rowError ? (
-        <p
-          role="alert"
-          data-testid="category-row-error"
-          className="rounded-control border border-destructive/40 bg-card p-3 text-meta text-destructive"
-        >
-          {rowError}
-        </p>
-      ) : null}
-
-      {displayed.length === 0 ? (
-        <PageState
-          kind="empty"
-          title="还没有分类"
-          description="创建第一个分类后，你的作品就可以按分类分组展示。"
-        />
-      ) : (
-        <>
-          <ul
-            aria-label="分类列表"
-            className="flex list-none flex-col divide-y divide-border/70 border-y border-border/70 p-0"
+      {/* ── 卡片 2：分类列表 ─────────────────────────────────────────── */}
+      <section className="flex flex-col gap-4 rounded-card border border-border/70 bg-card p-5 sm:p-6">
+        {rowError ? (
+          <p
+            role="alert"
+            data-testid="category-row-error"
+            className="rounded-control border border-destructive/40 bg-card p-3 text-meta text-destructive"
           >
+            {rowError}
+          </p>
+        ) : null}
+
+        {displayed.length === 0 ? (
+          <PageState
+            kind="empty"
+            title="还没有分类"
+            description="创建第一个分类后，你的作品就可以按分类分组展示。"
+          />
+        ) : (
+          <>
+            <ul
+              aria-label="分类列表"
+              className="flex list-none flex-col divide-y divide-border/60 p-0"
+            >
             {displayed.map((category) => {
               const tone = statusTone(category.status);
               const isPending = rowPendingId === category.id;
@@ -553,20 +548,14 @@ export function StudioCategoriesPage() {
             })}
           </ul>
 
-          {archivedCount > 0 ? (
-            <p className="text-meta text-muted-foreground" data-testid="category-archived-note">
-              其中 {archivedCount} 条已归档，排在最下面。归档的分类不会出现在主页的作品分组里。
-            </p>
-          ) : null}
-        </>
-      )}
-
-      <Link
-        to="/studio"
-        className="focus-ring w-fit rounded-sm text-meta text-accent-strong hover:underline"
-      >
-        返回创作中心
-      </Link>
-    </ArchetypeFrame>
+            {archivedCount > 0 ? (
+              <p className="text-caption text-muted-foreground" data-testid="category-archived-note">
+                其中 {archivedCount} 条已归档，排在最下面。归档的分类不会出现在主页的作品分组里。
+              </p>
+            ) : null}
+          </>
+        )}
+      </section>
+    </div>
   );
 }

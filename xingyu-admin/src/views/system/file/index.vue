@@ -1,7 +1,7 @@
 <template>
   <div class="system-workspace page-container">
     <header class="admin-page-heading">
-      <div><p class="admin-page-heading__kicker">ASSET LIBRARY</p><h1>文件管理</h1><span class="admin-page-heading__description">上传、分类和维护平台使用的图片与附件资源。</span></div>
+      <div><p class="admin-page-heading__kicker">ASSET LIBRARY</p><h1>文件资源</h1><span class="admin-page-heading__description">上传、分类和维护平台使用的图片与附件资源。</span></div>
     </header>
     <div class="file-layout">
       <!-- 左侧分组卡片 -->
@@ -209,10 +209,10 @@
                     </div>
                   </div>
                   <div class="file-actions" @click.stop>
-                    <n-button size="small" quaternary @click="handlePreview(file)">预览</n-button>
-                    <n-button size="small" quaternary @click="handleDownload(file)">下载</n-button>
-                    <n-button size="small" quaternary @click="handleRename(file)">重命名</n-button>
-                    <n-button size="small" quaternary type="error" @click="handleDelete(file)">删除</n-button>
+                    <span class="table-action-btn table-action-btn--default"><n-button size="small" quaternary @click="handlePreview(file)">预览</n-button></span>
+                    <span class="table-action-btn table-action-btn--default"><n-button size="small" quaternary @click="handleDownload(file)">下载</n-button></span>
+                    <span class="table-action-btn table-action-btn--default"><n-button size="small" quaternary @click="handleRename(file)">重命名</n-button></span>
+                    <span class="table-action-btn table-action-btn--error"><n-button size="small" quaternary type="error" @click="handleDelete(file)">删除</n-button></span>
                   </div>
                 </div>
               </div>
@@ -885,7 +885,7 @@ onMounted(() => {
 .file-preview video { max-width: 100%; max-height: 100%; }
 
 .file-name { font-size: 13px; margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.file-actions { display: flex; gap: 4px; font-size: 12px; }
+.file-actions { display: flex; gap: 8px; font-size: 12px; flex-wrap: wrap; }
 .file-actions a { color: var(--n-primary-color); cursor: pointer; }
 .file-actions span { color: var(--n-text-color-3); }
 

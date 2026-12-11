@@ -162,7 +162,7 @@ import { NButton, NTag, NSpace, useMessage, useDialog, type DataTableColumns, ty
 import { SearchOutline, RefreshOutline, AddOutline } from '@vicons/ionicons5'
 import { fileConfigApi, type SysFileConfig } from '@/api/system'
 import { colLayout, tableScrollFromColumns, tableListProps } from '@/utils/table-layout'
-import { renderDateTime, renderTableActionCell } from '@/utils/table-cells'
+import { renderDateTime, renderDangerAction, renderEditAction, renderTableActionButton, renderTableActionCell } from '@/utils/table-cells'
 
 const message = useMessage()
 const dialog = useDialog()
@@ -239,9 +239,9 @@ const columns: DataTableColumns<SysFileConfig> = [
     ...colLayout('action3'),
     render(row) {
       return renderTableActionCell([
-        h(NButton, { size: 'small', onClick: () => handleEdit(row) }, { default: () => '编辑' }),
-        row.master !== 1 ? h(NButton, { size: 'small', type: 'info', onClick: () => handleSetMaster(row) }, { default: () => '设为主配置' }) : null,
-        h(NButton, { size: 'small', type: 'error', onClick: () => handleDelete(row), disabled: row.master === 1 }, { default: () => '删除' })
+        renderEditAction(() => handleEdit(row)),
+        row.master !== 1 ? renderTableActionButton('设为主配置', () => handleSetMaster(row), { type: 'info' }) : null,
+        renderDangerAction(() => handleDelete(row), '删除', { disabled: row.master === 1 })
       ])
     }
   }

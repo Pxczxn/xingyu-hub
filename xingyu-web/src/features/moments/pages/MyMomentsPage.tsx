@@ -149,7 +149,7 @@ export function MyMomentsPage() {
           description={
             state.expired
               ? "登录状态已过期，请重新登录。"
-              : (state.detail ?? "无法读取你的动态，请稍后重试。")
+              : (state.detail ?? "无法读取你的此刻，请稍后重试。")
           }
         />
         {state.expired ? (
@@ -171,7 +171,7 @@ export function MyMomentsPage() {
     );
   }
 
-  const heading = profile?.displayName?.trim() || profile?.username || "我的动态";
+  const heading = profile?.displayName?.trim() || profile?.username || "我的此刻";
 
   return (
     <ArchetypeFrame
@@ -201,7 +201,7 @@ export function MyMomentsPage() {
               ) : null}
               <Link to="/moments" className={cn(buttonVariants({ variant: "accent" }), "shrink-0")}>
                 <PenLine className="h-4 w-4" aria-hidden />
-                发布动态
+                发布此刻
               </Link>
             </>
           }
@@ -211,7 +211,7 @@ export function MyMomentsPage() {
       <section aria-labelledby="moments-record-heading" className="min-w-0">
         <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border/70 pb-2">
           <h2 id="moments-record-heading" className="section-heading">
-            全部动态
+            全部此刻
           </h2>
           <span className="text-caption text-muted-foreground">按时间倒序</span>
         </div>
@@ -220,13 +220,13 @@ export function MyMomentsPage() {
           <div className="pt-6">
             <PageState
               kind="empty"
-              title="还没有动态"
-              description="发布第一条动态后，它会出现在这里。"
+              title="还没有此刻"
+              description="发布第一条此刻后，它会出现在这里。"
             />
           </div>
         ) : (
           /*
-            D=松：每条动态独立成面，间距与卡内 padding 都读 `.density-loose`
+            D=松：每条此刻独立成面，间距与卡内 padding 都读 `.density-loose`
             提供的变量，所以「松」只有一处定义（`ArchetypeFrame` 的 `density`）。
 
             Rows rise in on mount with the same stagger the feed uses, so
@@ -238,7 +238,7 @@ export function MyMomentsPage() {
             `animation-delay` to 0, so a class cannot win the cascade here.
           */
           <ul
-            aria-label="我的动态列表"
+            aria-label="我的此刻列表"
             className="flex flex-col gap-[var(--density-list-gap)] pt-4"
           >
             {moments.map((moment, index) => (
@@ -250,7 +250,7 @@ export function MyMomentsPage() {
                 {/* 时间与「最近发布」同在一行：卡面里再开一条 92px 的时间栏，
                     等于在卡内画第二根竖线，而这里只有一条记录。 */}
                 <p className="flex flex-wrap items-baseline justify-between gap-2 text-caption text-muted-foreground">
-                  <span>{moment.id === latestId ? "最近发布" : "发布动态"}</span>
+                  <span>{moment.id === latestId ? "最近发布" : "发布此刻"}</span>
                   <time dateTime={moment.createdAt} className="tabular-nums">
                     {formatMomentTime(moment.createdAt)}
                   </time>
@@ -277,7 +277,7 @@ export function MyMomentsPage() {
       {/*
         R=齐 没有右轨，所以原来 `<aside>` 里的两块面板下沉到流尾 —— 页头 → 列表
         → 概览 → 说明，全部与内容列同宽同边。这既是 A §1 对 SK6 定的响应式行为
-        （右栏面板移到流尾）在本页的**恒久**形态，也让「我的动态」首屏由第一条
+        （右栏面板移到流尾）在本页的**恒久**形态，也让「我的此刻」首屏由第一条
         开始，符合 SK6「允许无页头起首屏」的读法。
       */}
       <section
@@ -289,10 +289,10 @@ export function MyMomentsPage() {
           className="flex items-center gap-1.5 text-h3 text-primary"
         >
           <Sparkles className="h-4 w-4" aria-hidden />
-          动态概览
+          此刻概览
         </h2>
         <dl className="mt-4 grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Row icon={CalendarDays} label="已发布动态" value={`${moments.length} 条`} />
+          <Row icon={CalendarDays} label="已发布此刻" value={`${moments.length} 条`} />
           {/* 「—」 rather than 0 when the read failed: the counters are
               non-null longs server-side, so 0 is a real value and must not
               be faked. */}
@@ -324,7 +324,7 @@ export function MyMomentsPage() {
           创作足迹
         </h2>
         <p className="mt-2 max-w-2xl text-meta leading-6 text-muted-foreground">
-          每一条公开动态都会沉淀为你在星语社区的交流轨迹。动态发布后即可公开阅读，删除后会从动态页消失。
+          每一条公开此刻都会沉淀为你在星语社区的交流轨迹。此刻发布后即可公开阅读，删除后会从此刻页消失。
         </p>
       </section>
     </ArchetypeFrame>

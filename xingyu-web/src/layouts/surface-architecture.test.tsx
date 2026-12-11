@@ -99,9 +99,9 @@ describe("Phase 2.1 surface", () => {
     expect(sheetCreate?.className).toContain("h-11");
   });
 
-  it("keeps home and galaxy on underline tabs, and discover categories on pills", () => {
+  it("keeps home, galaxy and discover categories on the same underline tabs", () => {
     const { rerender } = render(
-      <MemoryRouter initialEntries={["/discover"]}>
+      <MemoryRouter initialEntries={["/discover?type=ARTICLE"]}>
         <FeedTabs />
         <DiscoverTabs />
         <Galaxy />
@@ -119,11 +119,22 @@ describe("Phase 2.1 surface", () => {
     }
     expect(underlineTabClassName(true)).toContain("border-primary");
 
-    const discover = screen.getByRole("link", { name: "推荐" });
-    expect(discover.className).toContain("bg-blue-50");
-    expect(discover.className).toContain("text-blue-600");
-    expect(discover.className).not.toContain("border-b-2");
-    expect(screen.getByRole("link", { name: "文章" }).className).not.toContain("bg-blue-50");
+    /*
+     * 2026-11-26：发现分类从"浅蓝胶囊"并入同一套下划线 Tab。
+     * 胶囊版与侧栏排序控件同形同色，页面上出现两排等重的导航；分类是区域级
+     * 导航，应当和首页/星系同一种指示。断言因此改成下划线契约。
+     * 2026-12-07 IA：推荐 Tab 撤销（与文章同源流），/discover 根路径不再有
+     * 高亮 Tab；文章 Tab 挂 ?type=ARTICLE，榜单 Tab 挂 /topics。
+     */
+    const discover = screen.getByRole("link", { name: "文章" });
+    expect(discover.getAttribute("aria-current")).toBe("page");
+    expect(discover.className).toContain("border-b-2");
+    expect(discover.className).toContain("border-primary");
+    expect(discover.className).not.toContain("rounded-full");
+    expect(discover.className).not.toContain("bg-blue-50");
+    const ranking = screen.getByRole("link", { name: "榜单" });
+    expect(ranking.getAttribute("aria-current")).toBeNull();
+    expect(ranking.className).toContain("border-transparent");
 
     for (const path of ["/series", "/topics", "/creators"]) {
       rerender(
@@ -132,9 +143,9 @@ describe("Phase 2.1 surface", () => {
         </MemoryRouter>,
       );
       const current = screen.getByRole("link", { current: "page" });
-      expect(current.className).toContain("bg-blue-50");
-      expect(current.className).toContain("text-blue-600");
-      expect(current.className).not.toContain("border-b-2");
+      expect(current.className).toContain("border-b-2");
+      expect(current.className).toContain("border-primary");
+      expect(current.className).not.toContain("rounded-full");
     }
   });
 

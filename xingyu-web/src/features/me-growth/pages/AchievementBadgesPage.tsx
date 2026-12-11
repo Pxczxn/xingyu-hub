@@ -5,7 +5,7 @@ import { ApiError } from "@/api/client";
 import { badgesApi } from "@/api/badges/badges.api";
 import type { BadgeView } from "@/api/badges/badges.types";
 import { ArchetypeFrame } from "@/components/layout";
-import { PageHero } from "@/components/shared/PageHero";
+import { PageMasthead } from "@/components/shared/PageMasthead";
 import { PageState } from "@/components/shared/PageState";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
@@ -137,9 +137,14 @@ export function AchievementBadgesPage() {
     return (
       <ArchetypeFrame
         skeleton="SK2"
-        header="banner"
-        density="loose"
-        headerSlot={<PageHero title="徽章成就" />}
+        header="line"
+        density="compact"
+        headerSlot={
+          <PageMasthead
+            title="徽章成就"
+            description="徽章由你的社区行为实时判定：创作、关注、完善资料都会改变它们的状态。"
+          />
+        }
       >
         <PageState
           kind="empty"
@@ -156,10 +161,10 @@ export function AchievementBadgesPage() {
   return (
     <ArchetypeFrame
       skeleton="SK2"
-      header="banner"
-      density="loose"
+      header="line"
+      density="compact"
       headerSlot={
-        <PageHero
+        <PageMasthead
           title="徽章成就"
           description="徽章由你的社区行为实时判定：创作、关注、完善资料都会改变它们的状态。"
         />
@@ -236,7 +241,7 @@ export function AchievementBadgesPage() {
 
       <p className="text-center">
         <Link to="/studio" className={cn(buttonVariants({ variant: "outline" }), "text-sm")}>
-          去创作中心
+          去星坊
         </Link>
       </p>
     </ArchetypeFrame>

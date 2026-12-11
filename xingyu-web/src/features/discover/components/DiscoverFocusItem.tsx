@@ -5,8 +5,8 @@ import { ContentVisual } from "@/components/visual/ContentVisual";
 
 const TYPE_LABELS: Record<string, string> = {
   ARTICLE: "文章",
-  SERIES: "系列",
-  MOMENT: "动态",
+  SERIES: "星册",
+  MOMENT: "此刻",
 };
 
 function typeLabel(objectType?: string) {

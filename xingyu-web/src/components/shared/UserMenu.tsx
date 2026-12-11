@@ -12,6 +12,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { resolveAvatarSrc } from "@/features/settings/avatar-file";
 import { cn } from "@/lib/cn";
 
 type MenuGroup = { heading: string; items: { label: string; to: string }[] };
@@ -23,7 +24,7 @@ const GROUPS: MenuGroup[] = [
       { label: "我的内容", to: "/studio/content" },
       { label: "收藏夹", to: "/me/collections" },
       { label: "书架", to: "/me/bookshelf" },
-      { label: "我的动态", to: "/me/moments" },
+      { label: "我的此刻", to: "/me/moments" },
       { label: "我的星系", to: "/me/galaxies" },
     ],
   },
@@ -47,12 +48,14 @@ const GROUPS: MenuGroup[] = [
        * 没有按任务卡的示例改成「我的点赞」→ `/me/likes`，因为「我的喜欢」已经
        * 指向 `/me/likes`（见下一个菜单项），那样只是把一个重复换成了另一个。
        */
-      { label: "我的群聊", to: "/me/groups" },
+      /*
+       * 2026-12-11: 「我的群聊」「关系请求」入口暂时隐藏（路由与后端保留），
+       * 因群聊创建与成员管理尚未开放，避免点进空壳页面。
+       */
       { label: "我的粉丝", to: "/me/followers" },
       { label: "关注", to: "/me/following" },
       { label: "我的喜欢", to: "/me/likes" },
       { label: "我的评论", to: "/me/comments" },
-      { label: "关系请求", to: "/me/requests" },
     ],
   },
   /*
@@ -158,8 +161,9 @@ export function UserMenu({
     return () => document.removeEventListener("mousedown", onMouseDown);
   }, [open]);
 
-  const avatar = avatarUrl ? (
-    <img src={avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
+  const avatarSrc = resolveAvatarSrc(avatarUrl);
+  const avatar = avatarSrc ? (
+    <img src={avatarSrc} alt="" className="h-8 w-8 rounded-full object-cover" />
   ) : (
     <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
       {initials(name)}

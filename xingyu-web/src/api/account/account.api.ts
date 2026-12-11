@@ -10,7 +10,7 @@
  *   POST /api/v1/auth/re-authenticate             -> { recentAuthId, expiresAt }
  *   POST /api/v1/me/email/change                  -> { currentEmail, pendingEmail, mailPending }
  *   GET  /api/v1/me/data-export                   -> arbitrary JSON snapshot
- *   POST /api/v1/me/account/deletion-request      -> 204
+ *   POST /api/v1/me/account/deletion-request      -> 204 或 202 PENDING_EMAIL_CONFIRMATION
  */
 import { apiRequest } from "@/api/client";
 import type {
@@ -34,12 +34,17 @@ export const accountApi = {
    * body field. Keeping the default here is fine (there is no such field), but
    * we set it explicitly so a future added field cannot silently clobber the
    * session token.
+   *
+   * ⚠️ `clearTokenOn401: false` — a 401 here is 「密码错了」, not 「会话死了」
+   * (`AUTH_INVALID_CREDENTIALS`). The caller is already signed in; treating that
+   * 401 as a dead session used to bounce them to /login right after 验证.
    */
   reAuthenticate: (password: string): Promise<RecentAuthGrant> =>
     apiRequest<RecentAuthGrant>("/api/v1/auth/re-authenticate", {
       method: "POST",
       body: { password },
       persistToken: false,
+      clearTokenOn401: false,
     }),
 
   /**
@@ -101,6 +106,38 @@ export const accountApi = {
    */
   requestAccountDeletion: (recentAuthId?: string): Promise<AccountDeletionResult> =>
     apiRequestAccountDeletion(recentAuthId),
+
+  cancelDeactivation: (): Promise<void> =>
+    apiRequest<void>("/api/v1/me/account/deactivation/cancel", {
+      method: "POST",
+      persistToken: false,
+    }),
+
+  confirmDeactivationCode: (code: string): Promise<{ status: string }> =>
+    apiRequest<{ status: string }>("/api/v1/me/account/deactivation/confirm", {
+      method: "POST",
+      body: { code },
+      persistToken: false,
+    }),
+
+  resendDeactivationCode: (): Promise<{ mailPending: boolean }> =>
+    apiRequest<{ mailPending: boolean }>("/api/v1/me/account/deactivation/resend-code", {
+      method: "POST",
+      persistToken: false,
+    }),
+
+  abandonDeactivationCode: (): Promise<{
+    strike: number;
+    cooldownUntil: string | null;
+    banned: boolean;
+  }> =>
+    apiRequest<{ strike: number; cooldownUntil: string | null; banned: boolean }>(
+      "/api/v1/me/account/deactivation/abandon-code",
+      {
+        method: "POST",
+        persistToken: false,
+      },
+    ),
 };
 
 /**
@@ -109,10 +146,35 @@ export const accountApi = {
  * assert on and easy to mistake for "nothing happened".
  */
 async function apiRequestAccountDeletion(recentAuthId?: string): Promise<AccountDeletionResult> {
-  await apiRequest<void>("/api/v1/me/account/deletion-request", {
-    method: "POST",
-    headers: recentAuthId ? { "X-Recent-Auth": recentAuthId } : undefined,
-    persistToken: false,
-  });
+  const data = await apiRequest<{ status?: string; mailPending?: boolean } | undefined>(
+    "/api/v1/me/account/deletion-request",
+    {
+      method: "POST",
+      headers: recentAuthId ? { "X-Recent-Auth": recentAuthId } : undefined,
+      persistToken: false,
+    },
+  );
+  const payload = unwrapDeletionPayload(data);
+  if (payload?.status === "PENDING_EMAIL_CONFIRMATION") {
+    return { requested: true, pendingEmail: true, mailPending: Boolean(payload.mailPending) };
+  }
   return { requested: true };
+}
+
+function unwrapDeletionPayload(
+  data: unknown,
+): { status?: string; mailPending?: boolean } | undefined {
+  if (!data || typeof data !== "object") return undefined;
+  const record = data as Record<string, unknown>;
+  if (typeof record.status === "string") {
+    return { status: record.status, mailPending: Boolean(record.mailPending) };
+  }
+  const inner = record.data;
+  if (inner && typeof inner === "object") {
+    const nested = inner as Record<string, unknown>;
+    if (typeof nested.status === "string") {
+      return { status: nested.status, mailPending: Boolean(nested.mailPending) };
+    }
+  }
+  return undefined;
 }

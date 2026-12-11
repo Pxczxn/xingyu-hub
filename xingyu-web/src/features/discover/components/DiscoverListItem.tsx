@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { Bookmark, Heart, MessageSquare } from "lucide-react";
 import type { ContentSummary } from "@/api/common.types";
 import { cn } from "@/lib/cn";
-import { formatDateTime } from "@/lib/relative-time";
+import { formatDateTime, formatRelativeTime } from "@/lib/relative-time";
 
 /*
  * 发现列表的一行。整行可点，打开阅读层；没有单独的「阅读全文」按钮。
@@ -11,6 +12,13 @@ interface DiscoverListItemProps {
   item: ContentSummary;
   onToggleExpand: () => void;
   className?: string;
+  /*
+   * 元信息行首的类型徽章（文章/系列/动态）。推荐页是混合流，「这是什么类型」
+   * 是读者的第一识别要素，值得一个安静的小胶囊；文章页（?type=ARTICLE）整页
+   * 都是文章，徽章成了每行重复一遍的废话，传 false 关掉——这也是推荐页和
+   * 文章页之间为数不多的可感知差异。
+   */
+  showTypeBadge?: boolean;
 }
 
 /*
@@ -43,7 +51,12 @@ function isFlatPlate(image: HTMLImageElement): boolean {
   }
 }
 
-export function DiscoverListItem({ item, onToggleExpand, className }: DiscoverListItemProps) {
+export function DiscoverListItem({
+  item,
+  onToggleExpand,
+  className,
+  showTypeBadge = true,
+}: DiscoverListItemProps) {
   const coverRef = useRef<HTMLImageElement>(null);
   const cover = item.cover?.trim() ?? "";
   const [trackedCover, setTrackedCover] = useState(cover);
@@ -76,7 +89,7 @@ export function DiscoverListItem({ item, onToggleExpand, className }: DiscoverLi
     };
   }, [cover, verdict]);
   const typeLabel =
-    item.objectType === "SERIES" ? "系列" : item.objectType === "MOMENT" ? "动态" : "文章";
+    item.objectType === "SERIES" ? "星册" : item.objectType === "MOMENT" ? "此刻" : "文章";
 
   return (
     <div
@@ -90,32 +103,74 @@ export function DiscoverListItem({ item, onToggleExpand, className }: DiscoverLi
         }
       }}
       className={cn(
-        "discover-row group flex cursor-pointer items-start gap-6 rounded-xl py-8 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-200",
+        "discover-row group -mx-3 flex cursor-pointer items-start gap-6 rounded-card px-3 py-5 text-left transition-colors hover:bg-surface-sunken/60 focus-ring",
         className,
       )}
     >
       <div className="min-w-0 flex-1">
-        <h3 className="text-lg font-semibold text-slate-900">{item.title}</h3>
+        <h3 className="text-h3 text-primary">{item.title}</h3>
         {item.summary ? (
-          <p className="discover-summary mt-2 line-clamp-2 text-sm text-slate-500">{item.summary}</p>
+          <p className="discover-summary mt-2 line-clamp-2 text-meta leading-6 text-muted-foreground">
+            {item.summary}
+          </p>
         ) : null}
-        <p className="mt-4 flex flex-wrap items-center text-xs text-slate-400">
+        <p className="mt-4 flex flex-wrap items-center gap-y-1 text-caption text-foreground-soft">
           {[
-            item.authorName ? <span key="author">{item.authorName}</span> : null,
-            <span key="type">{typeLabel}</span>,
-            item.updatedAt ? (
-              <time key="time" dateTime={item.updatedAt}>
-                {formatDateTime(item.updatedAt) || item.updatedAt}
-              </time>
-            ) : null,
-            item.likeCount !== undefined ? (
-              <span key="likes" className="tabular-nums">
-                {item.likeCount} 赞
+            /*
+             * 类型徽章：混合流里的第一识别要素，做成安静的描边胶囊。文章页不传，
+             * 整页都是文章时它只是噪音。
+             */
+            showTypeBadge ? (
+              <span
+                key="type"
+                className="rounded-chip border border-border/70 px-1.5 py-px text-foreground-subtle"
+              >
+                {typeLabel}
               </span>
             ) : null,
-            item.commentCount !== undefined ? (
-              <span key="comments" className="tabular-nums">
-                {item.commentCount} 评论
+            item.authorName ? <span key="author">{item.authorName}</span> : null,
+            item.updatedAt ? (
+              <time
+                key="time"
+                dateTime={item.updatedAt}
+                /* 粗粒度年龄给扫读，精确时刻收进 tooltip；title 为 undefined 时不渲染属性。 */
+                title={formatDateTime(item.updatedAt) ?? undefined}
+              >
+                {formatRelativeTime(item.updatedAt) ?? item.updatedAt}
+              </time>
+            ) : null,
+            /*
+             * 0 不占位：发现页满屏「0 赞 · 0 评论」时，真正有互动的行反而找不到。
+             * 没有互动本身就是常态，不需要每行声明一遍。
+             */
+            typeof item.likeCount === "number" ? (
+              <span key="likes" className="inline-flex items-center gap-1 tabular-nums">
+                <Heart
+                  className={cn(
+                    "h-3.5 w-3.5 shrink-0",
+                    item.liked && "fill-current text-accent-strong",
+                  )}
+                  aria-hidden="true"
+                />
+                {item.likeCount}
+                <span className="sr-only"> 赞</span>
+              </span>
+            ) : null,
+            typeof item.commentCount === "number" ? (
+              <span key="comments" className="inline-flex items-center gap-1 tabular-nums">
+                <MessageSquare className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                {item.commentCount}
+                <span className="sr-only"> 评论</span>
+              </span>
+            ) : null,
+            item.bookmarked === true ? (
+              <span
+                key="bookmarked"
+                className="inline-flex items-center gap-1 text-accent-strong"
+                title="已收藏"
+              >
+                <Bookmark className="h-3.5 w-3.5 shrink-0 fill-current" aria-hidden="true" />
+                <span className="sr-only">已收藏</span>
               </span>
             ) : null,
             item.readMinutes !== undefined && item.readMinutes > 0 ? (
@@ -150,7 +205,7 @@ export function DiscoverListItem({ item, onToggleExpand, className }: DiscoverLi
             ref={coverRef}
             src={cover}
             alt=""
-            className="h-[120px] w-[180px] rounded-lg object-cover"
+            className="h-[120px] w-[180px] rounded-control object-cover"
           />
         </div>
       ) : null}

@@ -313,6 +313,24 @@ export default {
   			shell: 'var(--shell-max-width)'
   		},
   		/*
+  		 * Layout spacing tokens — rail widths and offsets.
+  		 * Maps the CSS variables from tokens.css to Tailwind utilities, so components
+  		 * can use `w-rail-medium` instead of `w-[var(--rail-medium)]`.
+  		 */
+  		spacing: {
+  			'rail-narrow': 'var(--rail-narrow)',
+  			'rail-medium': 'var(--rail-medium)',
+  			'rail-nav': 'var(--rail-nav)',
+  			'rail-wide': 'var(--rail-wide)',
+  			'rail-info': 'var(--rail-info)',
+  			'rail-list': 'var(--rail-list)',
+  			'rail-comment': 'var(--rail-comment)',
+  			'rail-top': 'var(--space-rail-top)',
+  		},
+  		gap: {
+  			'rail': 'var(--space-rail-gap)',
+  		},
+  		/*
   		 * Enhanced shadow system for visual depth hierarchy.
   		 *
   		 * All shadows are tinted with --foreground rather than black. A

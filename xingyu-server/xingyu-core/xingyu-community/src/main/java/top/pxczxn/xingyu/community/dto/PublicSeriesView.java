@@ -12,6 +12,8 @@ public class PublicSeriesView {
     String title;
     String slug;
     String description;
+    String category;
+    String coverUrl;
     List<SeriesChapterView> chapters;
     PublicIdentityView author;
     /**

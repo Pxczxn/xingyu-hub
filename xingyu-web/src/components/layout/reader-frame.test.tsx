@@ -62,6 +62,28 @@ describe("ReaderFrame", () => {
     expect(screen.getByRole("progressbar", { name: "阅读进度条" })).toBeInTheDocument();
   });
 
+  it("keeps overflow off the sticky rail box", () => {
+    const { container } = render(
+      <ReaderFrame asideLeft={<p>作者信息</p>} asideRight={<p>工具</p>}>
+        正文
+      </ReaderFrame>,
+    );
+
+    const left = container.querySelector('[data-reader-track="left"]');
+    const right = container.querySelector('[data-reader-track="right"]');
+    expect(left?.className).toContain("min-[1440px]:sticky");
+    expect(right?.className).toContain("min-[1440px]:sticky");
+    expect(left?.className).toContain("top-[calc(var(--shell-header-height)+2rem)]");
+    expect(right?.className).toContain("top-[calc(var(--shell-header-height)+2rem)]");
+    expect(left?.className).not.toContain("+1rem)]");
+    expect(left?.className).not.toContain("overflow-y-auto");
+    expect(right?.className).not.toContain("overflow-y-auto");
+    expect(left?.firstElementChild?.className).toContain("overflow-y-auto");
+    expect(right?.firstElementChild?.className).toContain("overflow-y-auto");
+    expect(left?.firstElementChild?.className).toContain("scrollbar-none");
+    expect(right?.firstElementChild?.className).toContain("scrollbar-none");
+  });
+
   it("falls back to the single column when only one rail is passed", () => {
     const { container } = render(<ReaderFrame asideRight={<p>只有右栏</p>}>正文</ReaderFrame>);
 

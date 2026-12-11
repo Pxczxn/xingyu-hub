@@ -7,6 +7,8 @@ import top.pxczxn.xingyu.common.contract.ErrorCode;
 import top.pxczxn.xingyu.common.contract.FieldContractException;
 import top.pxczxn.xingyu.common.contract.concurrency.IdempotencyPolicy;
 import top.pxczxn.xingyu.common.contract.concurrency.IdempotencyResult;
+import top.pxczxn.xingyu.community.dto.AccountDeactivationResult;
+import top.pxczxn.xingyu.community.dto.DeactivationAbandonResult;
 import top.pxczxn.xingyu.community.dto.AdminPasswordResetResult;
 import top.pxczxn.xingyu.community.dto.LoginResult;
 import top.pxczxn.xingyu.community.dto.MeView;
@@ -14,6 +16,10 @@ import top.pxczxn.xingyu.community.dto.RegisterResponse;
 import top.pxczxn.xingyu.community.dto.SessionView;
 import top.pxczxn.xingyu.community.entity.*;
 import top.pxczxn.xingyu.community.identity.CommunityAccountStatusRules;
+import top.pxczxn.xingyu.community.identity.CommunityIdentityService;
+import top.pxczxn.xingyu.community.identity.DeactivationAbandonPenalty;
+import top.pxczxn.xingyu.community.identity.DeactivationGrace;
+import top.pxczxn.xingyu.community.identity.DeactivationPhase;
 import top.pxczxn.xingyu.community.mapper.AuthSecurityEventMapper;
 import top.pxczxn.xingyu.community.mapper.CommunityCreationSpaceMapper;
 import top.pxczxn.xingyu.community.mapper.CommunityProfileMapper;
@@ -57,7 +63,6 @@ public class CommunityAccountService {
     private static final String COMMUNITY_LOGIN_RETRY_KEY = "community:login:retry:";
     private static final String COMMUNITY_MUST_CHANGE_PASSWORD_KEY = "community:must-change-password:";
     private static final String COMMUNITY_ADMIN_TEMP_PASSWORD_KEY = "community:admin-temp-password:";
-    private static final int ADMIN_TEMP_PASSWORD_MINUTES = 5;
     private static final String SMS_REGISTER_KEY = "sms:register:";
 
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
@@ -68,9 +73,25 @@ public class CommunityAccountService {
     private static final String USER_STATUS_REJECTED = "REJECTED";
     /** 停用（不是删除）。语义与后端 {@code CommunityUserAdminService.STATUS_SUSPENDED} 一致。 */
     private static final String USER_STATUS_SUSPENDED = "SUSPENDED";
+    private static final String USER_STATUS_BANNED = "BANNED";
     private static final String PURPOSE_REGISTER = "REGISTER";
     private static final String PURPOSE_EMAIL_CHANGE = "EMAIL_CHANGE";
     private static final String PURPOSE_PASSWORD_RESET = "PASSWORD_RESET";
+    /**
+     * 邮箱换绑的「旧邮箱安全告警」token（2026-11-28）。
+     *
+     * <p>与 {@link #PURPOSE_EMAIL_CHANGE} 严格分离：前者发给旧邮箱、只做告知 +
+     * 报告异常；后者发给新邮箱、证明收信权。两者不可互相消费——报告入口拿到的
+     * 是告警 token，它只能「冻结申请」，绝不能完成换绑。
+     */
+    private static final String PURPOSE_EMAIL_CHANGE_ALERT = "EMAIL_CHANGE_ALERT";
+    /**
+     * 管理员账号停用确认。与 REGISTER / EMAIL_CHANGE 严格分离：此 token 只能完成停用，
+     * 不能拿去验证邮箱或换绑。6 位数字码按 user_id 查找，禁止公开穷举。
+     */
+    private static final String PURPOSE_ACCOUNT_DEACTIVATION = "ACCOUNT_DEACTIVATION";
+    private static final int DEACTIVATION_CODE_DIGITS = 6;
+    private static final Pattern SIX_DIGIT_CODE = Pattern.compile("^\\d{6}$");
 
     private final CommunityUserMapper userMapper;
     private final CommunityProfileMapper profileMapper;
@@ -88,6 +109,7 @@ public class CommunityAccountService {
     private final SmsServiceFactory smsServiceFactory;
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
+    private final CommunityIdentityService communityIdentityService;
 
     @Transactional
     public RegisterResponse register(
@@ -359,10 +381,23 @@ public class CommunityAccountService {
     }
 
     public MeView currentUser(CommunityUser user) {
+        DeactivationPhase phase = DeactivationGrace.phase(user, Instant.now());
+        boolean codePending = USER_STATUS_ACTIVE.equals(user.getStatus())
+                && tokenMapper.countPending(
+                        user.getId(), PURPOSE_ACCOUNT_DEACTIVATION, Instant.now()) > 0;
+        Instant cooldownUntil = user.getDeactivationCooldownUntil();
+        if (cooldownUntil != null && !Instant.now().isBefore(cooldownUntil)
+                && !USER_STATUS_BANNED.equals(user.getStatus())) {
+            cooldownUntil = null;
+        }
         return MeView.builder()
                 .email(user.getEmail())
                 .emailVerified(user.getEmailVerifiedAt() != null)
                 .mustChangePassword(requiresPasswordChange(user.getId()))
+                .deactivationPhase(phase == DeactivationPhase.NONE ? null : phase.name())
+                .deactivationCodePending(codePending)
+                .deactivationCooldownUntil(cooldownUntil)
+                .deactivationAbandonCount(abandonCount(user))
                 .build();
     }
 
@@ -387,7 +422,7 @@ public class CommunityAccountService {
 
         redisTemplate.opsForValue().set(mustChangePasswordKey(userId), "1");
         redisTemplate.opsForValue().set(
-                adminTempPasswordKey(userId), "1", ADMIN_TEMP_PASSWORD_MINUTES, TimeUnit.MINUTES);
+                adminTempPasswordKey(userId), "1", adminTempPasswordMinutes(), TimeUnit.MINUTES);
 
         AdminPasswordResetDelivery delivery = sendAdminTempPasswordMail(user.getEmail(), tempPassword);
         recordSecurityEvent(userId, "ADMIN_PASSWORD_RESET", delivery.mailPending()
@@ -412,6 +447,28 @@ public class CommunityAccountService {
         redisTemplate.delete(mustChangePasswordKey(user.getId()));
         redisTemplate.delete(adminTempPasswordKey(user.getId()));
         recordSecurityEvent(user.getId(), "PASSWORD_FORCE_CHANGED", "管理员临时密码已更换");
+    }
+
+    @Transactional
+    public void changePassword(
+            CommunityUser user,
+            CommunitySession currentSession,
+            String currentPassword,
+            String newPassword) {
+        if (currentPassword == null || currentPassword.isBlank()
+                || !PasswordSupport.matches(currentPassword, user.getPasswordHash())) {
+            throw new ContractException(ErrorCode.VALIDATION_FAILED, "当前密码不正确");
+        }
+        validateCommunityPassword(newPassword);
+        if (PasswordSupport.matches(newPassword, user.getPasswordHash())) {
+            throw new ContractException(ErrorCode.VALIDATION_FAILED, "新密码不能与当前密码相同");
+        }
+        user.setPasswordHash(PasswordSupport.hash(newPassword));
+        userMapper.updateById(user);
+        if (currentSession != null && currentSession.getTokenValue() != null) {
+            sessionMapper.revokeOtherSessions(user.getId(), currentSession.getTokenValue(), Instant.now());
+        }
+        recordSecurityEvent(user.getId(), "PASSWORD_CHANGED", "用户主动修改密码");
     }
 
     public List<SessionView> listSessions(CommunityUser user, String currentToken) {
@@ -586,10 +643,8 @@ public class CommunityAccountService {
         if (user.getEmailVerifiedAt() != null) {
             return Map.of("acknowledged", true, "mailPending", false);
         }
-        if (!configHelper.isRegisterVerifyEmail()) {
-            return Map.of("acknowledged", true, "mailPending", false);
-        }
-        boolean mailPending = issueRegisterVerification(user, Instant.now());
+        // 注册门禁关闭时，已落库的未验证账号仍应能把验证走完。
+        boolean mailPending = issueRegisterVerification(user, Instant.now(), true);
         return Map.of("acknowledged", true, "mailPending", mailPending);
     }
 
@@ -646,7 +701,13 @@ public class CommunityAccountService {
         if (userMapper.findByEmail(normalizedEmail) != null) {
             throw new FieldContractException("newEmail", "该邮箱不可用");
         }
-        boolean mailPending = issueEmailChangeVerification(locked, normalizedEmail, Instant.now());
+        Instant now = Instant.now();
+        boolean mailPending = issueEmailChangeVerification(locked, normalizedEmail, now);
+        // 旧邮箱安全告警（2026-11-28）：换绑申请必须让当前邮箱知情。告警发往 currently
+        // 有效的旧地址；告警 token 与换绑 token 分离，报告入口只能冻结申请、不能改回邮箱。
+        // 告警发送失败不改变本次申请的返回契约（mailPending 只描述新邮箱确认信），
+        // 失败只记日志——与「已发出通知≠对方已读到」的行业原则一致，绝不静默吞掉。
+        issueEmailChangeAlert(locked, normalizedEmail, now);
         return Map.of(
                 "currentEmail", locked.getEmail(),
                 "pendingEmail", normalizedEmail,
@@ -665,10 +726,12 @@ public class CommunityAccountService {
         }
         boolean mailPending = false;
         String devResetLink = null;
+        String devResetCode = null;
         if (user != null && USER_STATUS_ACTIVE.equals(user.getStatus())) {
             PasswordResetDelivery delivery = issuePasswordReset(user, Instant.now());
             mailPending = delivery.mailPending();
             devResetLink = delivery.devResetLink();
+            devResetCode = delivery.devResetCode();
             recordSecurityEvent(user.getId(), "PASSWORD_RECOVERY_REQUESTED", "recovery requested");
         }
         Map<String, Object> response = new HashMap<>();
@@ -676,6 +739,9 @@ public class CommunityAccountService {
         response.put("mailPending", mailPending);
         if (devResetLink != null) {
             response.put("devResetLink", devResetLink);
+        }
+        if (devResetCode != null) {
+            response.put("devResetCode", devResetCode);
         }
         return response;
     }
@@ -697,8 +763,50 @@ public class CommunityAccountService {
         userMapper.updateById(user);
         token.setConsumedAt(now);
         tokenMapper.updateById(token);
+        clearPasswordResetCode(user.getId());
         revokeActiveSessions(user.getId());
         recordSecurityEvent(user.getId(), "PASSWORD_RESET_COMPLETED", "password reset completed");
+        return Map.of("status", "RESET");
+    }
+
+    @Transactional
+    public Map<String, String> resetPasswordWithCode(String login, String code, String password) {
+        validateCommunityPassword(password);
+        if (code == null || code.isBlank()) {
+            throw new ContractException(ErrorCode.EMAIL_TOKEN_INVALID, "请输入 6 位验证码");
+        }
+        String normalizedLogin = login == null ? "" : login.trim().toLowerCase(Locale.ROOT);
+        CommunityUser user = userMapper.findByEmail(normalizedLogin);
+        if (user == null) {
+            CommunityProfile profile = profileMapper.findByUsername(normalizedLogin);
+            if (profile != null) {
+                user = userMapper.selectById(profile.getUserId());
+            }
+        }
+        if (user == null || !USER_STATUS_ACTIVE.equals(user.getStatus())) {
+            throw new ContractException(ErrorCode.EMAIL_TOKEN_INVALID, "验证码无效或已过期");
+        }
+        String codeKey = passwordResetCodeKey(user.getId());
+        String expectedHash = redisTemplate.opsForValue().get(codeKey);
+        if (expectedHash == null || expectedHash.isBlank()) {
+            throw new ContractException(ErrorCode.EMAIL_TOKEN_INVALID, "验证码无效或已过期");
+        }
+        String actualHash = TokenSupport.sha256(code.trim());
+        if (!expectedHash.equals(actualHash)) {
+            String attemptsKey = passwordResetCodeAttemptsKey(user.getId());
+            Long attempts = redisTemplate.opsForValue().increment(attemptsKey);
+            redisTemplate.expire(attemptsKey, 15, java.util.concurrent.TimeUnit.MINUTES);
+            if (attempts != null && attempts >= 5) {
+                clearPasswordResetCode(user.getId());
+            }
+            throw new ContractException(ErrorCode.EMAIL_TOKEN_INVALID, "验证码无效或已过期");
+        }
+        user.setPasswordHash(PasswordSupport.hash(password));
+        userMapper.updateById(user);
+        clearPasswordResetCode(user.getId());
+        invalidatePendingTokens(user.getId(), PURPOSE_PASSWORD_RESET);
+        revokeActiveSessions(user.getId());
+        recordSecurityEvent(user.getId(), "PASSWORD_RESET_COMPLETED", "password reset completed via code");
         return Map.of("status", "RESET");
     }
 
@@ -740,7 +848,14 @@ public class CommunityAccountService {
             throw new ContractException(ErrorCode.AUTH_REQUIRED);
         }
         CommunityUser user = userMapper.selectById(session.getUserId());
-        if (user == null || !USER_STATUS_ACTIVE.equals(user.getStatus())) {
+        if (user == null) {
+            throw new ContractException(ErrorCode.AUTH_REQUIRED);
+        }
+        DeactivationPhase phase = DeactivationGrace.phase(user, Instant.now());
+        if (!DeactivationGrace.allowsCommunitySession(phase)) {
+            throw new ContractException(ErrorCode.AUTH_REQUIRED);
+        }
+        if (phase == DeactivationPhase.NONE && !USER_STATUS_ACTIVE.equals(user.getStatus())) {
             throw new ContractException(ErrorCode.AUTH_REQUIRED);
         }
         session.setLastActiveAt(Instant.now());
@@ -766,7 +881,11 @@ public class CommunityAccountService {
     }
 
     private boolean issueRegisterVerification(CommunityUser user, Instant now) {
-        if (!configHelper.isRegisterVerifyEmail()) {
+        return issueRegisterVerification(user, now, configHelper.isRegisterVerifyEmail());
+    }
+
+    private boolean issueRegisterVerification(CommunityUser user, Instant now, boolean allowed) {
+        if (!allowed) {
             return false;
         }
         if (user.getEmailVerifiedAt() != null) {
@@ -779,7 +898,7 @@ public class CommunityAccountService {
         token.setUserId(user.getId());
         token.setTokenHash(TokenSupport.sha256(rawToken));
         token.setPurpose(PURPOSE_REGISTER);
-        token.setExpiresAt(now.plus(24, ChronoUnit.HOURS));
+        token.setExpiresAt(now.plus(configHelper.getEmailVerifyEmailExpireHours(), ChronoUnit.HOURS));
         token.setCreatedAt(now);
         tokenMapper.insert(token);
         return sendVerificationMail(user.getEmail(), rawToken, "验证你的星语社区邮箱");
@@ -794,10 +913,91 @@ public class CommunityAccountService {
         token.setTokenHash(TokenSupport.sha256(rawToken));
         token.setPurpose(PURPOSE_EMAIL_CHANGE);
         token.setNewEmail(newEmail);
-        token.setExpiresAt(now.plus(24, ChronoUnit.HOURS));
+        token.setExpiresAt(now.plus(configHelper.getEmailVerifyEmailExpireHours(), ChronoUnit.HOURS));
         token.setCreatedAt(now);
         tokenMapper.insert(token);
         return sendVerificationMail(newEmail, rawToken, "确认更换星语社区邮箱");
+    }
+
+    /**
+     * 向当前（旧）邮箱发送换绑安全告警（2026-11-28）。
+     *
+     * <p><b>为什么单独一条 token</b>：告警链接与确认链接走不同 purpose、不同 token。
+     * 报告入口拿到的是告警 token，它<b>只能冻结申请</b>（see {@link #reportEmailChange}），
+     * 绝不能完成换绑——这是与「点一下就改回邮箱的撤销链接」的关键区别，后者本身会
+     * 变成新的账号控制权争夺点。
+     *
+     * <p><b>失败策略</b>：告警 email 发送失败只记日志，不改变换绑申请的响应。原因：
+     * 1) mailPending 字段的既有语义是「新邮箱确认信是否投递」，不能挪用；
+     * 2) 若让告警失败阻断换绑，等于向攻击者暴露邮件通道状态。真正的补救由
+     * 「完成后通知双方」与账号恢复流程承担。
+     */
+    private void issueEmailChangeAlert(CommunityUser user, String newEmail, Instant now) {
+        // 作废旧告警，任一时刻至多一条有效告警 token，避免更早的邮件日后突然触发冻结。
+        invalidatePendingTokens(user.getId(), PURPOSE_EMAIL_CHANGE_ALERT);
+        String rawToken = TokenSupport.newVerificationToken();
+        EmailVerificationToken token = new EmailVerificationToken();
+        token.setId(TokenSupport.newId());
+        token.setUserId(user.getId());
+        token.setTokenHash(TokenSupport.sha256(rawToken));
+        token.setPurpose(PURPOSE_EMAIL_CHANGE_ALERT);
+        token.setNewEmail(newEmail);
+        token.setExpiresAt(now.plus(configHelper.getEmailChangeAlertExpireHours(), ChronoUnit.HOURS));
+        token.setCreatedAt(now);
+        tokenMapper.insert(token);
+
+        String link = configHelper.getCommunityWebUrl()
+                + "/report-email-change?token=" + rawToken;
+        try {
+            emailService.sendEmailChangeAlert(user.getEmail(), newEmail, link);
+        } catch (Exception ex) {
+            // 告警失败不是申请失败：只记脱敏日志，不向调用方暴露邮件通道状态。
+            log.warn("email change alert not sent to={} error={}",
+                    MailLogSupport.maskEmail(user.getEmail()), MailLogSupport.sanitizeException(ex));
+        }
+    }
+
+    /**
+     * 报告「非本人发起的邮箱换绑」——冻结 pending 申请（2026-11-28）。
+     *
+     * <p><b>做什么 / 不做什么</b>：
+     * <ul>
+     *   <li>原子消费告警 token（防止一封邮件被反复点）；</li>
+     *   <li>作废该用户全部待确认的 EMAIL_CHANGE token —— 这才是「冻结申请」的实质，
+     *       换绑确认链接从此失效；</li>
+     *   <li>撤销该用户全部会话 —— 攻击者多半正持有一个被盗会话，撤销让本次攻击
+     *       当场失效，并迫使其重新登录；</li>
+     *   <li><b>不改邮箱</b>——当前邮箱从头到尾没变过，无需「改回」。这一点是安全边界：
+     *       告警链接只授予「冻结」能力，不授予「账号控制权」。</li>
+     * </ul>
+     *
+     * <p><b>授权</b>：仅凭告警 token，不读会话、不要求登录态。因为能收到旧邮箱告警
+     * 本身就是所有权证明；且攻击者的会话此刻可能仍有效，强制登录反而挡住真实用户。
+     * 端点与 {@code /auth/email/verify} 同构，都在拦截器之外。
+     *
+     * <p><b>幂等/并发</b>：告警 token 用 {@code consumeOnce} 原子消费，重复点击第二封
+     * 只会得到 EMAIL_TOKEN_INVALID；这没问题——第一次点击已完成了冻结，第二次告知
+     * 「链接已失效」即可。
+     */
+    @Transactional
+    public Map<String, String> reportEmailChange(String rawToken) {
+        String tokenHash = hashTokenOrReject(rawToken);
+        EmailVerificationToken alert =
+                tokenMapper.findByTokenHashAndPurpose(tokenHash, PURPOSE_EMAIL_CHANGE_ALERT);
+        if (alert == null) {
+            throw new ContractException(ErrorCode.EMAIL_TOKEN_INVALID);
+        }
+        Instant now = Instant.now();
+        if (tokenMapper.consumeOnce(alert.getId(), now) == 0) {
+            throw new ContractException(ErrorCode.EMAIL_TOKEN_INVALID);
+        }
+        // 冻结：作废该用户全部待确认换绑。即使攻击者已先点了新邮箱确认链接，
+        // 这一步也无法回滚已完成的事——但告警与被报告通常发生在确认之前。
+        tokenMapper.consumePending(alert.getUserId(), PURPOSE_EMAIL_CHANGE, now);
+        revokeActiveSessions(alert.getUserId());
+        recordSecurityEvent(alert.getUserId(), "EMAIL_CHANGE_REPORTED",
+                "email change reported as not-initiated; pending change frozen and sessions revoked");
+        return Map.of("status", "FROZEN");
     }
 
     private PasswordResetDelivery issuePasswordReset(CommunityUser user, Instant now) {
@@ -808,27 +1008,47 @@ public class CommunityAccountService {
         token.setUserId(user.getId());
         token.setTokenHash(TokenSupport.sha256(rawToken));
         token.setPurpose(PURPOSE_PASSWORD_RESET);
-        token.setExpiresAt(now.plus(1, ChronoUnit.HOURS));
+        token.setExpiresAt(now.plus(configHelper.getEmailPasswordResetLinkExpireHours(), ChronoUnit.HOURS));
         token.setCreatedAt(now);
         tokenMapper.insert(token);
-        return sendPasswordResetMail(user.getEmail(), rawToken);
+        String code = String.format("%06d", new java.security.SecureRandom().nextInt(1_000_000));
+        redisTemplate.opsForValue().set(
+                passwordResetCodeKey(user.getId()),
+                TokenSupport.sha256(code),
+                15,
+                java.util.concurrent.TimeUnit.MINUTES);
+        redisTemplate.delete(passwordResetCodeAttemptsKey(user.getId()));
+        return sendPasswordResetMail(user.getEmail(), rawToken, code);
     }
 
-    private PasswordResetDelivery sendPasswordResetMail(String email, String rawToken) {
+    private PasswordResetDelivery sendPasswordResetMail(String email, String rawToken, String code) {
         String link = configHelper.getCommunityWebUrl() + "/reset-password?token=" + rawToken;
         try {
-            emailService.sendPasswordResetLink(email, link);
-            return new PasswordResetDelivery(false, null);
+            emailService.sendPasswordResetLink(email, link, code);
+            return new PasswordResetDelivery(false, null, null);
         } catch (Exception ex) {
             log.warn("password reset mail not sent to={} error={}",
                     MailLogSupport.maskEmail(email), MailLogSupport.sanitizeException(ex));
-            return new PasswordResetDelivery(true, link);
+            return new PasswordResetDelivery(true, link, code);
         }
+    }
+
+    private static String passwordResetCodeKey(String userId) {
+        return "community:password-reset-code:" + userId;
+    }
+
+    private static String passwordResetCodeAttemptsKey(String userId) {
+        return "community:password-reset-code-attempts:" + userId;
+    }
+
+    private void clearPasswordResetCode(String userId) {
+        redisTemplate.delete(passwordResetCodeKey(userId));
+        redisTemplate.delete(passwordResetCodeAttemptsKey(userId));
     }
 
     private AdminPasswordResetDelivery sendAdminTempPasswordMail(String email, String tempPassword) {
         try {
-            emailService.sendResetPassword(email, tempPassword, ADMIN_TEMP_PASSWORD_MINUTES);
+            emailService.sendResetPassword(email, tempPassword, adminTempPasswordMinutes());
             log.info("admin temp password mail accepted by SMTP for {}", MailLogSupport.maskEmail(email));
             return new AdminPasswordResetDelivery(false, null);
         } catch (Exception ex) {
@@ -843,7 +1063,7 @@ public class CommunityAccountService {
         return sanitized == null || sanitized.isBlank() ? "邮件发送失败" : sanitized;
     }
 
-    private record PasswordResetDelivery(boolean mailPending, String devResetLink) {}
+    private record PasswordResetDelivery(boolean mailPending, String devResetLink, String devResetCode) {}
 
     private record AdminPasswordResetDelivery(boolean mailPending, String mailError) {}
 
@@ -1097,10 +1317,9 @@ public class CommunityAccountService {
      *
      * <p><b>停用后立即失效的东西（不需要主动撤销，靠鉴权时查状态）</b>：
      * <ul>
-     *   <li>无法登录（{@code login} 检查 {@code USER_STATUS_ACTIVE}）；</li>
-     *   <li>所有会话立即 401（{@code requireActiveSession} 检查同一状态）——含其他设备；</li>
-     *   <li>已发行的 API Token 一律拒绝（{@code requireActiveToken} 同样检查，
-     *       本轮补上——此前这条路径<b>不</b>查账号状态，是真实漏洞）。</li>
+     *   <li>已发行的 API Token 一律拒绝（{@code requireActiveToken} 查账号状态）；</li>
+     *   <li>停用后 24 小时内浏览器会话仍有效、可以登录，便于在设置页取消停用；</li>
+     *   <li>24–36 小时不能登录，可在登录页凭账号密码取消；超过 36 小时只能申请恢复。</li>
      * </ul>
      * 之所以用「鉴权时查」而不是「停用时批量撤销」，是因为账号状态是唯一事实源：
      * 再维护一份「已撤销 token 名单」就多一处可能漏同步的状态。
@@ -1112,19 +1331,173 @@ public class CommunityAccountService {
      *
      * <p><b>幂等</b>：已是 {@code SUSPENDED} 时直接返回，不重复写库、不重复记事件；
      * 这样客户端重试不会产生第二条安全事件日志。
+     *
+     * <p><b>管理员账号（2026-11-28）</b>：持有管理角色的账号不能靠一次 POST 当场停用。
+     * 消费 grant 后向登录邮箱发 6 位验证码，账号保持 {@code ACTIVE}，直到登录态提交验证码。
      */
     @Transactional
-    public void requestAccountDeletion(
+    public AccountDeactivationResult requestAccountDeletion(
             CommunityUser user, CommunitySession session, String recentAuthId) {
         if (USER_STATUS_SUSPENDED.equals(user.getStatus())) {
             // 已经停用：grant 仍然要求有效（保持"高风险操作一律先再认证"的统一语义），
             // 但不再重复改状态。
             recentAuthenticationService.requireValidRecentAuth(user, session, recentAuthId);
-            return;
+            return AccountDeactivationResult.deactivated();
         }
         recentAuthenticationService.requireAndConsumeRecentAuth(user, session, recentAuthId);
-        user.setStatus(USER_STATUS_SUSPENDED);
+        // 以管理角色为准，不用 canAccessAdminConsole：未验证邮箱会使 eligible() 为 false，
+        // 管理员会被当场停用。停用确认邮件按角色拦，不按控制台资格拦。
+        var staffRoles = communityIdentityService.evaluateAdminConsoleEligibility(user.getId())
+                .staffRoleCodes();
+        if (!staffRoles.isEmpty()) {
+            rejectIfDeactivationCoolingDown(user, Instant.now());
+            boolean mailPending = issueAccountDeactivationMail(user, Instant.now());
+            recordSecurityEvent(user.getId(), "ACCOUNT_DEACTIVATION_REQUESTED",
+                    "admin deactivation pending email code");
+            return AccountDeactivationResult.pendingEmail(mailPending);
+        }
+        suspendAccount(user, "account deactivated by owner");
+        return AccountDeactivationResult.deactivated();
+    }
+
+    /**
+     * 旧版邮件长 token 确认。6 位验证码不能走此入口，否则可被无会话穷举。
+     */
+    @Transactional
+    public Map<String, String> confirmAccountDeactivation(String rawToken) {
+        if (isSixDigitCode(rawToken)) {
+            throw new ContractException(ErrorCode.EMAIL_TOKEN_INVALID);
+        }
+        String tokenHash = hashTokenOrReject(rawToken);
+        EmailVerificationToken token =
+                tokenMapper.findByTokenHashAndPurpose(tokenHash, PURPOSE_ACCOUNT_DEACTIVATION);
+        if (token == null) {
+            throw new ContractException(ErrorCode.EMAIL_TOKEN_INVALID);
+        }
+        return consumeDeactivationToken(token);
+    }
+
+    /**
+     * 登录态提交 6 位验证码。按当前用户查找，错码不停用。
+     */
+    @Transactional
+    public Map<String, String> confirmAccountDeactivationCode(CommunityUser user, String code) {
+        if (!isSixDigitCode(code)) {
+            throw new ContractException(ErrorCode.EMAIL_TOKEN_INVALID);
+        }
+        EmailVerificationToken token = tokenMapper.findPendingByUserPurposeAndHash(
+                user.getId(), PURPOSE_ACCOUNT_DEACTIVATION, TokenSupport.sha256(code.trim()));
+        if (token == null) {
+            throw new ContractException(ErrorCode.EMAIL_TOKEN_INVALID);
+        }
+        return consumeDeactivationToken(token);
+    }
+
+    /**
+     * 放弃未确认的管理员停用验证码。前 3 次试错无冷却；之后 24h / 一周 / 一个月，再取消则因多次无效操作封禁，解禁须申请。
+     */
+    @Transactional
+    public DeactivationAbandonResult abandonAccountDeactivationCode(CommunityUser user) {
+        if (USER_STATUS_SUSPENDED.equals(user.getStatus()) || USER_STATUS_BANNED.equals(user.getStatus())) {
+            throw new ContractException(ErrorCode.AUTH_FORBIDDEN, "账号已停用");
+        }
+        Instant now = Instant.now();
+        int strike = abandonCount(user) + 1;
+        Instant until = DeactivationAbandonPenalty.cooldownUntil(strike, now);
+        boolean banned = DeactivationAbandonPenalty.bansAccount(strike);
+        user.setDeactivationAbandonCount(strike);
+        user.setDeactivationCooldownUntil(until);
+        if (banned) {
+            user.setStatus(USER_STATUS_BANNED);
+        }
         userMapper.updateById(user);
-        recordSecurityEvent(user.getId(), "ACCOUNT_DEACTIVATED", "account deactivated by owner");
+        invalidatePendingTokens(user.getId(), PURPOSE_ACCOUNT_DEACTIVATION);
+        recordSecurityEvent(user.getId(), banned ? "ACCOUNT_BANNED" : "ACCOUNT_DEACTIVATION_ABANDONED",
+                banned ? "banned for repeated invalid operations" : "admin abandoned pending deactivation code");
+        return new DeactivationAbandonResult(strike, until, banned);
+    }
+
+    @Transactional
+    public boolean resendAccountDeactivationCode(CommunityUser user) {
+        if (USER_STATUS_SUSPENDED.equals(user.getStatus()) || USER_STATUS_BANNED.equals(user.getStatus())) {
+            throw new ContractException(ErrorCode.AUTH_FORBIDDEN, "账号已停用");
+        }
+        rejectIfDeactivationCoolingDown(user, Instant.now());
+        var staffRoles = communityIdentityService.evaluateAdminConsoleEligibility(user.getId())
+                .staffRoleCodes();
+        if (staffRoles.isEmpty()) {
+            throw new ContractException(ErrorCode.AUTH_FORBIDDEN);
+        }
+        return issueAccountDeactivationMail(user, Instant.now());
+    }
+
+    private Map<String, String> consumeDeactivationToken(EmailVerificationToken token) {
+        Instant now = Instant.now();
+        if (tokenMapper.consumeOnce(token.getId(), now) == 0) {
+            throw new ContractException(ErrorCode.EMAIL_TOKEN_INVALID);
+        }
+        CommunityUser owner = userMapper.selectById(token.getUserId());
+        if (owner == null) {
+            throw new ContractException(ErrorCode.EMAIL_TOKEN_INVALID);
+        }
+        if (!USER_STATUS_SUSPENDED.equals(owner.getStatus())) {
+            suspendAccount(owner, "account deactivated after admin email confirmation");
+        }
+        return Map.of("status", "DEACTIVATED");
+    }
+
+    private boolean issueAccountDeactivationMail(CommunityUser user, Instant now) {
+        invalidatePendingTokens(user.getId(), PURPOSE_ACCOUNT_DEACTIVATION);
+        int expireMinutes = accountDeactivationMinutes();
+        String code = TokenSupport.newNumericCode(DEACTIVATION_CODE_DIGITS);
+        EmailVerificationToken token = new EmailVerificationToken();
+        token.setId(TokenSupport.newId());
+        token.setUserId(user.getId());
+        token.setTokenHash(TokenSupport.sha256(code));
+        token.setPurpose(PURPOSE_ACCOUNT_DEACTIVATION);
+        token.setExpiresAt(now.plus(expireMinutes, ChronoUnit.MINUTES));
+        token.setCreatedAt(now);
+        tokenMapper.insert(token);
+        try {
+            emailService.sendAccountDeactivationCode(user.getEmail(), code, expireMinutes);
+            return false;
+        } catch (Exception ex) {
+            log.warn("account deactivation mail not sent to={} error={}",
+                    MailLogSupport.maskEmail(user.getEmail()), MailLogSupport.sanitizeException(ex));
+            return true;
+        }
+    }
+
+    private static boolean isSixDigitCode(String raw) {
+        return raw != null && SIX_DIGIT_CODE.matcher(raw.trim()).matches();
+    }
+
+    private void rejectIfDeactivationCoolingDown(CommunityUser user, Instant now) {
+        Instant until = user.getDeactivationCooldownUntil();
+        if (until != null && now.isBefore(until)) {
+            throw new ContractException(ErrorCode.ACCOUNT_DEACTIVATION_COOLDOWN,
+                    "取消停用后需等待冷却结束才能再次申请。");
+        }
+    }
+
+    private static int abandonCount(CommunityUser user) {
+        Integer count = user.getDeactivationAbandonCount();
+        return count == null ? 0 : count;
+    }
+
+    private void suspendAccount(CommunityUser user, String eventDetail) {
+        Instant now = Instant.now();
+        user.setStatus(USER_STATUS_SUSPENDED);
+        user.setDeactivatedAt(now);
+        userMapper.updateById(user);
+        recordSecurityEvent(user.getId(), "ACCOUNT_DEACTIVATED", eventDetail);
+    }
+
+    private int adminTempPasswordMinutes() {
+        return configHelper.getEmailResetPasswordExpireMinutes();
+    }
+
+    private int accountDeactivationMinutes() {
+        return configHelper.getEmailAccountDeactivationExpireMinutes();
     }
 }

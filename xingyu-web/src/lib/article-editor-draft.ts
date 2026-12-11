@@ -40,6 +40,7 @@ export type EditorDraftFields = {
   body: string;
   bodyMode: ArticleBodyMode;
   visibility: ArticleVisibility;
+  categoryId: string | null;
   topicIds: string[];
 };
 
@@ -52,6 +53,7 @@ export function toEditorDraftFields(draft: ArticleDraft): EditorDraftFields {
     body: draft.body ?? "",
     bodyMode: normalizeBodyMode(draft.bodyMode),
     visibility: normalizeVisibility(draft.visibility),
+    categoryId: draft.categoryId ?? null,
     topicIds: [...(draft.topicIds ?? [])],
   };
 }
@@ -72,6 +74,7 @@ export function draftFieldsEqual(a: EditorDraftFields, b: EditorDraftFields): bo
     a.body === b.body &&
     a.bodyMode === b.bodyMode &&
     a.visibility === b.visibility &&
+    a.categoryId === b.categoryId &&
     sameTopicIds(a.topicIds, b.topicIds)
   );
 }
@@ -104,6 +107,7 @@ export function buildDraftSavePayload(
     body: fields.body,
     bodyMode: fields.bodyMode,
     visibility: fields.visibility,
+    categoryId: fields.categoryId,
     topicIds: [...fields.topicIds],
     lockVersion,
   };

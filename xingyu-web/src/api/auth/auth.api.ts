@@ -13,6 +13,8 @@ import type {
   PublicConfig,
   RegisterPayload,
   RegisterResult,
+  ConfirmAccountDeactivationResult,
+  ReportEmailChangeResult,
   ResendEmailResult,
   SmsRegisterResult,
   VerifyEmailResult,
@@ -53,6 +55,22 @@ export const authApi = {
       body: { token },
     }),
 
+  /**
+   * 报告「非本人发起的邮箱换绑」（2026-11-28）。
+   * 后端冻结 pending 申请并撤销全部会话，但**不改邮箱**——告警链接只授予冻结能力。
+   */
+  reportEmailChange: (token: string): Promise<ReportEmailChangeResult> =>
+    apiRequest<ReportEmailChangeResult>("/api/v1/auth/email/change/report", {
+      method: "POST",
+      body: { token },
+    }),
+
+  confirmAccountDeactivation: (token: string): Promise<ConfirmAccountDeactivationResult> =>
+    apiRequest<ConfirmAccountDeactivationResult>("/api/v1/auth/account/deactivate/confirm", {
+      method: "POST",
+      body: { token },
+    }),
+
   resendEmailVerification: (email?: string): Promise<ResendEmailResult> =>
     apiRequest<ResendEmailResult>("/api/v1/auth/email/resend", {
       method: "POST",
@@ -68,6 +86,12 @@ export const authApi = {
   resetPassword: (payload: { token: string; password: string }): Promise<void> =>
     apiRequest<void>("/api/v1/auth/password-reset", { method: "POST", body: payload }),
 
+  resetPasswordWithCode: (payload: { login: string; code: string; password: string }): Promise<void> =>
+    apiRequest<void>("/api/v1/auth/password-reset", { method: "POST", body: payload }),
+
+  changePassword: (payload: { currentPassword: string; newPassword: string }): Promise<void> =>
+    apiRequest<void>("/api/v1/me/password/change", { method: "POST", body: payload }),
+
   forceChangePassword: (newPassword: string): Promise<void> =>
     apiRequest<void>("/api/v1/me/password/force-change", {
       method: "POST",
@@ -78,5 +102,21 @@ export const authApi = {
     apiRequest<SmsRegisterResult>("/api/v1/auth/sms/register", {
       method: "POST",
       body: { phone },
+    }),
+
+  cancelDeactivation: (payload: { login: string; password: string }): Promise<void> =>
+    apiRequest<void>("/api/v1/auth/account/deactivation/cancel", {
+      method: "POST",
+      body: payload,
+      persistToken: false,
+      clearTokenOn401: false,
+    }),
+
+  requestReactivation: (payload: { login: string; password: string }): Promise<{ status: string }> =>
+    apiRequest<{ status: string }>("/api/v1/auth/account/deactivation/reactivation-request", {
+      method: "POST",
+      body: payload,
+      persistToken: false,
+      clearTokenOn401: false,
     }),
 };

@@ -115,26 +115,34 @@ export function AuthCard({
 
   if (variant === "banner") {
     return (
-      <div className={cn("min-w-0", className)}>
-        <header
-          className={cn(
-            "motif-orbit relative isolate overflow-hidden rounded-card border border-border/70 bg-surface-sunken px-6 py-6",
-            bleed && "-mx-4 md:-mx-6",
-          )}
-        >
+      <div
+        className={cn(
+          "min-w-0 overflow-hidden rounded-card border border-border/70 bg-card",
+          bleed && "-mx-4 md:-mx-6",
+          className,
+        )}
+      >
+        <header className="motif-orbit relative isolate overflow-hidden border-b border-border/70 bg-surface-sunken px-6 py-6">
           <div className="relative z-10">
             {heading}
             {lede}
           </div>
         </header>
-        <div className={cn("mt-6 flex flex-col", contentClassName ?? CONTENT_GAP)}>{children}</div>
-        {footerNode ? <div className="mt-6">{footerNode}</div> : null}
+        <div className={cn("flex flex-col px-6 py-5", contentClassName ?? CONTENT_GAP)}>
+          {children}
+          {footerNode}
+        </div>
       </div>
     );
   }
 
   return (
-    <div className={cn("min-w-0", className)}>
+    <div
+      className={cn(
+        "min-w-0 rounded-card border border-border/70 bg-card px-6 py-6 md:px-8 md:py-8",
+        className,
+      )}
+    >
       <header className="border-b border-border/70 pb-4">
         {heading}
         {lede}

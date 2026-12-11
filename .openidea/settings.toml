@@ -1,0 +1,6 @@
+[languages.java]
+jdk = "D:/Coding/software/environment/jdk21"
+jdtlsJdk = "D:/Coding/software/environment/jdk21"
+
+[languages.python]
+interpreter = "D:/Coding/software/environment/py3.14/python.exe"

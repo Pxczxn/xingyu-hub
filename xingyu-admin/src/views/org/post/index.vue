@@ -1,7 +1,7 @@
 <template>
   <div class="system-workspace page-container">
     <header class="admin-page-heading">
-      <div><p class="admin-page-heading__kicker">POSITION STRUCTURE</p><h1>岗位管理</h1><span class="admin-page-heading__description">维护岗位层级、职责状态和人员归属。</span></div>
+      <div><p class="admin-page-heading__kicker">POSITION STRUCTURE</p><h1>岗位管理</h1><span class="admin-page-heading__description">维护运营职责标签。岗位不控制后台登录和菜单权限。</span></div>
     </header>
     <div class="post-layout">
       <!-- 左侧岗位树 -->
@@ -219,7 +219,7 @@ const userColumns: DataTableColumns<SysUser> = [
   { title: 'ID', key: 'id', ...colLayout('id') },
   { title: '用户名', key: 'username', ...colLayout('name') },
   { title: '昵称', key: 'nickname', ...colLayout('name') },
-  { title: '部门', key: 'deptName', ...colLayout('name'), render(row) {
+  { title: '组织', key: 'deptName', ...colLayout('name'), render(row) {
     return row.deptName || '-'
   }},
   { title: '岗位', key: 'postNames', ...colLayout('description'), render(row) {

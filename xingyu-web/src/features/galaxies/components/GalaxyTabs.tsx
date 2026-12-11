@@ -11,12 +11,14 @@ const TABS: { id: GalaxyTab; label: string }[] = [
 export function GalaxyTabs({
   value,
   onChange,
+  className,
 }: {
   value: GalaxyTab;
   onChange: (tab: GalaxyTab) => void;
+  className?: string;
 }) {
   return (
-    <div role="tablist" aria-label="星系" className={underlineTabListClassName}>
+    <div role="tablist" aria-label="星系" className={cn(underlineTabListClassName, className)}>
       {TABS.map((tab) => {
         const selected = tab.id === value;
         return (

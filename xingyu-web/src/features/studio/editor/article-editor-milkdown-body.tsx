@@ -26,6 +26,7 @@ import "@milkdown/crepe/theme/common/list-item.css";
 import "@milkdown/crepe/theme/common/placeholder.css";
 import "@milkdown/crepe/theme/common/prosemirror.css";
 import "@milkdown/crepe/theme/common/reset.css";
+import "@milkdown/crepe/theme/common/table.css";
 import "@milkdown/crepe/theme/frame.css";
 
 /*
@@ -45,6 +46,7 @@ import "@milkdown/crepe/theme/frame.css";
  */
 
 type ArticleEditorMilkdownBodyProps = {
+  articleId?: string;
   value: string;
   previewEnabled?: boolean;
   /** Phase 1C-3: IN_REVIEW drafts are not editable — the backend rejects saves. */
@@ -69,6 +71,7 @@ type ArticleEditorMilkdownBodyProps = {
 };
 
 function MilkdownEditorInner({
+  articleId,
   value,
   previewEnabled = false,
   readOnly = false,
@@ -115,7 +118,7 @@ function MilkdownEditorInner({
       features: {
         [CrepeFeature.Toolbar]: false,
         [CrepeFeature.TopBar]: false,
-        [CrepeFeature.Table]: false,
+        [CrepeFeature.Table]: true,
         [CrepeFeature.Latex]: false,
         [CrepeFeature.AI]: false,
         [CrepeFeature.BlockEdit]: false,
@@ -129,7 +132,7 @@ function MilkdownEditorInner({
           onUpload: async (file) => {
             onUploadingChangeRef.current?.(true);
             try {
-              const uploaded = await uploadEditorImage(file);
+              const uploaded = await uploadEditorImage(file, articleId);
               return uploaded.url;
             } catch (error) {
               onUploadErrorRef.current?.(describeEditorImageUploadError(error));
@@ -219,7 +222,7 @@ function MilkdownEditorInner({
 
       onUploadingChangeRef.current?.(true);
       try {
-        const uploaded = await uploadEditorImage(file);
+        const uploaded = await uploadEditorImage(file, articleId);
         const alt = file.name.replace(/\.[^.]+$/, "");
         insertMilkdownImage(editor, uploaded.url, alt);
         onChangeRef.current(readMarkdownSnapshot());
@@ -230,7 +233,7 @@ function MilkdownEditorInner({
         setDragging(false);
       }
     },
-    [getInstance, readMarkdownSnapshot],
+    [articleId, getInstance, readMarkdownSnapshot],
   );
 
   const handleFormat = useCallback(
@@ -322,6 +325,21 @@ function MilkdownEditorInner({
     if (file) void uploadAndInsert(file);
   }
 
+  function handlePasteCapture(event: React.ClipboardEvent<HTMLDivElement>) {
+    if (dropDisabled) return;
+    const items = Array.from(event.clipboardData?.items ?? []);
+    const imageItem = items.find((item) => item.kind === "file" && item.type.startsWith("image/"));
+    const file =
+      imageItem?.getAsFile() ??
+      Array.from(event.clipboardData?.files ?? []).find((candidate) =>
+        candidate.type.startsWith("image/"),
+      );
+    if (!file) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void uploadAndInsert(file);
+  }
+
   const previewMarkdown = ensureCanonicalMarkdownBody(value);
   const dropDisabled = previewEnabled || readOnly;
 
@@ -349,6 +367,7 @@ function MilkdownEditorInner({
             }
       }
       onDrop={dropDisabled ? undefined : handleDrop}
+      onPasteCapture={dropDisabled ? undefined : handlePasteCapture}
     >
       <div
         className={cn(

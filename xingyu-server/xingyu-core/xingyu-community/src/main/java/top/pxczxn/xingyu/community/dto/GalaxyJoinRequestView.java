@@ -12,5 +12,9 @@ public record GalaxyJoinRequestView(
         String galaxyName,
         String message,
         String status,
-        Instant createdAt) {
+        Instant createdAt,
+        String applicantUserId,
+        String applicantUsername,
+        String applicantDisplayName,
+        String applicantAvatar) {
 }

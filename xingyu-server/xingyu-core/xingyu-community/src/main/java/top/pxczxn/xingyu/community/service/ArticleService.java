@@ -126,7 +126,7 @@ public class ArticleService {
         WorkingDraft draft = new WorkingDraft();
         draft.setId(TokenSupport.newId());
         draft.setArticleId(article.getId());
-        draft.setBodyMode("MARKDOWN");
+        draft.setBodyMode("RICH_TEXT");
         draft.setVisibility("PRIVATE");
         draft.setLockVersion(0L);
         draft.setCreatedAt(now);
@@ -406,7 +406,7 @@ public class ArticleService {
         if (user.getId().equals(article.getOwnerId())) {
             return article;
         }
-        if (collaborationMemberMapper.findByOwnerAndMember(article.getOwnerId(), user.getId()) != null) {
+        if (collaborationMemberMapper.findMatchingAccess(article.getOwnerId(), user.getId(), "ARTICLE", article.getId()) != null) {
             return article;
         }
         throw new ContractException(ErrorCode.NOT_FOUND);

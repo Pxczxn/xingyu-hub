@@ -23,13 +23,16 @@ export function ProfileSeries({
   loadMoreError?: string | null;
 }) {
   if (series.length === 0) {
+    /* 与文章/动态空态同款：PageState 的视觉语言 + 一条能走的路。 */
     return (
-      <p
+      <div
         data-testid="profile-series-empty"
-        className="rounded-card border border-border/70 bg-card p-6 text-center text-meta text-muted-foreground"
+        role="status"
+        className="flex flex-col items-center gap-2 rounded-card border border-border bg-card p-6 text-center"
       >
-        还没有公开系列。
-      </p>
+        <p className="text-meta text-foreground-soft">还没有公开星册。</p>
+        <p className="text-caption text-foreground-soft">从一个主题开始，慢慢读下去。</p>
+      </div>
     );
   }
 
@@ -52,7 +55,7 @@ export function ProfileSeries({
       {onLoadMore ? (
         <div className="mt-4 flex justify-end">
           <Button variant="outline" disabled={loadingMore} onClick={onLoadMore}>
-            {loadingMore ? "正在加载…" : "加载更多系列"}
+            {loadingMore ? "正在加载…" : "加载更多星册"}
           </Button>
         </div>
       ) : null}

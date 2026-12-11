@@ -27,24 +27,27 @@ describe("formatRelativeTime", () => {
     expect(formatRelativeTime("not-a-date", NOW)).toBeNull();
   });
 
-  it("treats anything under a minute as 刚刚", () => {
-    expect(formatRelativeTime(ago(0), NOW)).toBe("刚刚");
-    expect(formatRelativeTime(ago(MINUTE - 1), NOW)).toBe("刚刚");
+  it("formats seconds under a minute", () => {
+    expect(formatRelativeTime(ago(0), NOW)).toBe("1 秒前");
+    expect(formatRelativeTime(ago(15_000), NOW)).toBe("15 秒前");
+    expect(formatRelativeTime(ago(MINUTE - 1), NOW)).toBe("59 秒前");
   });
 
-  it("counts minutes, hours and days", () => {
+  it("counts minutes, hours and days within 7 days", () => {
     expect(formatRelativeTime(ago(5 * MINUTE), NOW)).toBe("5 分钟前");
     expect(formatRelativeTime(ago(59 * MINUTE), NOW)).toBe("59 分钟前");
     expect(formatRelativeTime(ago(3 * HOUR), NOW)).toBe("3 小时前");
     expect(formatRelativeTime(ago(2 * DAY), NOW)).toBe("2 天前");
+    expect(formatRelativeTime(ago(6 * DAY), NOW)).toBe("6 天前");
   });
 
-  it("falls back to a full date once the value is over a month old", () => {
+  it("falls back to a full date once the value is 7 days or older", () => {
+    expect(formatRelativeTime(ago(7 * DAY), NOW)).toBe("2026/09/22");
     expect(formatRelativeTime(ago(60 * DAY), NOW)).toBe("2026/07/31");
   });
 
   it("never prints a negative age when the server clock runs ahead", () => {
-    expect(formatRelativeTime(new Date(NOW + 5_000).toISOString(), NOW)).toBe("刚刚");
+    expect(formatRelativeTime(new Date(NOW + 5_000).toISOString(), NOW)).toBe("1 秒前");
   });
 });
 

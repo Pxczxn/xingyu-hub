@@ -51,6 +51,9 @@ public class GuideService {
     public GuidePage createForAdmin(Map<String, String> body) {
         Instant now = Instant.now();
         String slug = trimRequired(body.get("slug"), "slug");
+        if (guidePageMapper.findAnyBySlug(slug) != null) {
+            throw new FieldContractException("slug", "别名已存在");
+        }
         GuidePage page = new GuidePage();
         page.setId(TokenSupport.newId());
         page.setSlug(slug);
@@ -105,6 +108,18 @@ public class GuideService {
         return page;
     }
 
+    @Transactional
+    public void deleteForAdmin(String pageId) {
+        GuidePage page = guidePageMapper.selectById(pageId);
+        if (page == null) {
+            throw new ContractException(ErrorCode.NOT_FOUND);
+        }
+        if (COMMUNITY_RULES_SLUG.equals(page.getSlug())) {
+            throw new FieldContractException("slug", "社区规则页不能删除");
+        }
+        guidePageMapper.deleteById(pageId);
+    }
+
     private GuidePageView toView(GuidePage page) {
         return GuidePageView.builder()
                 .id(page.getId())
@@ -117,6 +132,7 @@ public class GuideService {
     }
 
     private static final Set<String> GUIDE_STATUSES = Set.of("PUBLISHED", "DRAFT", "ARCHIVED");
+    static final String COMMUNITY_RULES_SLUG = "community-rules";
 
     private static String statusForCreate(Map<String, String> body) {
         if (!body.containsKey("status")) {

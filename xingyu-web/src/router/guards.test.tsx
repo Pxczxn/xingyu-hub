@@ -37,7 +37,7 @@ function renderGuard(initialPath = "/studio") {
             path="/studio"
             element={
               <RequireAuth>
-                <div data-testid="protected-content">创作中心</div>
+                <div data-testid="protected-content">星坊</div>
               </RequireAuth>
             }
           />

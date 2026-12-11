@@ -42,7 +42,7 @@ vi.mock("@/api/guide/guide.api", () => ({
       {
         id: "g1",
         slug: "getting-started",
-        title: "快速上手",
+        title: "初识星语 · 阅读指南",
         body: "目录正文",
         publishedAt: "2026-09-18T20:33:57Z",
       },
@@ -50,7 +50,7 @@ vi.mock("@/api/guide/guide.api", () => ({
     getBySlug: vi.fn(async () => ({
       id: "g1",
       slug: "getting-started",
-      title: "快速上手",
+      title: "初识星语 · 阅读指南",
       body: "指南正文",
       publishedAt: "2026-09-18T20:33:57Z",
     })),
@@ -96,13 +96,15 @@ describe("phase 2B public static-info routes", () => {
 
   it("lets a guest open /guide without a login redirect", async () => {
     renderAt("/guide");
-    expect(await screen.findByRole("heading", { name: "使用指南" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "星语指南" })).toBeInTheDocument();
     expect(screen.getByTestId("current-path")).toHaveTextContent("/guide");
   });
 
   it("lets a guest open /guide/:slug without a login redirect", async () => {
     renderAt("/guide/getting-started");
-    expect(await screen.findByRole("heading", { name: "快速上手" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "初识星语 · 阅读指南" }),
+    ).toBeInTheDocument();
     expect(screen.getByTestId("current-path")).toHaveTextContent("/guide/getting-started");
   });
 

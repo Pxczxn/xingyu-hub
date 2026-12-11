@@ -123,7 +123,7 @@ describe("PublicSeriesReadPage", () => {
       }),
     );
     renderReader();
-    expect(await screen.findByText("系列不存在或无权访问")).toBeInTheDocument();
+    expect(await screen.findByText("星册不存在或无权访问")).toBeInTheDocument();
   });
 
   it("shows the generic error state for a non-404 failure", async () => {
@@ -205,7 +205,7 @@ describe("PublicSeriesReadPage", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "第一章 标题" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("该章节不存在或已从系列中移除，已从第一章开始。")).toBeInTheDocument();
+    expect(screen.getByText("该章节不存在或已从星册中移除，已从第一章开始。")).toBeInTheDocument();
     expect(mockedArticles.getArticle.mock.calls.map(([id]) => id)).toEqual(["art-1"]);
   });
 
@@ -706,14 +706,14 @@ describe("PublicSeriesReadPage", () => {
     // The catalogue sheet lives on this bar. Hide it only when the right rail
     // actually appears (1440). `lg:hidden` removed the only catalogue between
     // 1024 and 1439. jsdom does not evaluate the media query.
-    expect(bar.className).toContain("min-[1440px]:hidden");
+    expect(bar.className).toContain("min-[1280px]:hidden");
     expect(bar).not.toHaveClass("lg:hidden");
     expect(bar.querySelector("button")).toHaveTextContent("目录");
 
     const rightRail = document.querySelector('[data-reader-track="right"]');
     expect(rightRail).not.toBeNull();
     expect(rightRail).toHaveClass("hidden");
-    expect(rightRail?.className).toContain("min-[1440px]:block");
+    expect(rightRail?.className).toContain("min-[1280px]:block");
     expect(rightRail).not.toHaveClass("lg:block");
 
     // The desktop catalogue stays inside that rail. Its own lg:flex does not

@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 
 @Slf4j
@@ -46,6 +47,17 @@ public class CommunityApiExceptionHandler {
         }
         log.error("community api duplicate key", ex);
         return problem(ErrorCode.INTERNAL_ERROR, ErrorCode.INTERNAL_ERROR.getTitle(), request);
+    }
+
+    /**
+     * 查询参数类型错误（如 {@code ?limit=abc}）是客户端输入错误，应返回 400。
+     * 没有这条映射时会落到底部 catch-all → 500，把一个明显的坏请求报成服务端故障。
+     * detail 不回显原始输入，避免把参数内容反射给调用方。
+     */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ProblemDetails> handleTypeMismatch(
+            MethodArgumentTypeMismatchException ex, HttpServletRequest request) {
+        return problem(ErrorCode.VALIDATION_FAILED, "请求参数格式无效", request);
     }
 
     @ExceptionHandler(ResponseStatusException.class)

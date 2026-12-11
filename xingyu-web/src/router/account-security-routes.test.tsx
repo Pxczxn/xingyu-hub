@@ -85,7 +85,10 @@ describe("phase 3H settings routes", () => {
 
   it("routes /settings/security/email to the email page", async () => {
     renderAt("/settings/security/email", true);
-    expect(await screen.findByRole("heading", { name: "修改邮箱" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "当前邮箱" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "更换邮箱" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "更换邮箱" })).not.toBeInTheDocument();
+    expect(screen.queryByText("先用当前密码确认身份")).not.toBeInTheDocument();
   });
 
   it("routes /settings/data/export to the export page", async () => {

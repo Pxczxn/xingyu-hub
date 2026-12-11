@@ -30,6 +30,7 @@ describe("createInvite", () => {
     expect(apiRequestMock).toHaveBeenCalledWith("/api/v1/me/collaboration-invites", {
       method: "POST",
       body: { note: "一起审稿" },
+      persistToken: false,
     });
   });
 
@@ -41,6 +42,7 @@ describe("createInvite", () => {
     expect(apiRequestMock).toHaveBeenCalledWith("/api/v1/me/collaboration-invites", {
       method: "POST",
       body: { note: undefined },
+      persistToken: false,
     });
   });
 
@@ -67,6 +69,7 @@ describe("resolveInvite", () => {
     // A GET carries no options object — assert the single-argument form.
     expect(apiRequestMock).toHaveBeenCalledWith(
       "/api/v1/collaboration/invites/resolve?token=a%20b%2Fc",
+      { persistToken: false },
     );
   });
 
@@ -96,6 +99,7 @@ describe("acceptInvite", () => {
     expect(apiRequestMock).toHaveBeenCalledWith("/api/v1/collaboration/invites/accept", {
       method: "POST",
       body: { token: "tok" },
+      persistToken: false,
     });
   });
 

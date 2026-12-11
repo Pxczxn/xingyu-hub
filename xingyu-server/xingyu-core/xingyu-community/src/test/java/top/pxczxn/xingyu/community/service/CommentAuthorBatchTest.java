@@ -32,7 +32,7 @@ class CommentAuthorBatchTest {
                 comment("c2", "author-a", "第二条"),
                 comment("c3", "gone", "第三条")));
         when(profiles.findByUserIds(List.of("author-a", "gone")))
-                .thenReturn(List.of(profile("author-a", "甲")));
+                .thenReturn(List.of(profile("author-a", "甲", "{\"avatar\":\"https://cdn.example/a.png\"}")));
         when(comments.listPreviewByObject("ARTICLE", "article-1")).thenReturn(List.of(
                 comment("c4", "author-b", "预览")));
         when(profiles.findByUserIds(List.of("author-b")))
@@ -42,6 +42,8 @@ class CommentAuthorBatchTest {
         var preview = service.listCommentPreview("ARTICLE", "article-1");
 
         assertThat(listed).extracting("authorUsername").containsExactly("甲", "甲", null);
+        assertThat(listed).extracting("authorAvatar").containsExactly(
+                "https://cdn.example/a.png", "https://cdn.example/a.png", null);
         assertThat(listed).extracting("body").containsExactly("第一条", "第二条", "第三条");
         assertThat(preview).extracting("authorUsername").containsExactly("乙");
         verify(profiles, never()).findByUserId(any());
@@ -80,9 +82,14 @@ class CommentAuthorBatchTest {
     }
 
     private static CommunityProfile profile(String userId, String username) {
+        return profile(userId, username, null);
+    }
+
+    private static CommunityProfile profile(String userId, String username, String settingsJson) {
         CommunityProfile profile = new CommunityProfile();
         profile.setUserId(userId);
         profile.setUsername(username);
+        profile.setSettingsJson(settingsJson);
         return profile;
     }
 }

@@ -70,7 +70,7 @@ export function submittableSeries(series: SeriesSummary[]): SubmissionOption[] {
     .map((item) => ({
       objectType: "SERIES" as const,
       objectId: item.id,
-      title: item.title?.trim() || "未命名系列",
+      title: item.title?.trim() || "未命名星册",
     }));
 }
 
@@ -89,6 +89,6 @@ export function submittableMoments(moments: MomentView[]): SubmissionOption[] {
 /** First line of a moment's body, truncated — moments carry no title. */
 export function momentTitle(moment: MomentView): string {
   const firstLine = moment.body?.split("\n")[0]?.trim() ?? "";
-  if (!firstLine) return "无正文动态";
+  if (!firstLine) return "无正文此刻";
   return firstLine.length > 40 ? `${firstLine.slice(0, 40)}…` : firstLine;
 }

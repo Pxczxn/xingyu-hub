@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { ApiError } from "@/api/client";
@@ -15,6 +15,12 @@ vi.mock("@/api/galaxies/galaxies.api", () => ({
     listMembers: vi.fn(),
     listContent: vi.fn(),
     listMine: vi.fn(),
+    listMyPendingInvites: vi.fn(),
+    acceptInvite: vi.fn(),
+    declineInvite: vi.fn(),
+    getCreationEligibility: vi.fn(),
+    listMyCreationApplications: vi.fn(),
+    submitCreationApplication: vi.fn(),
     join: vi.fn(),
     apply: vi.fn(),
   },
@@ -58,6 +64,7 @@ beforeEach(() => {
   authState.isAuthenticated = false;
   mocked.list.mockResolvedValue(GALAXIES);
   mocked.listMine.mockResolvedValue([]);
+  mocked.listMyPendingInvites.mockResolvedValue([]);
 });
 
 describe("GalaxyListPage", () => {
@@ -69,22 +76,43 @@ describe("GalaxyListPage", () => {
     expect(mocked.listMine).not.toHaveBeenCalled();
   });
 
-  it("shows joined galaxies for an authenticated user", async () => {
+  it("keeps my-galaxy shortcuts on the mine tab only, not duplicated on explore", async () => {
     authState.isAuthenticated = true;
     mocked.listMine.mockResolvedValue([GALAXIES[1]]);
     renderList();
-    await userEvent.setup().click(await screen.findByRole("tab", { name: "我的星系" }));
 
-    const section = (await screen.findByRole("heading", { name: "我的星系" })).closest("section");
-    expect(section).not.toBeNull();
-    expect(within(section!).getByRole("link", { name: /开发日志/ })).toHaveAttribute(
+    /* 探索页不再复述「我的星系」条（2026-12-08 行简化）。 */
+    expect(await screen.findByRole("heading", { name: "官方星系" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("我的星系")).not.toBeInTheDocument();
+
+    /* 快捷 chips 与「查看全部」住在「我的星系」页签里。 */
+    await userEvent.setup().click(screen.getByRole("tab", { name: "我的星系" }));
+    /* PageSection 是 aria-labelledby 命名，用标题行定位它所在的 section。 */
+    const mine = (await screen.findByRole("heading", { name: "我的星系" })).closest("section")!;
+    expect(within(mine).getByRole("link", { name: /开发日志/ })).toHaveAttribute(
       "href",
       "/galaxies/dev-log",
     );
-    expect(within(section!).getByRole("link", { name: "查看全部 →" })).toHaveAttribute(
+    expect(within(mine).getByRole("link", { name: "查看全部 →" })).toHaveAttribute(
       "href",
       "/me/galaxies",
     );
+  });
+
+  it("drops the marketing banner once the visitor is signed in", async () => {
+    authState.isAuthenticated = true;
+    renderList();
+    expect(await screen.findByRole("heading", { name: "星系" })).toBeInTheDocument();
+    expect(screen.queryByText("GALAXIES")).not.toBeInTheDocument();
+    expect(document.querySelector("[data-compact='true']")).toBeNull();
+  });
+
+  it("keeps search and tabs in one tool cluster above the catalog", async () => {
+    renderList();
+    const tools = await screen.findByTestId("galaxy-plaza-tools");
+    expect(within(tools).getByLabelText("搜索星系")).toBeInTheDocument();
+    expect(within(tools).getByRole("tab", { name: "探索星系" })).toBeInTheDocument();
+    expect(screen.getByTestId("galaxy-plaza-catalog").className).toContain("gap-[var(--density-section-gap)]");
   });
 
   it("uses a light inline state when my galaxies is empty", async () => {
@@ -133,12 +161,27 @@ describe("GalaxyListPage", () => {
     );
   });
 
-  it("hides the explore section when no community galaxy exists", async () => {
+  it("renders a single official galaxy as a normal grid tile, not a featured banner", async () => {
+    mocked.list.mockResolvedValue([GALAXIES[0]]);
+    renderList();
+
+    const official = (await screen.findByRole("heading", { name: "官方星系" })).closest("section")!;
+    expect(official).not.toBeNull();
+    /* 官方星系使用 2 列网格，身份走徽章。 */
+    expect(official.querySelector("ul")?.className).toContain("lg:grid-cols-2");
+    expect(within(official).getByTestId("galaxy-visual")).toHaveAttribute(
+      "data-galaxy-visual-variant",
+      "official",
+    );
+  });
+
+  it("keeps the explore section as an empty state when no community galaxy exists", async () => {
     mocked.list.mockResolvedValue([GALAXIES[0]]);
     renderList();
 
     expect(await screen.findByRole("heading", { name: "官方星系" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "探索星系" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "探索星系" })).toBeInTheDocument();
+    expect(screen.getByText(/还没有社区星系/)).toBeInTheDocument();
   });
 
   it("filters client-side by name without another public request", async () => {
@@ -175,7 +218,6 @@ describe("GalaxyListPage", () => {
 
     expect(screen.getByRole("heading", { name: "官方星系" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "探索星系" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "如何开始？" })).toBeInTheDocument();
   });
 
   it("shows a compact no-match state", async () => {
@@ -186,22 +228,11 @@ describe("GalaxyListPage", () => {
     expect(screen.getByText("没有匹配的星系")).toBeInTheDocument();
   });
 
-  it("always explains the galaxy product on the non-search home", async () => {
-    renderList();
-
-    expect(await screen.findByRole("heading", { name: "如何开始？" })).toBeInTheDocument();
-    expect(screen.getByText("找到星系")).toBeInTheDocument();
-    expect(screen.getByText("加入星系")).toBeInTheDocument();
-    expect(screen.getByText("参与其中")).toBeInTheDocument();
-    expect(screen.getByText(/话题连接讨论方向/)).toBeInTheDocument();
-  });
-
-  it("shows the empty state while retaining product education when no public galaxy exists", async () => {
+  it("shows the empty state when no public galaxy exists", async () => {
     mocked.list.mockResolvedValue([]);
     renderList();
 
     expect(await screen.findByText(/还没有星系/)).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "如何开始？" })).toBeInTheDocument();
   });
 
   it("shows the public error state when the request fails", async () => {
@@ -219,5 +250,29 @@ describe("GalaxyListPage", () => {
     expect(await screen.findByRole("heading", { name: "官方星系" })).toBeInTheDocument();
     expect(screen.queryByText(/活跃成员|今日新增|推荐理由|内容数/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /加入/ })).not.toBeInTheDocument();
+  });
+
+  it("uses a live cover and marks apply-only galaxies without a join button", async () => {
+    mocked.list.mockResolvedValue([
+      GALAXIES[0],
+      {
+        ...GALAXIES[1],
+        name: "申请社",
+        coverUrl: "https://cdn.example/cover.jpg",
+        joinMode: "APPROVAL",
+      },
+    ]);
+    renderList();
+
+    const explore = (await screen.findByRole("heading", { name: "探索星系" })).closest("section");
+    expect(explore).not.toBeNull();
+    const cover = within(explore!).getByRole("presentation", { hidden: true });
+    expect(cover).toHaveAttribute("src", "https://cdn.example/cover.jpg");
+    expect(within(explore!).getByText("需申请")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /加入|申请/ })).not.toBeInTheDocument();
+
+    fireEvent.error(cover);
+    expect(within(explore!).getByTestId("galaxy-visual")).toBeInTheDocument();
+    expect(within(explore!).queryByRole("presentation", { hidden: true })).not.toBeInTheDocument();
   });
 });

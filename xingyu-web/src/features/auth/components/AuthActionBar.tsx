@@ -27,21 +27,35 @@ export function AuthActionBar({
   children,
   note,
   className,
+  placement = "sticky",
 }: {
   /** 终点动作（提交 / 返回 / 重发）。 */
   children: ReactNode;
   /** 动作左侧的一行状态说明（如「有未保存的修改」）。 */
   note?: ReactNode;
   className?: string;
+  /**
+   * sticky：SK5 长流程粘底条。
+   * inline：短表单（登录 / 注册 / 找回密码）把按钮留在字段正下方、拉满内容列。
+   */
+  placement?: "sticky" | "inline";
 }) {
+  const inline = placement === "inline";
   return (
     <div
       className={cn(
-        "sticky bottom-0 z-rail border-t border-border/70 bg-card/95 py-3 backdrop-blur",
+        inline
+          ? "pt-1"
+          : "sticky bottom-0 z-rail border-t border-border/70 bg-card/95 py-3 backdrop-blur",
         className,
       )}
     >
-      <div className="flex flex-wrap items-center justify-end gap-3">
+      <div
+        className={cn(
+          "flex gap-3",
+          inline ? "flex-col items-stretch" : "flex-wrap items-center justify-end",
+        )}
+      >
         {note ? <span className="mr-auto text-meta text-muted-foreground">{note}</span> : null}
         {children}
       </div>

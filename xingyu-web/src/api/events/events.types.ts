@@ -94,8 +94,8 @@ export type EventView = {
 /** What a submission objectType is called in the UI. */
 export const SUBMISSION_OBJECT_LABELS: Record<string, string> = {
   ARTICLE: "单篇文章",
-  SERIES: "系列作品",
-  MOMENT: "社区动态",
+  SERIES: "星册作品",
+  MOMENT: "社区此刻",
 };
 
 export type EventSubmissionView = {

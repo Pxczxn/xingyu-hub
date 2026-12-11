@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { KeyRound } from "lucide-react";
+import { BadgeCheck, KeyRound } from "lucide-react";
 import { ApiError } from "@/api/client";
 import { apiTokensApi } from "@/api/settings/api-tokens.api";
 import {
@@ -15,6 +15,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiTokenSecretPanel } from "@/features/settings/api-tokens/ApiTokenSecretPanel";
 import { validateApiTokenName } from "@/features/settings/api-tokens/token-name";
+import { ReauthenticateDialog } from "@/features/settings/ReauthenticateDialog";
+import { getStoredRecentAuth } from "@/features/settings/recent-auth";
 
 /*
  * /settings/api-tokens — API Token management (Phase 2A-2b).
@@ -73,6 +75,7 @@ import { validateApiTokenName } from "@/features/settings/api-tokens/token-name"
 
 type LoadState = "loading" | "error" | "ready";
 
+
 function formatInstant(value?: string | null): string {
   if (!value) return "—";
   const date = new Date(value);
@@ -96,6 +99,13 @@ export function SettingsApiTokensPage() {
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  /*
+   * 铸造/撤销长期凭证要求 15 分钟内的身份再认证（与后端 X-Recent-Auth 对齐）。
+   * 列表只读，不受门禁影响——所以 hasGrant 只控制 create 表单与 revoke 按钮。
+   */
+  const [hasGrant, setHasGrant] = useState(() => getStoredRecentAuth() !== null);
+  const [reauthOpen, setReauthOpen] = useState(false);
 
   // Handler-level duplicate-click guards (not only `disabled`) — see SKILL §7e.
   const createPendingRef = useRef(false);
@@ -128,12 +138,21 @@ export function SettingsApiTokensPage() {
         setNameError(validationError);
         return;
       }
+      // 再读一次 grant（纵深防御：UI 门禁可被绕过，后端也会独立校验）。
+      const grant = getStoredRecentAuth();
+      if (!grant) {
+        setHasGrant(false);
+        setCreateError("身份验证已过期，请先重新验证身份。");
+        return;
+      }
+      setHasGrant(true);
+
       createPendingRef.current = true;
       setCreating(true);
       setNameError(null);
       setCreateError(null);
       try {
-        const created = await apiTokensApi.create(name.trim());
+        const created = await apiTokensApi.create(name.trim(), grant.id);
         // Hold the secret in memory only, then forget the name field.
         setSecret({ name: created.name, token: created.token });
         setName("");
@@ -159,11 +178,19 @@ export function SettingsApiTokensPage() {
 
   const revoke = useCallback(async (tokenId: string) => {
     if (revokePendingRef.current) return; // duplicate-click guard
+    // 与 create 同样：handler 层重读 grant，不依赖按钮的可见性。
+    const grant = getStoredRecentAuth();
+    if (!grant) {
+      setHasGrant(false);
+      setActionError("身份验证已过期，请先重新验证身份。");
+      return;
+    }
+    setHasGrant(true);
     revokePendingRef.current = true;
     setRevokingId(tokenId);
     setActionError(null);
     try {
-      await apiTokensApi.revoke(tokenId);
+      await apiTokensApi.revoke(tokenId, grant.id);
       setConfirmingId(null);
       try {
         setTokens(await apiTokensApi.list()); // real re-fetch, no optimistic removal
@@ -212,74 +239,108 @@ export function SettingsApiTokensPage() {
         description="用于以你的身份访问开放 API。Token 只在创建时显示一次，请立即复制并妥善保存。"
       >
         {/* ---------------------------------------------------------- stage 1 */}
-        <section
-          aria-labelledby="settings-api-tokens-create-heading"
-          className="mb-4 rounded-card border border-border/70 bg-card p-4"
-        >
-          <div className="flex items-start gap-3">
+        {!hasGrant ? (
+          /*
+           * 未授权态：只显示引导，不渲染创建表单。铸造/撤销长期凭证与停用账号同级，
+           * 后端要求 15 分钟内的 X-Recent-Auth；门禁提前到进入时，读者不会先填完
+           * 名字再在提交时撞「请先验证身份」。列表（stage 2）只读，不受影响。
+           */
+          <section
+            aria-label="创建 API"
+            className="mb-4 flex flex-col items-start gap-4 rounded-card border border-border/70 bg-card p-5 sm:flex-row sm:items-center sm:gap-6 sm:p-6"
+            data-testid="api-token-need-reauth"
+          >
             <span
-              className="grid h-8 w-8 shrink-0 place-items-center rounded-chip bg-surface-sunken text-foreground-soft"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-pill bg-surface-sunken text-foreground-soft"
               aria-hidden
             >
-              <KeyRound className="h-4 w-4" />
+              <KeyRound className="h-5 w-5" />
             </span>
             <div className="min-w-0 flex-1">
-              <h3
-              id="settings-api-tokens-create-heading"
-              className="text-h3 text-primary"
-            >
-                创建 Token
-              </h3>
-              <p className="mt-0.5 text-meta text-muted-foreground">
-                给这个 Token 起一个能让你日后认出来的名字，例如它将被哪个工具使用。
+              <p className="text-meta leading-6 text-muted-foreground">
+                创建和撤销 API Token 会授予或废除长期访问权。确认后 15
+                分钟内可以管理 Token，过期需要重新确认。
               </p>
-
-              <form
-                className="mt-3 flex flex-wrap items-end gap-3"
-                onSubmit={(event) => void create(event)}
-              >
-                <div className="min-w-0 flex-1">
-                  <Label htmlFor="api-token-name">名称</Label>
-                  <Input
-                    id="api-token-name"
-                    name="name"
-                    className="mt-1"
-                    value={name}
-                    maxLength={API_TOKEN_NAME_MAX_LENGTH}
-                    placeholder="例如 CI 同步"
-                    aria-invalid={nameError ? true : undefined}
-                    onChange={(event) => {
-                      setName(event.target.value);
-                      if (nameError) setNameError(null);
-                    }}
-                  />
-                </div>
-                <Button type="submit" disabled={creating} data-testid="api-token-create-submit">
-                  {creating ? "创建中…" : "创建 Token"}
-                </Button>
-              </form>
-
-              {nameError ? (
-                <p
-                  role="alert"
-                  data-testid="api-token-name-error"
-                  className="mt-2 text-meta text-destructive"
-                >
-                  {nameError}
-                </p>
-              ) : null}
-              {createError ? (
-                <p
-                  role="alert"
-                  data-testid="api-token-create-error"
-                  className="mt-2 text-meta text-destructive"
-                >
-                  {createError}
-                </p>
-              ) : null}
             </div>
-          </div>
-        </section>
+            <Button
+              type="button"
+              className="w-full shrink-0 sm:w-auto"
+              onClick={() => setReauthOpen(true)}
+            >
+              创建 API
+            </Button>
+          </section>
+        ) : (
+          <section
+            aria-labelledby="settings-api-tokens-create-heading"
+            className="mb-4 rounded-card border border-border/70 bg-card p-5 sm:p-6"
+          >
+            <div className="flex items-start gap-3">
+              <span
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-chip bg-surface-sunken text-foreground-soft"
+                aria-hidden
+              >
+                <KeyRound className="h-5 w-5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h3 id="settings-api-tokens-create-heading" className="text-h3 text-primary">
+                  创建 Token
+                </h3>
+                <p className="mt-1 text-meta leading-6 text-muted-foreground">
+                  给这个 Token 起一个能让你日后认出来的名字，例如它将被哪个工具使用。
+                </p>
+                <p role="status" className="mt-2 flex items-center gap-1.5 text-meta text-accent-strong">
+                  <BadgeCheck className="h-4 w-4" aria-hidden />
+                  身份已确认，15 分钟内有效。
+                </p>
+              </div>
+            </div>
+
+            <form
+              className="mt-4 flex max-w-lg flex-col gap-3 sm:flex-row sm:items-end"
+              onSubmit={(event) => void create(event)}
+            >
+              <div className="min-w-0 flex-1">
+                <Label htmlFor="api-token-name">名称</Label>
+                <Input
+                  id="api-token-name"
+                  name="name"
+                  className="mt-1"
+                  value={name}
+                  maxLength={API_TOKEN_NAME_MAX_LENGTH}
+                  placeholder="例如 CI 同步"
+                  aria-invalid={nameError ? true : undefined}
+                  onChange={(event) => {
+                    setName(event.target.value);
+                    if (nameError) setNameError(null);
+                  }}
+                />
+              </div>
+              <Button type="submit" disabled={creating} data-testid="api-token-create-submit" className="shrink-0">
+                {creating ? "创建中…" : "创建 Token"}
+              </Button>
+            </form>
+
+            {nameError ? (
+              <p
+                role="alert"
+                data-testid="api-token-name-error"
+                className="mt-2 text-meta text-destructive"
+              >
+                {nameError}
+              </p>
+            ) : null}
+            {createError ? (
+              <p
+                role="alert"
+                data-testid="api-token-create-error"
+                className="mt-2 text-meta text-destructive"
+              >
+                {createError}
+              </p>
+            ) : null}
+          </section>
+        )}
 
         {/* ------------------------------------------- the one-time output */}
         {secret ? (
@@ -327,7 +388,15 @@ export function SettingsApiTokensPage() {
               caption="API Token"
               emptyState={
                 tokens.length === 0 ? (
-                  <PageState kind="empty" title="还没有创建任何 Token" />
+                  // TableFrame 外层已经是带边框的卡，PageState 再带一层就成了「卡中卡」。
+                  // 这里去掉它自己的边框/背景/内边距，只留插画 + 文案，成为表格容器内
+                  // 一块轻量空态。
+                  <PageState
+                    kind="empty"
+                    title="还没有创建任何 Token"
+                    description="创建后，Token 会出现在这里。"
+                    className="rounded-none border-0 bg-transparent p-0"
+                  />
                 ) : undefined
               }
             >
@@ -400,6 +469,9 @@ export function SettingsApiTokensPage() {
                       <td className="text-right">
                         {revoked ? (
                           <span className="text-meta text-muted-foreground">—</span>
+                        ) : !hasGrant ? (
+                          // 撤销是敏感操作：未授权时不给按钮，避免先点再撞 grant 错误。
+                          <span className="text-meta text-muted-foreground">需先验证身份</span>
                         ) : confirmingId === token.id ? (
                           <div
                             data-testid={`api-token-revoke-prompt-${token.id}`}
@@ -448,6 +520,11 @@ export function SettingsApiTokensPage() {
           </div>
         </section>
       </PageSection>
+      <ReauthenticateDialog
+        open={reauthOpen}
+        onOpenChange={setReauthOpen}
+        onVerified={() => setHasGrant(true)}
+      />
     </ArchetypeFrame>
   );
 }

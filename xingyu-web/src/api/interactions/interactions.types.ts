@@ -7,6 +7,7 @@ export type CommentItem = {
   id: string;
   authorId: string;
   authorUsername?: string;
+  authorAvatar?: string | null;
   body: string;
   createdAt: string;
   parentId?: string | null;
@@ -14,7 +15,7 @@ export type CommentItem = {
 
 export type LikeStatus = { liked: boolean };
 export type LikeCount = { count: number };
-export type BookmarkStatus = { bookmarked: boolean };
+export type BookmarkStatus = { bookmarked: boolean; count?: number };
 
 export type CreateCommentPayload = {
   objectType: string;

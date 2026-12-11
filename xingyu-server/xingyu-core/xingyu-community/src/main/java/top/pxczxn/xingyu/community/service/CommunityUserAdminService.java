@@ -36,6 +36,7 @@ public class CommunityUserAdminService {
     private final CommunityUserMapper userMapper;
     private final CommunityProfileMapper profileMapper;
     private final CommunityAccountService accountService;
+    private final DeactivationRecoveryService recoveryService;
 
     public PageResult<CommunityUserAdminView> list(
             long page,
@@ -130,6 +131,11 @@ public class CommunityUserAdminService {
 
     public AdminPasswordResetResult resetPassword(String userId) {
         return accountService.adminResetPassword(userId);
+    }
+
+    @Transactional
+    public void unsuspend(String userId) {
+        recoveryService.restoreByAdmin(userId);
     }
 
     private CommunityUser requireUser(String userId) {

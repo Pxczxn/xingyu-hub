@@ -60,13 +60,15 @@ public class CommunitySocialController {
     }
 
     @GetMapping("/bookmarks/status")
-    public Map<String, Boolean> bookmarkStatus(
+    public Map<String, Object> bookmarkStatus(
             @RequestParam String objectType,
             @RequestParam String objectId) {
+        String normalizedType = objectType.toUpperCase();
         boolean bookmarked = CommunityAuthContext.currentUser()
-                .map(user -> collectionService.isBookmarked(user, objectType.toUpperCase(), objectId))
+                .map(user -> collectionService.isBookmarked(user, normalizedType, objectId))
                 .orElse(false);
-        return Map.of("bookmarked", bookmarked);
+        long count = collectionService.countBookmarks(normalizedType, objectId);
+        return Map.of("bookmarked", bookmarked, "count", count);
     }
 
     @PostMapping("/follows/users/{userId}")

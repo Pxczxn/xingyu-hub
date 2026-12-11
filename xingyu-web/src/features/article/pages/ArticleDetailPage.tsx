@@ -1,9 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, ArrowUp, BookOpen, List } from "lucide-react";
 import { articlesApi } from "@/api/articles/articles.api";
 import type { ArticleDetail } from "@/api/articles/articles.types";
 import { ApiError } from "@/api/client";
+import { topicsApi } from "@/api/topics/topics.api";
+import { usersApi } from "@/api/users/users.api";
+import type { ProfileDetail } from "@/api/users/users.types";
+import { useAuth } from "@/features/auth/auth.store";
 import { ArticleContinueReading } from "@/features/article/components/ArticleContinueReading";
 import { ArticleInteractions } from "@/features/article/components/ArticleInteractions";
 import { ArticleOutline } from "@/features/article/components/ArticleOutline";
@@ -13,93 +18,74 @@ import { ReportLink } from "@/features/moderation/components/ReportLink";
 import { ArticleMarkdownBody, extractArticleOutline } from "@/lib/article-markdown";
 import { prepareArticleBodyForRead } from "@/lib/article-body-read";
 import { PageState } from "@/components/shared/PageState";
-import {
-  READER_DEFAULT_FONT_SIZE,
-  READER_DEFAULT_LINE_HEIGHT,
-  READER_FONT_SIZES,
-  READER_LINE_HEIGHT_STEPS,
-  ReaderCompactToolCluster,
-  ReaderDocInfo,
-  ReaderFrame,
-  ReaderProgress,
-  ReaderSettingsButton,
-  ReaderSourceCard,
-  ReaderTools,
-  readerDocumentStats,
-} from "@/components/layout";
+import { ReaderSettingsButton, readerDocumentStats } from "@/components/layout";
+import { READER_BODY_TYPOGRAPHY } from "@/lib/reader-body-typography";
+import { useReaderPreferences } from "@/lib/reader-preferences";
+import { useWideReaderRails } from "@/lib/use-wide-reader-rails";
 import { cn } from "@/lib/cn";
+import { formatDateTime, formatRelativeTime } from "@/lib/relative-time";
 import { Button } from "@/components/ui/button";
 
-/*
- * Article-reading page — real implementation.
- * Real endpoint: GET /api/v1/articles/{articleId}.
- *
- * The body is rendered with the migrated Legacy Markdown READING pipeline
- * (unified/remark/rehype). Legacy HTML-polluted bodies are recovered via
- * turndown before rendering — the DB already contains such content.
- *
- * (Naming note, 2026-11-10: all content-reading surfaces — 文章 / 指南 / 公告 /
- * 规则 / 系列章节 — are the same 「内容阅读页」 template. "阅读器" in older docs
- * names the SK7 immersive prototype, not this route.)
- */
 type LoadState =
   | { kind: "loading" }
   | { kind: "notfound" }
   | { kind: "error" }
   | { kind: "ready"; article: ArticleDetail };
 
-function formatDate(value: string | null): string {
-  if (!value) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleDateString("zh-CN", { year: "numeric", month: "long", day: "numeric" });
-}
+function TopScrollProgressBar() {
+  const fillRef = useRef<HTMLDivElement | null>(null);
 
-/*
- * Body typography overrides (user correction, 2026-11-10 point 5).
- *
- * The long-form defaults live in `globals.css` (`18px / 1.85`, h2 24px) and that
- * file is not this task's to edit, so the reading-page refinements are applied
- * through descendant variants on the body wrapper. The two values the reader
- * controls are CSS variables: `--reading-body-size` is the token `.article-body`
- * itself already reads (so font size needs no specificity fight), and
- * `--reader-line-height` is read by the two line-height rules below.
- *
- * Specificity: `.wrapper .article-body > * + *` (0,2,1) beats globals'
- * `.article-body > * + *` (0,1,1); same for the paragraph line-height and the
- * h2 overrides.
- */
-const BODY_TYPOGRAPHY = cn(
-  "[&_.article-body]:leading-[var(--reader-line-height)]",
-  "[&_.article-body_p]:leading-[var(--reader-line-height)]",
-  /* Paragraph rhythm: 1.15em (~20px at the 18px body), per the user correction. */
-  "[&_.article-body>*+*]:mt-[1.15em]",
-  /* h2: 28px at 18px (1.5556em). Top gap stays 3rem at the default size and
-     grows with the reading size (2.667×, 48px at 18px) once that is larger. */
-  "[&_.article-body_h2]:[margin-top:max(3rem,calc(var(--reading-body-size)*2.667))]",
-  "[&_.article-body_h2]:mb-4",
-  "[&_.article-body_h2]:text-[1.5556em]",
-  "[&_.article-body_h3]:text-[1.2em]",
-  "[&_.article-body_blockquote]:border-l-[3px]",
-  /* Lists: 8px between items, 1.5em indent. */
-  "[&_.article-body_ol]:gap-2",
-  "[&_.article-body_ul]:gap-2",
-  "[&_.article-body_ol]:pl-[1.5em]",
-  "[&_.article-body_ul]:pl-[1.5em]",
-);
+  useEffect(() => {
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const doc = document.documentElement;
+      const max = doc.scrollHeight - doc.clientHeight;
+      const ratio = max > 0 ? Math.min(1, Math.max(0, doc.scrollTop / max)) : 0;
+      if (fillRef.current) {
+        fillRef.current.style.transform = `scaleX(${ratio})`;
+      }
+    };
+    const onScroll = () => {
+      if (!raf) raf = window.requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      if (raf) window.cancelAnimationFrame(raf);
+    };
+  }, []);
+
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none fixed inset-x-0 top-[var(--shell-header-height)] z-rail h-0.5 bg-border/60"
+    >
+      <div
+        ref={fillRef}
+        className="h-full origin-left bg-accent"
+        style={{ transform: "scaleX(0)" }}
+      />
+    </div>
+  );
+}
 
 export function ArticleDetailPage() {
   const { articleId = "" } = useParams<{ articleId: string }>();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
+  const wideRails = useWideReaderRails();
   const [state, setState] = useState<LoadState>({ kind: "loading" });
-  /* Bumping the key replays the load effect — the retry mechanism for the
-     error branch below. The effect keeps its per-run `active` guard. */
+  const [authorProfile, setAuthorProfile] = useState<ProfileDetail | null>(null);
+  const [followPending, setFollowPending] = useState(false);
+  const [followError, setFollowError] = useState<string | null>(null);
+  const [topicNameMap, setTopicNameMap] = useState<Record<string, string>>({});
   const [reloadKey, setReloadKey] = useState(0);
-  /* Local reading settings (no persistence, no request): the article body is
-     fixed at 18px / 1.9 by default, and these two ladders are the reader's
-     override. They live here, not in a store, because only this page reads
-     them. */
-  const [fontSize, setFontSize] = useState(READER_DEFAULT_FONT_SIZE);
-  const [lineHeight, setLineHeight] = useState(READER_DEFAULT_LINE_HEIGHT);
+  const { fontSize, lineHeight, setFontSize, setLineHeight } = useReaderPreferences();
 
   useEffect(() => {
     if (!articleId) {
@@ -125,6 +111,82 @@ export function ArticleDetailPage() {
 
   const article = state.kind === "ready" ? state.article : null;
 
+  useEffect(() => {
+    if (!article?.ownerUsername) {
+      setAuthorProfile(null);
+      return;
+    }
+    let active = true;
+    usersApi
+      .getProfile(article.ownerUsername)
+      .then((profile) => {
+        if (active) setAuthorProfile(profile);
+      })
+      .catch(() => {
+        if (active) setAuthorProfile(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [article?.ownerUsername]);
+
+  useEffect(() => {
+    if (!article?.topicSlugs?.length) return;
+    let active = true;
+    topicsApi
+      .getTopics()
+      .then((topics) => {
+        if (!active) return;
+        const map: Record<string, string> = {};
+        for (const t of topics) {
+          map[t.slug] = t.name;
+        }
+        setTopicNameMap(map);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [article?.topicSlugs]);
+
+  const handleToggleFollow = useCallback(async () => {
+    if (!article) return;
+    if (!isAuthenticated) {
+      navigate(`/login?returnTo=${encodeURIComponent(location.pathname)}`);
+      return;
+    }
+    if (followPending) return;
+    const wasFollowing = authorProfile?.following === true;
+    setFollowError(null);
+    setFollowPending(true);
+    try {
+      if (wasFollowing) {
+        await usersApi.unfollowUser(article.ownerUsername);
+      } else {
+        await usersApi.followUser(article.ownerUsername);
+      }
+      setAuthorProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              following: !wasFollowing,
+              followerCount: Math.max(0, (prev.followerCount ?? 0) + (wasFollowing ? -1 : 1)),
+            }
+          : prev,
+      );
+    } catch {
+      setFollowError("关注操作未完成，请稍后重试。");
+    } finally {
+      setFollowPending(false);
+    }
+  }, [article, authorProfile?.following, followPending, isAuthenticated, location.pathname, navigate]);
+
+  useEffect(() => {
+    if (state.kind !== "ready" || !location.hash) return;
+    const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    target?.scrollIntoView({ block: "start" });
+  }, [state.kind, location.hash]);
+
   const prepared = useMemo(
     () => (article ? prepareArticleBodyForRead(article.body) : null),
     [article],
@@ -133,8 +195,6 @@ export function ArticleDetailPage() {
     () => (prepared ? extractArticleOutline(prepared.markdown) : []),
     [prepared],
   );
-  /* Real numbers from the rendered body — no API field is invented. Used both
-     by the header's "约 N 字" and by the right-track "本文信息" block. */
   const stats = useMemo(
     () => (prepared ? readerDocumentStats(prepared.markdown) : { paragraphs: 0, characters: 0 }),
     [prepared],
@@ -168,70 +228,257 @@ export function ArticleDetailPage() {
     "--reader-line-height": String(lineHeight),
   } as CSSProperties;
 
+  const authorName = article.ownerDisplayName?.trim() || article.ownerUsername;
+  const authorInitial = authorName.slice(0, 1).toUpperCase();
+  const readMinutes = Math.max(1, Math.round(stats.characters / 400));
+
   function handleBackToTop() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  /*
-   * 内容阅读页（文章）· SK1 阅读栏（`C-reader.md` §1/§2/§3 + 2026-11-10 用户修正）。
-   *
-   *   骨架    `ReaderFrame` 三轨：`[元信息 | 正文 | 工具/目录/进度]`。1910 下
-   *           正文列仍是 596.1–1313.9，page margin 235（≤240）；两侧 297 栏 +
-   *           64 栏距吃掉原本的空白。1024–1439 与 <1024 左右栏不渲染。
-   *   纸面    正文列包一层 `rounded-card border bg-card`：<768 水平 12px、垂直 24px；768–1023 仍为 24px；≥1024 仍为水平 3.5rem、垂直 3rem。白底白卡靠 1px 边区分。
-   *   左栏    作者卡（avatar 40 / 名 / @handle）、发布日期、收录于、标签 chips；
-   *           全部来自本页已有字段，没有系列/标签就整块不渲染。
-   *   右栏    块序固定 工具 → 目录/本文信息 → 进度：
-   *             · 工具：A−/A+ 字号（16/18/20）+ 行距 3 档，真实作用于正文；
-   *             · 有 h2/h3 时是目录；没有时换成「本文共 N 段 · 约 M 字」（从
-   *               渲染出的 Markdown 实算，不编字段）；
-   *             · 进度：4px 轨道 + 整数百分比，滚动实现与顶部 2px 细线共用
-   *               同一个 passive scroll + rAF 注册表（全站只有一份实现）。
-   *   标题    eyebrow → h1 44/700/1.15 → 摘要 18/`--foreground-soft` → meta 行
-   *           （作者 · 日期 · 约 N 字）→ 1px 发丝线 → 48px → 正文。
-   *   移动端  左右栏折叠成标题下的 meta 行；右上角 44×44 工具按钮打开底部 Sheet。
-   *
-   * 行为未变：api、加载/404/错误三态、重试、Markdown 阅读管线、目录抽取、评论与
-   * 继续阅读的数据逻辑全部原样保留；只改呈现层与两份本地阅读设置。
-   */
+  const authorCard = (
+    <section className="rounded-card border border-border/70 bg-card p-4">
+      <div className="flex items-center gap-3">
+        <Link
+          to={`/u/${encodeURIComponent(article.ownerUsername)}`}
+          aria-hidden="true"
+          tabIndex={-1}
+          className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-accent/10 text-meta font-semibold text-primary ring-1 ring-accent/10"
+        >
+          {authorProfile?.avatar ? (
+            <img src={authorProfile.avatar} alt="" className="h-full w-full object-cover" />
+          ) : (
+            authorInitial
+          )}
+        </Link>
+        <div className="min-w-0 flex-1">
+          <Link
+            to={`/u/${encodeURIComponent(article.ownerUsername)}`}
+            className="focus-ring block truncate rounded-sm text-meta font-semibold text-primary transition-colors hover:text-accent-strong"
+          >
+            {authorName}
+          </Link>
+          <p className="truncate text-caption text-muted-foreground">
+            @{article.ownerUsername}
+          </p>
+        </div>
+      </div>
+
+      {authorProfile?.bio ? (
+        <p className="mt-2.5 line-clamp-2 text-caption leading-relaxed text-foreground-soft">
+          {authorProfile.bio}
+        </p>
+      ) : null}
+
+      <div className="mt-3 grid grid-cols-3 divide-x divide-border/60 rounded-md bg-surface-sunken/60 py-2 text-center">
+        <div>
+          <div className="text-caption font-semibold tabular-nums text-primary">
+            {authorProfile?.articleCount ?? "—"}
+          </div>
+          <div className="text-[11px] text-muted-foreground">文章</div>
+        </div>
+        <div>
+          <div className="text-caption font-semibold tabular-nums text-primary">
+            {authorProfile?.seriesCount ?? "—"}
+          </div>
+          <div className="text-[11px] text-muted-foreground">星册</div>
+        </div>
+        <div>
+          <div className="text-caption font-semibold tabular-nums text-primary">
+            {authorProfile?.followerCount ?? "—"}
+          </div>
+          <div className="text-[11px] text-muted-foreground">粉丝</div>
+        </div>
+      </div>
+
+      {!article.owner ? (
+        <Button
+          type="button"
+          size="sm"
+          variant={authorProfile?.following ? "outline" : "default"}
+          className="mt-3 w-full"
+          disabled={followPending}
+          onClick={() => void handleToggleFollow()}
+        >
+          {authorProfile?.following ? "已关注" : "关注作者"}
+        </Button>
+      ) : null}
+
+      {followError ? (
+        <p role="alert" className="mt-2 text-caption text-destructive">
+          {followError}
+        </p>
+      ) : null}
+    </section>
+  );
+
   return (
-    <article>
-      <ReaderFrame
-        asideLeftLabel="关于这份内容"
-        asideLeft={
-          <div className="flex flex-col gap-6 text-meta">
-            <ReaderSourceCard
-              name={article.ownerDisplayName ?? article.ownerUsername}
-              handle={article.ownerUsername}
-              avatarUrl={article.ownerAvatar}
-              href={`/u/${article.ownerUsername}`}
-              rows={[
-                ...(article.publishedAt
-                  ? [
-                      {
-                        label: "发布",
-                        value: (
-                          <time dateTime={article.publishedAt}>
-                            {formatDate(article.publishedAt)}
-                          </time>
-                        ),
-                      },
-                    ]
-                  : []),
-                { label: "字数", value: `约 ${stats.characters} 字` },
-                { label: "段落", value: `${stats.paragraphs} 段` },
-              ]}
-            />
+    <article className="pb-10">
+      <TopScrollProgressBar />
+
+      {/* 三栏阅读结构：左栏（作者 + 有才显的目录 + 继续阅读）| 中栏（文章白卡）| 右栏（评论区） */}
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[248px_minmax(0,1fr)_300px]">
+        {/* 左栏 */}
+        <aside
+          aria-label="作者与继续阅读"
+          className="hidden space-y-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden xl:sticky xl:top-[calc(var(--shell-header-height)+2rem)] xl:block xl:self-start xl:max-h-[calc(100vh-var(--shell-header-height)-3rem)] xl:overflow-y-auto"
+        >
+          {authorCard}
+
+          {outline.length > 0 ? (
+            <section className="rounded-card border border-border/70 bg-card p-4">
+              <h2 className="flex items-center gap-1.5 text-caption font-medium tracking-[0.06em] text-muted-foreground">
+                <List className="h-3.5 w-3.5 text-accent-strong" aria-hidden />
+                <span>目录</span>
+              </h2>
+              <div className="mt-2.5 max-h-[30vh] overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <ArticleOutline items={outline} rail hideEyebrow />
+              </div>
+            </section>
+          ) : null}
+
+          <div className="rounded-card border border-border/70 bg-card p-4">
+            <ArticleContinueReading article={article} variant="rail" />
+          </div>
+        </aside>
+
+        {/* 中栏：纯粹文章白卡 + 窄屏回退块 */}
+        <div className="min-w-0 space-y-6">
+          <div className="flex items-center justify-between gap-4 xl:hidden">
+            <Link
+              to="/discover?type=ARTICLE"
+              className="focus-ring inline-flex items-center gap-1.5 rounded-sm text-meta text-muted-foreground transition-colors hover:text-primary"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden />
+              <span>返回文章广场</span>
+            </Link>
+
+            <div className="flex items-center gap-2">
+              {outline.length > 0 ? <ReaderOutlineButton items={outline} /> : null}
+              <ReaderSettingsButton
+                size="sm"
+                fontSize={fontSize}
+                onFontSize={setFontSize}
+                lineHeight={lineHeight}
+                onLineHeight={setLineHeight}
+              />
+            </div>
+          </div>
+
+          <div className="rounded-card border border-border/80 bg-card px-5 py-7 sm:px-8 sm:py-9 xl:px-10 xl:py-9">
+            <header>
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    to="/discover?type=ARTICLE"
+                    className="focus-ring hidden items-center gap-1 rounded-sm text-caption text-muted-foreground transition-colors hover:text-primary xl:inline-flex"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
+                    <span>返回文章</span>
+                  </Link>
+                  {article.topicSlugs && article.topicSlugs.length > 0 ? (
+                    <>
+                      <span aria-hidden className="hidden text-border xl:inline">
+                        ·
+                      </span>
+                      <ul className="flex flex-wrap gap-1.5">
+                        {article.topicSlugs.map((slug) => (
+                          <li key={slug}>
+                            <Link
+                              to={`/topics/${slug}`}
+                              className="focus-ring inline-block rounded-chip border border-border/70 bg-surface-sunken/70 px-2.5 py-0.5 text-caption text-foreground-soft transition-colors hover:border-foreground/25 hover:text-primary"
+                            >
+                              #{topicNameMap[slug] ?? slug}
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  ) : null}
+                </div>
+
+                <div className="hidden shrink-0 xl:block">
+                  <ReaderSettingsButton
+                    size="sm"
+                    fontSize={fontSize}
+                    onFontSize={setFontSize}
+                    lineHeight={lineHeight}
+                    onLineHeight={setLineHeight}
+                  />
+                </div>
+              </div>
+
+              <h1 className="mt-3 text-h1 leading-tight text-primary">{article.title}</h1>
+
+              {article.summary ? (
+                <p className="mt-4 text-base leading-[1.7] text-muted-foreground">
+                  {article.summary}
+                </p>
+              ) : null}
+
+              <p className="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-caption text-muted-foreground">
+                <Link
+                  to={`/u/${encodeURIComponent(article.ownerUsername)}`}
+                  className="focus-ring rounded-sm font-medium text-foreground-soft transition-colors hover:text-primary xl:hidden"
+                >
+                  {authorName}
+                </Link>
+                <span aria-hidden className="xl:hidden">
+                  ·
+                </span>
+                {article.publishedAt ? (
+                  <>
+                    <time
+                      dateTime={article.publishedAt}
+                      title={formatDateTime(article.publishedAt) ?? undefined}
+                      className="tabular-nums"
+                    >
+                      {formatRelativeTime(article.publishedAt) ?? formatDateTime(article.publishedAt)}
+                    </time>
+                    <span aria-hidden>·</span>
+                  </>
+                ) : null}
+                <span className="tabular-nums">约 {stats.characters} 字</span>
+                <span aria-hidden>·</span>
+                <span className="tabular-nums">预计阅读 {readMinutes} 分钟</span>
+              </p>
+
+              <div aria-hidden className="mt-6 border-b border-border/70" />
+            </header>
+
+            {article.coverUrl ? (
+              <img
+                src={article.coverUrl}
+                alt=""
+                className="mt-7 aspect-[16/9] w-full rounded-card border border-border object-cover"
+              />
+            ) : null}
+
+            <div
+              className={cn("mt-8 max-w-[var(--reading-measure)]", READER_BODY_TYPOGRAPHY)}
+              style={bodyStyle}
+            >
+              <ArticleMarkdownBody body={prepared?.markdown ?? article.body} />
+
+              {prepared?.recoveredFromHtml ? (
+                <p className="mt-4 text-meta text-muted-foreground">
+                  （本文正文来自旧版富文本，已自动转换为 Markdown 渲染）
+                </p>
+              ) : null}
+            </div>
 
             {article.seriesContexts.length > 0 ? (
-              <div>
-                <p className="eyebrow mb-3">收录于</p>
-                <ul className="flex list-none flex-col gap-2 p-0">
+              <div className="mt-8 rounded-card border border-border/70 bg-surface-sunken/50 px-4 py-3.5">
+                <p className="flex items-center gap-1.5 text-caption font-medium text-muted-foreground">
+                  <BookOpen className="h-3.5 w-3.5 text-accent-strong" aria-hidden />
+                  <span>收录于星册</span>
+                </p>
+                <ul className="mt-2 flex list-none flex-col gap-1.5 p-0 text-meta">
                   {article.seriesContexts.map((series) => (
                     <li key={series.id}>
                       <Link
                         to={`/series/${encodeURIComponent(series.id)}`}
-                        className="focus-ring block rounded-sm font-medium text-foreground transition-colors hover:text-accent-strong"
+                        className="focus-ring inline-block rounded-sm font-medium text-primary transition-colors hover:text-accent-strong"
                       >
                         {series.title} · 第 {series.position} 章
                       </Link>
@@ -241,151 +488,48 @@ export function ArticleDetailPage() {
               </div>
             ) : null}
 
-            {article.topicSlugs && article.topicSlugs.length > 0 ? (
-              <div>
-                <p className="eyebrow mb-3">标签</p>
-                <ul className="flex flex-wrap gap-1.5">
-                  {article.topicSlugs.map((slug) => (
-                    <li key={slug}>
-                      <Link
-                        to={`/topics/${slug}`}
-                        className="focus-ring inline-block rounded-full border border-border/70 px-2.5 py-0.5 text-caption text-muted-foreground transition-colors hover:border-accent-line hover:text-accent-strong"
-                      >
-                        #{slug}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-          </div>
-        }
-        asideRightLabel="阅读工具与本文信息"
-        asideRight={
-          <div className="flex flex-col gap-6">
-            <ReaderTools
-              fontSize={fontSize}
-              fontSizeSteps={READER_FONT_SIZES}
-              onFontSize={setFontSize}
-              lineHeight={lineHeight}
-              lineHeightSteps={READER_LINE_HEIGHT_STEPS}
-              onLineHeight={setLineHeight}
-            />
-            {outline.length > 0 ? (
-              <ArticleOutline items={outline} rail />
-            ) : (
-              <ReaderDocInfo body={prepared?.markdown ?? article.body} />
-            )}
-            <ReaderProgress />
-          </div>
-        }
-      >
-        <div className="rounded-card border border-border bg-card px-3 py-6 max-md:-mx-4 md:p-6 min-[1024px]:px-14 min-[1024px]:py-12">
-          <header>
-            <div className="flex items-start justify-between gap-4">
-              <p className="eyebrow">文章</p>
-              <ReaderCompactToolCluster placement="header">
-                <ReaderOutlineButton items={outline} />
-                <ReaderSettingsButton
-                  fontSize={fontSize}
-                  onFontSize={setFontSize}
-                  lineHeight={lineHeight}
-                  onLineHeight={setLineHeight}
-                />
-              </ReaderCompactToolCluster>
-            </div>
-            <h1 className="mt-3 text-h1 text-primary">
-              {article.title}
-            </h1>
-            {article.summary ? (
-              <p className="mt-5 text-base leading-[1.7] text-muted-foreground">
-                {article.summary}
-              </p>
-            ) : null}
-            <p className="mt-5 flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-muted-foreground">
-              <span className="font-medium text-foreground-soft">
-                {article.ownerDisplayName ?? article.ownerUsername}
-              </span>
-              {article.publishedAt ? (
-                <>
-                  <span aria-hidden>·</span>
-                  <time dateTime={article.publishedAt} className="tabular-nums">
-                    {formatDate(article.publishedAt)}
-                  </time>
-                </>
-              ) : null}
-              <span aria-hidden>·</span>
-              <span className="tabular-nums">约 {stats.characters} 字</span>
-            </p>
-            {/* C-reader §3: 标题块最后一条是 1px 发丝线，宽度 = 正文列。 */}
-            <div aria-hidden className="mt-6 border-b border-border" />
-          </header>
-
-          {article.coverUrl ? (
-            <img
-              src={article.coverUrl}
-              alt=""
-              className="mt-8 aspect-[16/9] w-full rounded-card border border-border object-cover"
-            />
-          ) : null}
-
-          <div
-            className={cn("mt-12 max-w-[var(--reading-measure)]", BODY_TYPOGRAPHY)}
-            style={bodyStyle}
-          >
-            <ArticleMarkdownBody body={prepared?.markdown ?? article.body} />
-
-            {prepared?.recoveredFromHtml ? (
-              <p className="mt-4 text-meta text-muted-foreground">
-                （本文正文来自旧版富文本，已自动转换为 Markdown 渲染）
-              </p>
-            ) : null}
-          </div>
-
-          <footer className="mt-12 flex max-w-[var(--reading-measure)] flex-col gap-10">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6">
+            <footer className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-border/70 pt-6">
               <ArticleInteractions objectType="ARTICLE" objectId={article.id} />
-              <button
-                type="button"
-                onClick={handleBackToTop}
-                className="focus-ring ml-auto shrink-0 rounded-sm text-meta text-muted-foreground transition-colors hover:text-accent-strong"
-              >
-                返回顶部
-              </button>
-            </div>
+              <div className="ml-auto flex items-center gap-4">
+                <ReportLink objectType="ARTICLE" objectId={article.id} hidden={article.owner} />
+                <button
+                  type="button"
+                  onClick={handleBackToTop}
+                  className="focus-ring inline-flex items-center gap-1 rounded-sm text-meta text-muted-foreground transition-colors hover:text-primary"
+                >
+                  <ArrowUp className="h-3.5 w-3.5" aria-hidden />
+                  <span>返回顶部</span>
+                </button>
+              </div>
+            </footer>
+          </div>
 
-            <div className="border-t border-border pt-8">
-              <CommentSection objectType="ARTICLE" objectId={article.id} />
-            </div>
-
-            {/* Quiet, secondary entry. `owner` comes from the server, so the author
-                does not see a report link for their own article. */}
-            <ReportLink objectType="ARTICLE" objectId={article.id} hidden={article.owner} />
-
-            <div className="border-t border-border pt-8">
-              {/* Last, deliberately: a reader reaches this block only after the
-                  body and the comments, which is the moment they are deciding
-                  what to read next. */}
-              <ArticleContinueReading article={article} />
-            </div>
-          </footer>
+          {/* 窄屏回退：作者 + 评论 + 继续阅读 */}
+          {!wideRails ? (
+            <>
+              <div className="xl:hidden">{authorCard}</div>
+              <div className="rounded-card border border-border/80 bg-card px-5 py-6 sm:px-8 sm:py-7">
+                <CommentSection objectType="ARTICLE" objectId={article.id} />
+              </div>
+              <div className="rounded-card border border-border/80 bg-card px-5 py-6 sm:px-8 sm:py-7">
+                <ArticleContinueReading article={article} />
+              </div>
+            </>
+          ) : null}
         </div>
-      </ReaderFrame>
 
-      {/*
-        1024–1439: the frame renders no rails in this band, so the same
-        tools are pinned to the reading column's top-right corner: `383` =
-        717.785/2 (half the measure) + 24 (the design's binding distance).
-      */}
-      <ReaderCompactToolCluster placement="column">
-        <ReaderOutlineButton items={outline} />
-        <ReaderSettingsButton
-          fontSize={fontSize}
-          onFontSize={setFontSize}
-          lineHeight={lineHeight}
-          onLineHeight={setLineHeight}
-        />
-      </ReaderCompactToolCluster>
+        {/* 右栏：评论区 */}
+        <aside
+          aria-label="文章评论"
+          className="hidden xl:sticky xl:top-[calc(var(--shell-header-height)+2rem)] xl:block xl:self-start"
+        >
+          {wideRails ? (
+            <div className="rounded-card border border-border/70 bg-card p-4">
+              <CommentSection variant="rail" objectType="ARTICLE" objectId={article.id} />
+            </div>
+          ) : null}
+        </aside>
+      </div>
     </article>
   );
 }

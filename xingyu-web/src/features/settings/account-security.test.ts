@@ -97,8 +97,9 @@ describe("ACCOUNT_DEACTIVATION_WARNING", () => {
     expect(ACCOUNT_DEACTIVATION_WARNING).not.toContain("永久删除");
   });
 
-  it("warns there is no self-service way back", () => {
-    expect(ACCOUNT_DEACTIVATION_WARNING).toContain("没有提供自助恢复入口");
+  it("explains the 24h / 36h recovery windows", () => {
+    expect(ACCOUNT_DEACTIVATION_WARNING).toContain("24 小时内仍可登录");
+    expect(ACCOUNT_DEACTIVATION_WARNING).toContain("申请恢复");
   });
 });
 

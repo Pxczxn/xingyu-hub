@@ -325,20 +325,20 @@ export function ArticleEditorToolbar({
         <button
           type="button"
           role="tab"
-          aria-selected={bodyMode === "MARKDOWN"}
-          className={bodyMode === "MARKDOWN" ? "is-active" : ""}
-          onClick={() => onModeChange("MARKDOWN")}
-        >
-          Markdown
-        </button>
-        <button
-          type="button"
-          role="tab"
           aria-selected={bodyMode === "RICH_TEXT"}
           className={bodyMode === "RICH_TEXT" ? "is-active" : ""}
           onClick={() => onModeChange("RICH_TEXT")}
         >
           富文本
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={bodyMode === "MARKDOWN"}
+          className={bodyMode === "MARKDOWN" ? "is-active" : ""}
+          onClick={() => onModeChange("MARKDOWN")}
+        >
+          源码
         </button>
       </div>
 

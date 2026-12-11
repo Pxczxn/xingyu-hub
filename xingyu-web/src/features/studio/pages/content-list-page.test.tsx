@@ -4,6 +4,8 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { ApiError } from "@/api/client";
 import { articlesApi } from "@/api/articles/articles.api";
 import type { MyArticleSummary, TrashItem } from "@/api/articles/articles.types";
+import { momentsApi } from "@/api/moments/moments.api";
+import { MY_MOMENTS_LIMIT, type MomentView } from "@/api/moments/moments.types";
 import { ContentListPage } from "./ContentListPage";
 
 vi.mock("@/api/articles/articles.api", () => ({
@@ -15,7 +17,15 @@ vi.mock("@/api/articles/articles.api", () => ({
   },
 }));
 
+vi.mock("@/api/moments/moments.api", () => ({
+  momentsApi: {
+    listMine: vi.fn(),
+    trash: vi.fn(),
+  },
+}));
+
 const mocked = vi.mocked(articlesApi);
+const mockedMoments = vi.mocked(momentsApi);
 
 function article(over: Partial<MyArticleSummary> = {}): MyArticleSummary {
   return {
@@ -52,6 +62,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocked.listMine.mockResolvedValue([]);
   mocked.listTrash.mockResolvedValue([]);
+  mockedMoments.listMine.mockResolvedValue([]);
 });
 
 describe("ContentListPage", () => {
@@ -378,5 +389,101 @@ describe("ContentListPage — trash tab", () => {
     renderPage("/studio/content?tab=trash");
     expect(await screen.findByText("无法加载回收站")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "重新加载" })).toBeInTheDocument();
+  });
+});
+
+describe("ContentListPage — 此刻分支", () => {
+  function momentView(over: Partial<MomentView> = {}): MomentView {
+    return {
+      id: "m-1",
+      body: "一条此刻的正文",
+      authorId: "u-1",
+      createdAt: "2026-12-01T08:00:00Z",
+      ...over,
+    };
+  }
+
+  it("switches to the moment branch from the type chips", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "此刻" }));
+    // The moments endpoint is hit on switch (lazy, same policy as trash).
+    await waitFor(() => expect(mockedMoments.listMine).toHaveBeenCalledWith(MY_MOMENTS_LIMIT));
+    expect(await screen.findByTestId("content-counters")).toHaveTextContent("已发布此刻");
+  });
+
+  it("opens the moment branch straight from ?type=moment", async () => {
+    mockedMoments.listMine.mockResolvedValue([momentView({ id: "m-1", body: "车站的灯" })]);
+    renderPage("/studio/content?type=moment");
+    expect(await screen.findByText("车站的灯")).toBeInTheDocument();
+    // 状态 Tab 是文章分支的状态机——此刻分支没有它。
+    expect(screen.queryByRole("navigation", { name: "内容状态筛选" })).not.toBeInTheDocument();
+    // 回收站端点只服务文章分支。
+    expect(mocked.listTrash).not.toHaveBeenCalled();
+  });
+
+  it("renders moment rows with body, time and honest actions", async () => {
+    mockedMoments.listMine.mockResolvedValue([
+      momentView({ id: "m-1", body: "第一条" }),
+      momentView({ id: "m-2", body: "第二条" }),
+    ]);
+    renderPage("/studio/content?type=moment");
+    expect(await screen.findByText("第一条")).toBeInTheDocument();
+    expect(screen.getByTestId("content-counters")).toHaveTextContent("2");
+    expect(screen.getByRole("link", { name: "第一条" })).toHaveAttribute("href", "/moments/m-1");
+    expect(screen.getAllByRole("link", { name: "查看" })[0]).toHaveAttribute("href", "/moments/m-1");
+    // 新建入口指向发布表单所在地——此刻没有编辑器路由，不造假入口。
+    expect(screen.getByRole("link", { name: "新建此刻" })).toHaveAttribute("href", "/moments");
+  });
+
+  it("moves a moment to trash and refetches", async () => {
+    mockedMoments.listMine.mockResolvedValue([momentView({ id: "m-1" })]);
+    mockedMoments.trash.mockResolvedValue(momentView({ id: "m-1" }));
+    renderPage("/studio/content?type=moment");
+    fireEvent.click(await screen.findByRole("button", { name: "移入回收站" }));
+    await waitFor(() => expect(mockedMoments.trash).toHaveBeenCalledWith("m-1"));
+    expect(mockedMoments.listMine).toHaveBeenCalledTimes(2);
+  });
+
+  it("surfaces a moment trash failure", async () => {
+    mockedMoments.listMine.mockResolvedValue([momentView({ id: "m-1" })]);
+    mockedMoments.trash.mockRejectedValue(
+      new ApiError({
+        type: "about:blank",
+        title: "冲突",
+        status: 409,
+        detail: "此刻无法移入回收站",
+        code: "CONFLICT",
+      }),
+    );
+    renderPage("/studio/content?type=moment");
+    fireEvent.click(await screen.findByRole("button", { name: "移入回收站" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("此刻无法移入回收站");
+  });
+
+  it("says the moment load failed instead of faking an empty list", async () => {
+    mockedMoments.listMine.mockRejectedValue(new Error("boom"));
+    renderPage("/studio/content?type=moment");
+    expect(await screen.findByText("无法加载此刻")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "重新加载" })).toBeInTheDocument();
+  });
+
+  it("searches moment bodies and states the miss honestly", async () => {
+    mockedMoments.listMine.mockResolvedValue([
+      momentView({ id: "m-1", body: "车站的灯比想象中暖" }),
+      momentView({ id: "m-2", body: "录到一段很干净的雨声" }),
+    ]);
+    renderPage("/studio/content?type=moment");
+    fireEvent.change(await screen.findByRole("searchbox", { name: "搜索此刻" }), {
+      target: { value: "雨声" },
+    });
+    expect(screen.getByTestId("content-rows")).toHaveTextContent("录到一段很干净的雨声");
+    expect(screen.getByTestId("content-rows")).not.toHaveTextContent("车站的灯");
+    // 计数带是全量事实，不随搜索缩小。
+    expect(screen.getByTestId("content-counters")).toHaveTextContent("2");
+    fireEvent.change(screen.getByRole("searchbox", { name: "搜索此刻" }), {
+      target: { value: "不存在的词" },
+    });
+    expect(screen.getByText("没有匹配的此刻")).toBeInTheDocument();
+    expect(screen.queryByTestId("content-rows")).not.toBeInTheDocument();
   });
 });

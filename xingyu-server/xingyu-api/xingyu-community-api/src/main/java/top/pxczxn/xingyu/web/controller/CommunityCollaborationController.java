@@ -29,4 +29,10 @@ public class CommunityCollaborationController {
         String token = body.get("token");
         return collaborationService.acceptInvite(CommunityAuthContext.requireUser(), token);
     }
+
+    @PostMapping("/invites/decline")
+    public Map<String, Object> declineInvite(@RequestBody Map<String, String> body) {
+        String token = body.get("token");
+        return collaborationService.declineInvite(CommunityAuthContext.requireUser(), token);
+    }
 }

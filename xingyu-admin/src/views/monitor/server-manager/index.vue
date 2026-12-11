@@ -58,24 +58,32 @@
         </div>
 
         <div class="server-actions">
-          <n-button type="primary" size="small" @click="handleConnect(server)" :disabled="server.status !== 1">
-            <template #icon><n-icon><TerminalOutline /></n-icon></template>
-            连接
-          </n-button>
-          <n-button size="small" @click="handleTest(server)" :loading="testingId === server.id">
-            <template #icon><n-icon><FlashOutline /></n-icon></template>
-            测试
-          </n-button>
-          <n-button size="small" @click="handleEdit(server)">
-            <template #icon><n-icon><CreateOutline /></n-icon></template>
-            编辑
-          </n-button>
+          <span class="table-action-btn table-action-btn--primary">
+            <n-button type="primary" size="small" quaternary @click="handleConnect(server)" :disabled="server.status !== 1">
+              <template #icon><n-icon><TerminalOutline /></n-icon></template>
+              连接
+            </n-button>
+          </span>
+          <span class="table-action-btn table-action-btn--default">
+            <n-button size="small" quaternary @click="handleTest(server)" :loading="testingId === server.id">
+              <template #icon><n-icon><FlashOutline /></n-icon></template>
+              测试
+            </n-button>
+          </span>
+          <span class="table-action-btn table-action-btn--primary">
+            <n-button size="small" quaternary type="primary" @click="handleEdit(server)">
+              <template #icon><n-icon><CreateOutline /></n-icon></template>
+              编辑
+            </n-button>
+          </span>
           <n-popconfirm @positive-click="handleDelete(server.id!)">
             <template #trigger>
-              <n-button size="small" type="error">
-                <template #icon><n-icon><TrashOutline /></n-icon></template>
-                删除
-              </n-button>
+              <span class="table-action-btn table-action-btn--error">
+                <n-button size="small" quaternary type="error">
+                  <template #icon><n-icon><TrashOutline /></n-icon></template>
+                  删除
+                </n-button>
+              </span>
             </template>
             确定删除该服务器吗？
           </n-popconfirm>

@@ -351,7 +351,7 @@ export function PublicSeriesReadPage() {
     );
   }
   if (state.kind === "unavailable") {
-    return <PageState kind="empty" title="系列不存在或无权访问" />;
+    return <PageState kind="empty" title="星册不存在或无权访问" />;
   }
 
   const { series } = state;
@@ -397,7 +397,7 @@ export function PublicSeriesReadPage() {
         <PageState
           kind="empty"
           title="暂无可阅读章节"
-          description="该系列发布章节后会显示在这里。"
+          description="该星册发布章节后会显示在这里。"
         />
       </ReaderFrame>
     );
@@ -429,7 +429,7 @@ export function PublicSeriesReadPage() {
             href={`/u/${series.author.username}`}
             rows={[
               {
-                label: "系列",
+                label: "星册",
                 value: (
                   <Link
                     to={`/series/${encodeURIComponent(series.id)}`}
@@ -481,7 +481,7 @@ export function PublicSeriesReadPage() {
 
             {/*
               目录块：与文章目录同一块位（工具之后、进度之前），同一交互
-              （当前项高亮 + 点击切换）。系列目录切的是路由状态而不是页内锚点，
+              （当前项高亮 + 点击切换）。星册目录切的是路由状态而不是页内锚点，
               所以用 `ChapterList` 的按钮而不是 `<a href="#…">`。
             */}
             <nav aria-label="章节目录" className="hidden min-w-0 flex-col gap-3 lg:flex">
@@ -521,7 +521,7 @@ export function PublicSeriesReadPage() {
             className="focus-ring inline-flex h-11 shrink-0 items-center gap-1 rounded-md px-1 text-meta text-muted-foreground transition-colors hover:text-accent-strong"
           >
             <ArrowLeft aria-hidden className="h-3.5 w-3.5" />
-            返回系列
+            返回星册
           </Link>
           <span
             data-testid="reader-position-mobile"
@@ -594,7 +594,7 @@ export function PublicSeriesReadPage() {
               </SheetTrigger>
               <SheetContent
                 side="bottom"
-                className="max-h-[85vh] overflow-y-auto rounded-t-2xl p-0 pb-[env(safe-area-inset-bottom)]"
+                className="bottom-4 left-1/2 right-auto max-h-[85vh] w-[min(calc(100%-2rem),28rem)] max-w-md -translate-x-1/2 overflow-y-auto rounded-2xl border border-border p-0 pb-[env(safe-area-inset-bottom)]"
                 onCloseAutoFocus={(event) => {
                   event.preventDefault();
                   settingsTriggerRef.current?.focus({ preventScroll: true });
@@ -678,17 +678,18 @@ export function PublicSeriesReadPage() {
               role="status"
               className="mt-6 rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-meta text-muted-foreground"
             >
-              该章节不存在或已从系列中移除，已从第一章开始。
+              该章节不存在或已从星册中移除，已从第一章开始。
             </p>
           ) : null}
 
           {/*
-            唯一允许的差异：系列有封面，所以正文列上方多一条头图。
+            唯一允许的差异：星册有封面，所以正文列上方多一条头图。
             指南 / 规则 / 公告没有封面数据，因此不放（文章有 `coverUrl` 时同样放一条）。
           */}
           <SeriesCover
             stableKey={`${series.id}:${series.slug}`}
             title={series.title}
+            coverUrl={series.coverUrl}
             variant="jacket"
             className="mx-auto mt-8 w-32 sm:w-36"
           />
@@ -716,7 +717,7 @@ export function PublicSeriesReadPage() {
                 <PageState
                   kind="empty"
                   title="章节正文暂不可读"
-                  description="该文章可能尚未公开，或已经从系列中移除。"
+                  description="该文章可能尚未公开，或已经从星册中移除。"
                 />
                 <div className="mt-3 flex flex-wrap items-center gap-3">
                   <Button variant="outline" onClick={() => setArticleReloadKey((key) => key + 1)}>

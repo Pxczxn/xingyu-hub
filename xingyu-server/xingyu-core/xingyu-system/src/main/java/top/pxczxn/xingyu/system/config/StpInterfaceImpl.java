@@ -3,6 +3,9 @@ package top.pxczxn.xingyu.system.config;
 import cn.dev33.satoken.session.SaSession;
 import cn.dev33.satoken.stp.StpInterface;
 import cn.dev33.satoken.stp.StpUtil;
+import top.pxczxn.xingyu.system.mapper.SysMenuMapper;
+import top.pxczxn.xingyu.system.rbac.AdminEffectivePermissions;
+import top.pxczxn.xingyu.system.rbac.SysRoleProtection;
 import top.pxczxn.xingyu.system.service.CommunityRbacService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,6 +22,7 @@ import java.util.List;
 public class StpInterfaceImpl implements StpInterface {
 
     private final CommunityRbacService communityRbacService;
+    private final SysMenuMapper sysMenuMapper;
 
     private static final String CACHE_KEY_PERMISSIONS = "user_permissions";
     private static final String CACHE_KEY_ROLES = "user_roles";
@@ -42,10 +46,7 @@ public class StpInterfaceImpl implements StpInterface {
     @Override
     public List<String> getPermissionList(Object loginId, String loginType) {
         SaSession session = StpUtil.getSessionByLoginId(loginId);
-        return denyIfEmpty(session.get(CACHE_KEY_PERMISSIONS, () -> {
-            log.debug("从社区 RBAC 加载用户权限: userId={}", loginId);
-            return communityRbacService.listPermissions(String.valueOf(loginId));
-        }));
+        return denyIfEmpty(session.get(CACHE_KEY_PERMISSIONS, () -> loadPermissions(String.valueOf(loginId))));
     }
 
     @Override
@@ -55,6 +56,19 @@ public class StpInterfaceImpl implements StpInterface {
             log.debug("从社区 RBAC 加载用户角色: userId={}", loginId);
             return communityRbacService.listRoleCodes(String.valueOf(loginId));
         }));
+    }
+
+    private List<String> loadPermissions(String communityUserId) {
+        List<String> roles = communityRbacService.listRoleCodes(communityUserId);
+        List<String> granted = communityRbacService.listPermissions(communityUserId);
+        List<String> catalog = List.of();
+        if (roles.stream().anyMatch(SysRoleProtection::isBuiltIn)) {
+            List<String> enabled = sysMenuMapper.selectEnabledPermissions();
+            catalog = enabled == null
+                    ? List.of()
+                    : enabled.stream().filter(permission -> permission != null && !permission.isBlank()).toList();
+        }
+        return AdminEffectivePermissions.resolve(roles, granted, catalog);
     }
 
     public static void clearPermissionCache(Object loginId) {

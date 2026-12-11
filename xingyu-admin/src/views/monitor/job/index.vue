@@ -197,7 +197,7 @@ import { SearchOutline, RefreshOutline, AddOutline, ListOutline } from '@vicons/
 import { jobApi, type SysJob, type SysJobLog } from '@/api/monitor'
 import { useUserStore } from '@/stores/user'
 import { colLayout, tableScrollFromColumns, tableListProps } from '@/utils/table-layout'
-import { renderDateTime, renderTableActionCell } from '@/utils/table-cells'
+import { renderDateTime, renderDangerAction, renderEditAction, renderTableActionButton, renderTableActionCell } from '@/utils/table-cells'
 
 const assetBase = import.meta.env.BASE_URL
 const message = useMessage()
@@ -250,13 +250,13 @@ const columns: DataTableColumns<SysJob> = [
   }},
   { title: '操作', key: 'actions', ...colLayout('action4'), render(row) {
     const buttons = []
-    buttons.push(h(NButton, { size: 'small',  onClick: () => handleShowLog(row) }, { default: () => '调度日志' }))
+    buttons.push(renderTableActionButton('调度日志', () => handleShowLog(row)))
     if (hasPermission('monitor:job:edit')) {
-      buttons.push(h(NButton, { size: 'small', onClick: () => handleRun(row) }, { default: () => '执行' }))
-      buttons.push(h(NButton, { size: 'small', onClick: () => handleEdit(row) }, { default: () => '编辑' }))
+      buttons.push(renderTableActionButton('执行', () => handleRun(row)))
+      buttons.push(renderEditAction(() => handleEdit(row)))
     }
     if (hasPermission('monitor:job:delete')) {
-      buttons.push(h(NButton, { size: 'small', type: 'error', onClick: () => handleDelete(row) }, { default: () => '删除' }))
+      buttons.push(renderDangerAction(() => handleDelete(row), '删除'))
     }
     return buttons.length > 0 ? renderTableActionCell(buttons) : '-'
   }}

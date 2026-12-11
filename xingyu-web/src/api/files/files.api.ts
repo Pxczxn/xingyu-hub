@@ -47,6 +47,12 @@ export const filesApi = {
   uploadArticleCover: (file: File, articleId?: string): Promise<UploadedFile> =>
     filesApi.uploadFile(file, { purpose: "ARTICLE_COVER", articleId }),
 
+  uploadSeriesCover: (file: File, seriesId?: string): Promise<UploadedFile> =>
+    filesApi.uploadFile(file, { purpose: "SERIES_COVER", seriesId }),
+
+  uploadGalaxyCover: (file: File, galaxyId?: string): Promise<UploadedFile> =>
+    filesApi.uploadFile(file, { purpose: "GALAXY_COVER", galaxyId }),
+
   uploadMessageAttachment: (file: File): Promise<UploadedFile> =>
     filesApi.uploadFile(file, { purpose: "MESSAGE_ATTACHMENT" }),
 };

@@ -242,8 +242,8 @@ describe("legacy redirect table", () => {
 });
 
 describe("phase 1A routes", () => {
-  it("renders the discover page at /discover", async () => {
-    renderAt("/discover");
+  it("renders the discover page at /discover?type=ARTICLE (deep links keep the feed)", async () => {
+    renderAt("/discover?type=ARTICLE");
     expect(await screen.findByRole("heading", { name: "发现", level: 1 })).toBeInTheDocument();
     // Wait for the (mocked, empty) feed so no state update lands after the test.
     await waitFor(() => expect(screen.getByTestId("page-state-empty")).toBeInTheDocument());
@@ -254,11 +254,23 @@ describe("phase 1A routes", () => {
     expect(await screen.findByRole("search")).toBeInTheDocument();
   });
 
-  it("renders the topics plaza at /topics", async () => {
-    renderAt("/topics");
-    expect(await screen.findByRole("heading", { name: "话题广场" })).toBeInTheDocument();
+  it("renders the ranking page at /rank", async () => {
+    renderAt("/rank");
+    expect(await screen.findByRole("heading", { name: "榜单" })).toBeInTheDocument();
     // Wait for the (mocked, empty) topics request so no state update lands after the test.
     await waitFor(() => expect(screen.getByTestId("page-state-empty")).toBeInTheDocument());
+  });
+
+  it("renders the topic directory at /topics (path returned to topics, P1)", async () => {
+    renderAt("/topics");
+    expect(await screen.findByRole("heading", { name: "话题" })).toBeInTheDocument();
+  });
+
+  it("redirects the bare /discover to the ranking page (P1)", async () => {
+    renderAt("/discover");
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "榜单" })).toBeInTheDocument();
+    });
   });
 
   it("renders topic detail at /topics/:slug", async () => {

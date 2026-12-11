@@ -11,5 +11,6 @@ public enum CommunityLoginBlockReason {
     PENDING_REVIEW,
     REJECTED,
     SUSPENDED,
+    BANNED,
     EMAIL_UNVERIFIED
 }

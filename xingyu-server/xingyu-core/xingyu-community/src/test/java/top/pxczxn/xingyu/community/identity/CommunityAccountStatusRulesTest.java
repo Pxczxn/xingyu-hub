@@ -51,6 +51,41 @@ class CommunityAccountStatusRulesTest {
         ContractException ex = assertThrows(
                 ContractException.class,
                 () -> CommunityAccountStatusRules.throwIfCannotLogin(user("SUSPENDED", Instant.now()), false));
+        assertEquals(ErrorCode.ACCOUNT_DEACTIVATION_APPLY, ex.getErrorCode());
+    }
+
+    @Test
+    void suspendedWithin24HoursCanLogin() {
+        CommunityUser user = user("SUSPENDED", Instant.now());
+        user.setDeactivatedAt(Instant.now());
+        CommunityAccountStatusRules.throwIfCannotLogin(user, false);
+    }
+
+    @Test
+    void suspendedBetween24And36HoursMustCancelOnLoginPage() {
+        CommunityUser user = user("SUSPENDED", Instant.now());
+        user.setDeactivatedAt(Instant.now().minusSeconds(25 * 3600L));
+        ContractException ex = assertThrows(
+                ContractException.class, () -> CommunityAccountStatusRules.throwIfCannotLogin(user, false));
+        assertEquals(ErrorCode.ACCOUNT_DEACTIVATION_LOGIN_CANCEL, ex.getErrorCode());
+    }
+
+    @Test
+    void bannedCannotLoginAndDoesNotUseDeactivationGrace() {
+        CommunityUser user = user("BANNED", Instant.now());
+        user.setDeactivatedAt(Instant.now());
+        assertEquals(CommunityLoginBlockReason.BANNED, CommunityAccountStatusRules.evaluate(user, false));
+        ContractException ex = assertThrows(
+                ContractException.class, () -> CommunityAccountStatusRules.throwIfCannotLogin(user, false));
+        assertEquals(ErrorCode.ACCOUNT_BANNED, ex.getErrorCode());
+        assertEquals("因多次无效操作已被封禁，请申请解禁。", ex.getMessage());
+    }
+
+    @Test
+    void deletedStillMapsToAccountSuspended() {
+        ContractException ex = assertThrows(
+                ContractException.class,
+                () -> CommunityAccountStatusRules.throwIfCannotLogin(user("DELETED", Instant.now()), false));
         assertEquals(ErrorCode.ACCOUNT_SUSPENDED, ex.getErrorCode());
     }
 

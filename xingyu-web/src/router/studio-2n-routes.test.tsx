@@ -88,6 +88,6 @@ describe("phase 2N route resolution", () => {
     // the studio home instead.
     renderAt("/studio/categories", true);
     await screen.findByRole("heading", { name: "创作空间分类" });
-    expect(screen.queryByRole("heading", { name: "创作中心" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "星坊" })).not.toBeInTheDocument();
   });
 });

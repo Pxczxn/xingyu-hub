@@ -12,6 +12,8 @@ public class SeriesSummaryView {
     String title;
     String slug;
     String description;
+    String category;
+    String coverUrl;
     String status;
     int chapterCount;
     Instant updatedAt;

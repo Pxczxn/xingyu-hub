@@ -153,9 +153,10 @@ describe("blocks route — authenticated", () => {
 
     const nav = await screen.findByRole("navigation", { name: "设置导航" });
     expect(nav).toHaveTextContent("屏蔽");
+    expect(nav).toHaveTextContent("设置");
     expect(nav).toHaveTextContent("资料");
     expect(nav).toHaveTextContent("隐私");
-    expect(nav).toHaveTextContent("登录会话");
+    expect(nav).not.toHaveTextContent("登录会话");
   });
 
   it("marks the blocks entry as the active one", async () => {

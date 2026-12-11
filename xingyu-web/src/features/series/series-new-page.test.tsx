@@ -26,7 +26,7 @@ function renderNew() {
   const router = createMemoryRouter(
     [
       { path: "/studio/series/new", element: <SeriesNewPage /> },
-      { path: "/studio/series", element: <div data-testid="list-page">系列列表</div> },
+      { path: "/studio/series", element: <div data-testid="list-page">星册列表</div> },
       { path: "/studio/series/:id/edit", element: <EditProbe /> },
     ],
     { initialEntries: ["/studio/series/new"] },
@@ -44,7 +44,7 @@ describe("SeriesNewPage", () => {
     renderNew();
     fireEvent.change(screen.getByLabelText("标题"), { target: { value: "仅标题" } });
     fireEvent.change(screen.getByLabelText("别名"), { target: { value: "" } });
-    fireEvent.click(screen.getByRole("button", { name: "创建系列" }));
+    fireEvent.click(screen.getByRole("button", { name: "创建星册" }));
     expect(await screen.findByText("请填写别名")).toBeInTheDocument();
     expect(mocked.create).not.toHaveBeenCalled();
   });
@@ -58,7 +58,7 @@ describe("SeriesNewPage", () => {
   it("stops overwriting a manually edited slug", () => {
     renderNew();
     const title = screen.getByLabelText("标题");
-    const slug = screen.getByLabelText("别名");
+    const slug = screen.getByPlaceholderText("xing-ce-slug");
     fireEvent.change(title, { target: { value: "星语开发日志" } });
     expect(slug).toHaveValue("xing-yu-kai-fa-ri-zhi");
 
@@ -70,9 +70,9 @@ describe("SeriesNewPage", () => {
   it("can regenerate the slug after a manual edit", () => {
     renderNew();
     fireEvent.change(screen.getByLabelText("标题"), { target: { value: "星语开发日志" } });
-    fireEvent.change(screen.getByLabelText("别名"), { target: { value: "custom" } });
+    fireEvent.change(screen.getByPlaceholderText("xing-ce-slug"), { target: { value: "custom" } });
     fireEvent.click(screen.getByRole("button", { name: /根据标题生成/ }));
-    expect(screen.getByLabelText("别名")).toHaveValue("xing-yu-kai-fa-ri-zhi");
+    expect(screen.getByPlaceholderText("xing-ce-slug")).toHaveValue("xing-yu-kai-fa-ri-zhi");
   });
 
   it("creates and guides the creator to the edit page with a success flag", async () => {
@@ -88,7 +88,7 @@ describe("SeriesNewPage", () => {
     });
     renderNew();
     fireEvent.change(screen.getByLabelText("标题"), { target: { value: "星语开发日志" } });
-    fireEvent.click(screen.getByRole("button", { name: "创建系列" }));
+    fireEvent.click(screen.getByRole("button", { name: "创建星册" }));
     await waitFor(() => {
       expect(mocked.create).toHaveBeenCalledWith({
         title: "星语开发日志",
@@ -107,7 +107,7 @@ describe("SeriesNewPage", () => {
     );
     renderNew();
     fireEvent.change(screen.getByLabelText("标题"), { target: { value: "星语开发日志" } });
-    const submit = screen.getByRole("button", { name: "创建系列" });
+    const submit = screen.getByRole("button", { name: "创建星册" });
     fireEvent.click(submit);
     fireEvent.click(submit);
     expect(mocked.create).toHaveBeenCalledTimes(1);
@@ -137,16 +137,16 @@ describe("SeriesNewPage", () => {
     );
     renderNew();
     fireEvent.change(screen.getByLabelText("标题"), { target: { value: "星语开发日志" } });
-    fireEvent.click(screen.getByRole("button", { name: "创建系列" }));
+    fireEvent.click(screen.getByRole("button", { name: "创建星册" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("slug: 别名已被占用");
   });
 
   it("asks before leaving a half-written form and stays when asked", async () => {
     renderNew();
     fireEvent.change(screen.getByLabelText("标题"), { target: { value: "未保存的标题" } });
-    fireEvent.click(screen.getByRole("link", { name: /返回系列管理/ }));
+    fireEvent.click(screen.getByRole("link", { name: /返回星册管理/ }));
 
-    const dialog = await screen.findByRole("alertdialog", { name: "有未保存的系列信息" });
+    const dialog = await screen.findByRole("alertdialog", { name: "有未保存的星册信息" });
     expect(dialog).toHaveTextContent("放弃修改并离开");
     fireEvent.click(screen.getByRole("button", { name: "留在本页" }));
     await waitFor(() => {
@@ -154,8 +154,8 @@ describe("SeriesNewPage", () => {
     });
     expect(screen.getByLabelText("标题")).toHaveValue("未保存的标题");
 
-    fireEvent.click(screen.getByRole("link", { name: /返回系列管理/ }));
-    await screen.findByRole("alertdialog", { name: "有未保存的系列信息" });
+    fireEvent.click(screen.getByRole("link", { name: /返回星册管理/ }));
+    await screen.findByRole("alertdialog", { name: "有未保存的星册信息" });
     fireEvent.click(screen.getByRole("button", { name: "放弃修改并离开" }));
     expect(await screen.findByTestId("list-page")).toBeInTheDocument();
   });

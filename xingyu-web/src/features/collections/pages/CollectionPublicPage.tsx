@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { collectionsApi } from "@/api/collections/collections.api";
 import { visibilityLabel, type CollectionDetail } from "@/api/collections/collections.types";
 import { ApiError } from "@/api/client";
-import { ArchetypeFrame, BleedBand } from "@/components/layout";
+import { ArchetypeFrame } from "@/components/layout";
 import { PageMasthead } from "@/components/shared/PageMasthead";
 import { PageState } from "@/components/shared/PageState";
 import { Button } from "@/components/ui/button";
@@ -44,15 +44,18 @@ function isNotFound(err: unknown): boolean {
 }
 
 function objectTypeLabel(type: string): string {
-  if (type === "SERIES") return "系列";
-  if (type === "MOMENT") return "动态";
+  if (type === "SERIES") return "星册";
+  if (type === "MOMENT") return "此刻";
   if (type === "ARTICLE") return "文章";
   return type;
 }
 
 function itemHref(objectType: string, objectId: string): string | null {
-  if (objectType.toUpperCase() === "ARTICLE" && objectId)
-    return `/articles/${encodeURIComponent(objectId)}`;
+  const normalized = objectType.toUpperCase();
+  if (!objectId) return null;
+  if (normalized === "ARTICLE") return `/articles/${encodeURIComponent(objectId)}`;
+  if (normalized === "SERIES") return `/series/${encodeURIComponent(objectId)}`;
+  if (normalized === "MOMENT") return `/moments/${encodeURIComponent(objectId)}`;
   return null;
 }
 
@@ -122,7 +125,7 @@ export function CollectionPublicPage() {
       header="line"
       density="loose"
       headerSlot={
-        <BleedBand tone="sunken" motif="orbit">
+        <div className="rounded-card border border-border/70 bg-card p-5">
           <PageMasthead title={collection.title} />
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-meta">
             <span className="text-muted-foreground">{visibilityLabel(collection.visibility)}</span>
@@ -134,7 +137,7 @@ export function CollectionPublicPage() {
               项
             </span>
           </div>
-        </BleedBand>
+        </div>
       }
     >
       {items.length === 0 ? (

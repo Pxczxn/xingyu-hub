@@ -73,7 +73,7 @@ export function TopicCard({
         `group` moves down to the visual's own row, so the `TopicVisual` warm-up
         still fires on the one thing that IS a target — the name.
       */}
-      <article className="flex h-full flex-col rounded-card border border-border/50 bg-card p-4 shadow-sm transition-[box-shadow,border-color,background-color] duration-200 hover:border-border hover:bg-muted/20 hover:shadow-md">
+      <article className="flex h-full flex-col rounded-card border border-border/50 bg-card p-4 transition-[border-color,background-color] duration-200 hover:border-border hover:bg-surface-sunken">
         <div className="group flex items-start gap-3">
           <TopicVisual name={topic.name} stableKey={topic.slug || topic.id} />
           <div className="min-w-0 flex-1">
@@ -130,7 +130,7 @@ export function TopicCard({
               className={cn(
                 "focus-ring inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2.5 text-meta font-medium transition-colors disabled:opacity-60",
                 following
-                  ? "border-border bg-transparent text-muted-foreground hover:text-primary"
+                  ? "border-input bg-transparent text-muted-foreground hover:text-primary"
                   : "border-accent-line/70 bg-accent-soft/50 text-accent-strong hover:bg-accent-soft",
               )}
             >

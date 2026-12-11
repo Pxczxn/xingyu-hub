@@ -36,7 +36,7 @@ export const discoverApi = {
         limit: input.limit,
         topic: input.topic,
         type: input.type,
-        sort: input.sort === "featured" || input.sort === "interest" ? input.sort : undefined,
+        sort: input.sort && input.sort !== "latest" ? input.sort : undefined,
       })}`,
     ),
 

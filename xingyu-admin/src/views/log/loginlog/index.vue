@@ -73,7 +73,7 @@ import { SearchOutline, RefreshOutline, TrashOutline } from '@vicons/ionicons5'
 import { loginLogApi, type SysLoginLog } from '@/api/monitor'
 import { useUserStore } from '@/stores/user'
 import { colLayout, tableScrollFromColumns, tableListProps } from '@/utils/table-layout'
-import { renderDateTime } from '@/utils/table-cells'
+import { renderDateTime, renderDangerAction, renderTableActionCell } from '@/utils/table-cells'
 
 const message = useMessage()
 const dialog = useDialog()
@@ -104,7 +104,7 @@ const columns: DataTableColumns<SysLoginLog> = [
   { title: '登录时间', key: 'loginTime', ...colLayout('datetime'), render: row => renderDateTime(row.loginTime) },
   { title: '操作', key: 'actions', ...colLayout('action1'), render(row) {
     return hasPermission('sys:loginlog:delete')
-      ? h(NButton, { size: 'small', type: 'error', onClick: () => handleDelete(row) }, { default: () => '删除' })
+      ? renderTableActionCell([renderDangerAction(() => handleDelete(row), '删除')])
       : '-'
   }}
 ]

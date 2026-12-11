@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "@/api/client";
 import { seriesApi } from "@/api/series/series.api";
-import type { PublicSeriesSummary } from "@/api/series/series.types";
+import type { PublicSeriesSummary, SeriesSort } from "@/api/series/series.types";
 
 /** Rows per request. Matches the grid: two columns × four rows on desktop. */
 export const SERIES_PAGE_SIZE = 8;
@@ -13,6 +13,7 @@ export type SeriesFeed = {
   /** Real match count for the current keyword, not the loaded row count. */
   total: number | null;
   loading: boolean;
+  isRefreshing: boolean;
   error: boolean;
   loadingMore: boolean;
   loadMoreError: string | null;
@@ -48,11 +49,16 @@ export type SeriesFeed = {
  * dropped the moment a new first page starts, so an older page can never be
  * appended to a newer result set.
  */
-export function useSeriesFeed(query: string, enabled = true): SeriesFeed {
+export function useSeriesFeed(
+  query: string,
+  enabled = true,
+  options?: { category?: string; sort?: SeriesSort },
+): SeriesFeed {
   const [items, setItems] = useState<PublicSeriesSummary[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [total, setTotal] = useState<number | null>(null);
   const [loading, setLoading] = useState(enabled);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
@@ -61,7 +67,10 @@ export function useSeriesFeed(query: string, enabled = true): SeriesFeed {
   /* A ref, not the state flag: two clicks in one tick both read the state value
      from the render that started them, so state alone cannot guard duplicates. */
   const moreInFlight = useRef(false);
+  const itemsLenRef = useRef(0);
   const keyword = query.trim();
+  const category = options?.category?.trim() ?? "";
+  const sort = options?.sort ?? "latest";
 
   useEffect(() => {
     if (!enabled) {
@@ -69,9 +78,11 @@ export function useSeriesFeed(query: string, enabled = true): SeriesFeed {
          a keyword that is no longer being shown, so it is cleared. Re-activating
          (typing again) fetches page 1 for the new keyword. */
       setItems([]);
+      itemsLenRef.current = 0;
       setNextCursor(null);
       setTotal(null);
       setLoading(false);
+      setIsRefreshing(false);
       setError(false);
       setLoadingMore(false);
       setLoadMoreError(null);
@@ -82,29 +93,41 @@ export function useSeriesFeed(query: string, enabled = true): SeriesFeed {
     const request = version.current + 1;
     version.current = request;
     moreInFlight.current = false;
-    setLoading(true);
+    const keepVisible = itemsLenRef.current > 0;
+    if (keepVisible) {
+      setIsRefreshing(true);
+    } else {
+      setLoading(true);
+      setItems([]);
+      setTotal(null);
+    }
     setError(false);
-    setItems([]);
     setNextCursor(null);
-    /* A stale count must not label the rows being replaced: while a new page
-       loads, the honest thing to show is no count at all. */
-    setTotal(null);
     setLoadMoreError(null);
     setLoadingMore(false);
 
     seriesApi
-      .searchPublic({ q: keyword, limit: SERIES_PAGE_SIZE })
+      .searchPublic({
+        q: keyword,
+        category: category || undefined,
+        sort,
+        limit: SERIES_PAGE_SIZE,
+      })
       .then((page) => {
         if (request !== version.current) return;
-        setItems(page.items ?? []);
+        const nextItems = page.items ?? [];
+        itemsLenRef.current = nextItems.length;
+        setItems(nextItems);
         setNextCursor(page.nextCursor ?? null);
         setTotal(typeof page.total === "number" ? page.total : null);
         setLoading(false);
+        setIsRefreshing(false);
       })
       .catch(() => {
         if (request !== version.current) return;
         setError(true);
         setLoading(false);
+        setIsRefreshing(false);
       });
 
     return () => {
@@ -112,7 +135,7 @@ export function useSeriesFeed(query: string, enabled = true): SeriesFeed {
          one, otherwise the NEXT effect would invalidate itself. */
       if (version.current === request) version.current += 1;
     };
-  }, [enabled, keyword, reloadKey]);
+  }, [category, enabled, keyword, reloadKey, sort]);
 
   const reload = useCallback(() => setReloadKey((key) => key + 1), []);
 
@@ -124,7 +147,13 @@ export function useSeriesFeed(query: string, enabled = true): SeriesFeed {
     setLoadMoreError(null);
 
     seriesApi
-      .searchPublic({ q: keyword, limit: SERIES_PAGE_SIZE, cursor: nextCursor })
+      .searchPublic({
+        q: keyword,
+        category: category || undefined,
+        sort,
+        limit: SERIES_PAGE_SIZE,
+        cursor: nextCursor,
+      })
       .then((page) => {
         if (request !== version.current) return;
         setItems((previous) => {
@@ -151,13 +180,14 @@ export function useSeriesFeed(query: string, enabled = true): SeriesFeed {
           setLoadMoreError("加载更多失败，请重试。");
         }
       });
-  }, [error, keyword, loading, nextCursor]);
+  }, [category, error, keyword, loading, nextCursor, sort]);
 
   return {
     items,
     nextCursor,
     total,
     loading,
+    isRefreshing,
     error,
     loadingMore,
     loadMoreError,

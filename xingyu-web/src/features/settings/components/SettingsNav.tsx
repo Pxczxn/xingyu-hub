@@ -2,11 +2,12 @@ import { NavLink } from "react-router-dom";
 import {
   Database,
   KeyRound,
+  Lock,
   Mail,
-  MonitorSmartphone,
   ShieldCheck,
   ShieldOff,
   UserRound,
+  UserX,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
 
@@ -43,23 +44,33 @@ import { cn } from "@/lib/cn";
  *
  * It is placed LAST and, on the vertical rail, given a top border plus muted
  * (not red) styling on purpose: discoverable, but visually not competing with the
- * seven routine destinations above it. Making it red would shout at everyone on
+ * routine destinations above it. Making it red would shout at everyone on
  * every visit to Settings; the page it leads to is where the danger lives.
+ *
+ * 2026-11-28: 登录会话并入「隐私」、阅读偏好并入「资料」,导航由 9 项精简为 7 项。
  */
 const SETTINGS_NAV = [
   { label: "资料", to: "/settings/profile", icon: UserRound },
   { label: "邮箱", to: "/settings/security/email", icon: Mail },
+  { label: "密码", to: "/settings/security/password", icon: Lock },
   { label: "隐私", to: "/settings/privacy", icon: ShieldCheck },
-  { label: "登录会话", to: "/settings/sessions", icon: MonitorSmartphone },
+  /* 2026-11-28：会话并入「隐私」，阅读偏好并入「资料」——两者都只有一个
+     设置项，不值得各占一个导航项。旧地址仍由 routes.tsx 重定向到新家。 */
   { label: "屏蔽", to: "/settings/blocks", icon: ShieldOff },
   { label: "API Token", to: "/settings/api-tokens", icon: KeyRound },
   { label: "数据导出", to: "/settings/data/export", icon: Database },
-  { label: "停用账号", to: "/settings/data/delete-account", icon: ShieldOff, danger: true },
+  { label: "停用账号", to: "/settings/data/delete-account", icon: UserX, danger: true },
 ];
 
 export function SettingsNav() {
   return (
-    <nav aria-label="设置导航" className="min-w-0">
+    <nav
+      aria-label="设置导航"
+      className="min-w-0 lg:sticky lg:top-[calc(var(--shell-header-height)+1rem)] lg:self-start"
+    >
+      <h1 className="mb-2 px-3 text-lg font-semibold tracking-tight text-primary lg:mb-3">
+        设置
+      </h1>
       {/* Horizontal wrap below `lg`, a vertical rail from `lg` up — the same
           breakpoint as SettingsLayout's 200px column and the shell nav.
           `min-w-0` is load-bearing: without it the grid item takes its

@@ -219,8 +219,8 @@ public interface SearchDocumentMapper extends BaseMapper<SearchDocument> {
     /**
      * 发现页 keyset 分页（2026-10-11 Phase 5）：按 indexed_at DESC, object_id DESC
      * 稳定排序，cursor 为上一页末条的 (indexed_at, object_id)。like_count 排序
-     * 不适合做 keyset（点赞数随时变化会导致跨页重复/丢失），故发现页统一走
-     * 最新语义。
+     * 不适合做 keyset（点赞数随时变化会导致跨页重复/丢失），最热档改由
+     * {@link #listDiscoverFilteredByHot} 以单页快照实现。
      */
     @Select("""
             SELECT * FROM search_document
@@ -280,6 +280,80 @@ public interface SearchDocumentMapper extends BaseMapper<SearchDocument> {
             @Param("cursorIndexedAt") Instant cursorIndexedAt,
             @Param("cursorObjectType") String cursorObjectType,
             @Param("cursorId") String cursorId,
+            @Param("limit") int limit);
+
+    /**
+     * 发现页「最热」快照（2026-12-07）：与 {@link #listActiveByHot} 同一套
+     * 点赞聚合（liked + 零赞补齐），叠加发现页的话题/类型过滤。
+     * 点赞序做不了 keyset 游标（赞数随时变化会导致跨页重复/丢失），所以这是
+     * 单页快照——只回第一页，nextCursor 恒 null，由服务层保证。
+     *
+     * <p>热度定义（2026-12-08，榜单页系列榜）：ARTICLE/MOMENT = 点赞数；
+     * SERIES = 订阅数（{@code series_subscription}）——系列的"赞"是动作，
+     * 订阅才是它的参与信号，两者不同质。混流（type=null）里系列按订阅数
+     * 参与排序；type=SERIES 时整页即订阅榜。
+     */
+    @Select("""
+            <script>
+            WITH liked AS (
+              SELECT sd.id, sd.object_type, sd.object_id, sd.title, sd.summary,
+                     sd.discovery_version, sd.indexed_at, sd.removed_at,
+                     CASE WHEN sd.object_type = 'SERIES'
+                          THEN (SELECT COUNT(*) FROM series_subscription ss
+                                WHERE ss.series_id = sd.object_id)
+                          ELSE COUNT(cl.object_id) END AS like_count
+              FROM search_document sd
+              LEFT JOIN content_like cl
+                ON cl.object_type = sd.object_type AND cl.object_id = sd.object_id
+              WHERE sd.removed_at IS NULL
+                AND (#{type} IS NULL OR sd.object_type = #{type})
+                <if test="topicId != null">
+                  AND sd.object_type = 'ARTICLE'
+                  AND EXISTS (
+                    SELECT 1 FROM article_topic at
+                    INNER JOIN article a ON a.id = at.article_id
+                    WHERE at.article_id = sd.object_id AND at.topic_id = #{topicId}
+                  )
+                </if>
+              GROUP BY sd.id, sd.object_type, sd.object_id, sd.title, sd.summary,
+                       sd.discovery_version, sd.indexed_at, sd.removed_at
+              HAVING like_count > 0
+              ORDER BY like_count DESC, sd.indexed_at DESC, sd.object_id DESC
+              LIMIT #{limit}
+            ),
+            zeros AS (
+              SELECT sd.id, sd.object_type, sd.object_id, sd.title, sd.summary,
+                     sd.discovery_version, sd.indexed_at, sd.removed_at, 0 AS like_count
+              FROM search_document sd
+              WHERE sd.removed_at IS NULL
+                AND (#{type} IS NULL OR sd.object_type = #{type})
+                <if test="topicId != null">
+                  AND sd.object_type = 'ARTICLE'
+                  AND EXISTS (
+                    SELECT 1 FROM article_topic at2
+                    INNER JOIN article a2 ON a2.id = at2.article_id
+                    WHERE at2.article_id = sd.object_id AND at2.topic_id = #{topicId}
+                  )
+                </if>
+                AND NOT EXISTS (
+                  SELECT 1 FROM liked l
+                  WHERE l.object_type = sd.object_type AND l.object_id = sd.object_id)
+              ORDER BY sd.indexed_at DESC, sd.object_id DESC
+              LIMIT #{limit}
+            )
+            SELECT id, object_type, object_id, title, summary, discovery_version, indexed_at, removed_at
+            FROM (
+              SELECT * FROM liked
+              UNION ALL
+              SELECT * FROM zeros
+            ) ranked
+            ORDER BY like_count DESC, indexed_at DESC, object_id DESC
+            LIMIT #{limit}
+            </script>
+            """)
+    List<SearchDocument> listDiscoverFilteredByHot(
+            @Param("topicId") String topicId,
+            @Param("type") String type,
             @Param("limit") int limit);
 
     /**

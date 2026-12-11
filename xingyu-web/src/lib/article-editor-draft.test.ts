@@ -123,6 +123,7 @@ describe("buildDraftSavePayload", () => {
       body: "B",
       bodyMode: "RICH_TEXT",
       visibility: "UNLISTED",
+      categoryId: null,
       topicIds: ["t1"],
       lockVersion: 7,
     });
@@ -135,6 +136,7 @@ describe("buildDraftSavePayload", () => {
       [
         "body",
         "bodyMode",
+        "categoryId",
         "coverUrl",
         "lockVersion",
         "summary",
@@ -143,7 +145,6 @@ describe("buildDraftSavePayload", () => {
         "visibility",
       ].sort(),
     );
-    expect(payload).not.toHaveProperty("categoryId");
     expect(payload).not.toHaveProperty("scheduledPublishAt");
     expect(payload).not.toHaveProperty("slug");
   });

@@ -73,7 +73,7 @@ function article(overrides: Partial<MyArticleSummary> = {}): MyArticleSummary {
 function series(overrides: Partial<SeriesSummary> = {}): SeriesSummary {
   return {
     id: "sr1",
-    title: "进行中的系列",
+    title: "进行中的星册",
     slug: "ongoing",
     description: null,
     status: "ACTIVE",
@@ -133,7 +133,7 @@ describe("EventSubmitPage — content filter", () => {
     ]);
     renderPage();
 
-    fireEvent.click(await screen.findByRole("button", { name: "系列作品" }));
+    fireEvent.click(await screen.findByRole("button", { name: "星册作品" }));
 
     const select = await screen.findByLabelText("选择投稿内容");
     const options = Array.from(select.querySelectorAll("option")).map((o) => o.textContent);
@@ -144,7 +144,7 @@ describe("EventSubmitPage — content filter", () => {
     mockedMoments.listMine.mockResolvedValue([moment({ body: "今天看到了一颗流星" })]);
     renderPage();
 
-    fireEvent.click(await screen.findByRole("button", { name: "社区动态" }));
+    fireEvent.click(await screen.findByRole("button", { name: "社区此刻" }));
 
     const select = await screen.findByLabelText("选择投稿内容");
     expect(select.querySelectorAll("option")[0].textContent).toBe("今天看到了一颗流星");
@@ -164,10 +164,10 @@ describe("EventSubmitPage — content filter", () => {
 
   it("explains an empty moment list", async () => {
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "社区动态" }));
+    fireEvent.click(await screen.findByRole("button", { name: "社区此刻" }));
 
     expect(
-      await screen.findByText("还没有可投稿的动态。发布一条动态后就可以投稿了。"),
+      await screen.findByText("还没有可投稿的此刻。发布一条此刻后就可以投稿了。"),
     ).toBeInTheDocument();
   });
 });
@@ -190,7 +190,7 @@ describe("EventSubmitPage — fetch behaviour", () => {
     renderPage();
     await screen.findByLabelText("选择投稿内容");
 
-    fireEvent.click(screen.getByRole("button", { name: "系列作品" }));
+    fireEvent.click(screen.getByRole("button", { name: "星册作品" }));
 
     await waitFor(() => expect(mockedSeries.listMine).toHaveBeenCalledTimes(1));
     expect(mockedMoments.listMine).not.toHaveBeenCalled();

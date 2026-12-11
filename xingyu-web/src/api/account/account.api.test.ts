@@ -21,15 +21,20 @@ describe("accountApi.reAuthenticate", () => {
       method: "POST",
       body: { password: "secret" },
       persistToken: false,
+      clearTokenOn401: false,
     });
     expect(grant.recentAuthId).toBe("ra-1");
   });
 
   it("never persists a token from this response", async () => {
     await accountApi.reAuthenticate("secret");
-    const options = mocked.mock.calls[0][1] as { persistToken?: boolean };
+    const options = mocked.mock.calls[0][1] as {
+      persistToken?: boolean;
+      clearTokenOn401?: boolean;
+    };
     // Guards against a future response field named `token` clobbering the session.
     expect(options.persistToken).toBe(false);
+    expect(options.clearTokenOn401).toBe(false);
   });
 });
 
@@ -99,6 +104,29 @@ describe("accountApi.requestAccountDeletion", () => {
     // explicit flag keeps the happy path assertable.
     await expect(accountApi.requestAccountDeletion()).resolves.toEqual({ requested: true });
   });
+
+  it("maps 202 PENDING_EMAIL_CONFIRMATION to pendingEmail", async () => {
+    mocked.mockResolvedValue({
+      status: "PENDING_EMAIL_CONFIRMATION",
+      mailPending: false,
+    } as never);
+    await expect(accountApi.requestAccountDeletion("grant-123")).resolves.toEqual({
+      requested: true,
+      pendingEmail: true,
+      mailPending: false,
+    });
+  });
+
+  it("maps a wrapped PENDING_EMAIL_CONFIRMATION payload to pendingEmail", async () => {
+    mocked.mockResolvedValue({
+      data: { status: "PENDING_EMAIL_CONFIRMATION", mailPending: false },
+    } as never);
+    await expect(accountApi.requestAccountDeletion("grant-123")).resolves.toEqual({
+      requested: true,
+      pendingEmail: true,
+      mailPending: false,
+    });
+  });
 });
 
 describe("account API surface", () => {
@@ -107,10 +135,14 @@ describe("account API surface", () => {
     // email-verify-confirm endpoint under these paths. Adding one here before the
     // backend exists would produce a control that can only fail.
     expect(Object.keys(accountApi).sort()).toEqual([
+      "abandonDeactivationCode",
+      "cancelDeactivation",
       "changeEmail",
+      "confirmDeactivationCode",
       "getDataExport",
       "reAuthenticate",
       "requestAccountDeletion",
+      "resendDeactivationCode",
     ]);
   });
 });

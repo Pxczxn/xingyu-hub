@@ -99,6 +99,25 @@ public class NotificationService {
     }
 
     /**
+     * 星系管理事件通知（入群审批结果、内容推荐审核结果等）。
+     */
+    @Transactional
+    public void notifyGalaxyEvent(String recipientUserId, String actorUserId, String title, String body) {
+        if (recipientUserId == null || recipientUserId.isBlank() || recipientUserId.equals(actorUserId)) {
+            return;
+        }
+        Notification notification = new Notification();
+        notification.setId(TokenSupport.newId());
+        notification.setUserId(recipientUserId);
+        notification.setActorUserId(actorUserId);
+        notification.setCategory("GALAXY");
+        notification.setTitle(title);
+        notification.setBody(body);
+        notification.setCreatedAt(Instant.now());
+        notificationMapper.insert(notification);
+    }
+
+    /**
      * limit 兜底 + 上限钳制。非正数落到默认值，超过上限压到上限。
      */
     private static int clampLimit(int limit) {

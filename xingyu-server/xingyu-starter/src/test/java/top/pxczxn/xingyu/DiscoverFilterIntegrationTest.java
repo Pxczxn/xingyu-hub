@@ -89,7 +89,7 @@ class DiscoverFilterIntegrationTest {
     }
 
     @Test
-    void featuredSortPagesLiveEditorialPicksAndRejectsHot() throws Exception {
+    void featuredSortPagesLiveEditorialPicks() throws Exception {
         String removedId = insertIndexed("removed-pick");
         String archivedId = insertIndexed("archived-pick");
         String thirdId = insertIndexed("third-pick");
@@ -121,9 +121,96 @@ class DiscoverFilterIntegrationTest {
         }
         assertEquals(ours, seen);
 
-        mvc.perform(get("/api/v1/discover").param("sort", "hot")).andExpect(status().isBadRequest());
         mvc.perform(get("/api/v1/discover").param("sort", "latest").param("limit", "50"))
                 .andExpect(status().isOk());
+    }
+
+    /**
+     * 2026-12-07：最热档改为单页快照——点赞降序、零赞补齐、nextCursor 恒 null；
+     * 带 cursor 来也只是第一页（游标在快照档没有意义，不作为错误拒绝）。
+     */
+    @Test
+    void hotSortReturnsLikeRankedSnapshotWithoutCursor() throws Exception {
+        insertIndexed("hot-cold");
+        String warm = insertIndexed("hot-warm");
+        String hot = insertIndexed("hot-hot");
+        likeArticle(hot, 3);
+        likeArticle(warm, 1);
+
+        JsonNode body = json.readTree(mvc.perform(get("/api/v1/discover")
+                        .param("sort", "hot").param("limit", "2"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
+
+        assertEquals(List.of(hot, warm), idsOf(body));
+        assertTrue(body.path("nextCursor").isNull());
+
+        JsonNode again = json.readTree(mvc.perform(get("/api/v1/discover")
+                        .param("sort", "hot").param("limit", "2").param("cursor", "ignored"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
+        assertEquals(idsOf(body), idsOf(again));
+    }
+
+    /**
+     * 2026-12-08：系列的热度 = 订阅数（series_subscription），不是赞——
+     * 订阅才是系列的参与信号。type=SERIES&sort=hot 即订阅榜：订阅多的系列
+     * 排在点赞多的前面；0 订阅的系列以 0 热度进 zeros 补齐。
+     */
+    @Test
+    void seriesRankRanksBySubscriptionsNotLikes() throws Exception {
+        String ownerId = UUID.randomUUID().toString();
+        String spaceId = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO community_creation_space (id, user_id, slug, created_at) VALUES (?, ?, ?, NOW())",
+                spaceId, ownerId, spaceId.replace("-", ""));
+        String liked = seedSeriesDoc(ownerId, spaceId, "系列A-只有赞");
+        String subscribed = seedSeriesDoc(ownerId, spaceId, "系列B-有订阅");
+        for (int index = 0; index < 5; index++) {
+            jdbc.update("""
+                    INSERT INTO content_like (id, user_id, object_type, object_id, created_at)
+                    VALUES (?, ?, 'SERIES', ?, NOW())
+                    """, UUID.randomUUID().toString(), UUID.randomUUID().toString(), liked);
+        }
+        for (int index = 0; index < 2; index++) {
+            jdbc.update("""
+                    INSERT INTO series_subscription (id, user_id, series_id, created_at)
+                    VALUES (?, ?, ?, NOW())
+                    """, UUID.randomUUID().toString(), UUID.randomUUID().toString(), subscribed);
+        }
+
+        JsonNode body = json.readTree(mvc.perform(get("/api/v1/discover")
+                        .param("type", "SERIES").param("sort", "hot").param("limit", "10"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
+
+        List<String> ids = idsOf(body);
+        int subscribedIdx = ids.indexOf(subscribed);
+        int likedIdx = ids.indexOf(liked);
+        assertTrue(subscribedIdx >= 0, "有订阅的系列必须进 hot 快照");
+        assertTrue(likedIdx >= 0, "0 订阅的系列以 0 热度进 zeros 补齐，不消失");
+        assertTrue(subscribedIdx < likedIdx, "系列热度=订阅数：2 订阅排在 5 赞前面");
+    }
+
+    private String seedSeriesDoc(String ownerId, String spaceId, String title) {
+        String seriesId = UUID.randomUUID().toString();
+        jdbc.update("""
+                INSERT INTO series (id, owner_id, space_id, title, slug, status, lock_version, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, 'ACTIVE', 0, NOW(), NOW())
+                """, seriesId, ownerId, spaceId, title, "rank-" + seriesId);
+        jdbc.update("""
+                INSERT INTO search_document (id, object_type, object_id, title, discovery_version, indexed_at)
+                VALUES (?, 'SERIES', ?, ?, 1, NOW())
+                """, UUID.randomUUID().toString(), seriesId, title);
+        return seriesId;
+    }
+
+    private void likeArticle(String objectId, int count) {
+        for (int index = 0; index < count; index++) {
+            jdbc.update("""
+                    INSERT INTO content_like (id, user_id, object_type, object_id, created_at)
+                    VALUES (?, ?, 'ARTICLE', ?, NOW())
+                    """, UUID.randomUUID().toString(), UUID.randomUUID().toString(), objectId);
+        }
     }
 
     @Test

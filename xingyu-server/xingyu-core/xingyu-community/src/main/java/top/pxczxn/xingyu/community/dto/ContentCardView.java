@@ -61,6 +61,11 @@ public class ContentCardView {
     Long commentCount;
     List<String> tags;
     /**
+     * SERIES only：订阅数（系列的热度证据）。榜单页用它做排序口径与展示，
+     * 与文章/动态的 likeCount 不同质——跨类型比热度没有意义。其它类型恒 null。
+     */
+    Long subscriberCount;
+    /**
      * Whether the VIEWER has bookmarked this object.
      *
      * <p>Null when nobody is signed in — "we do not know" must not be rendered as "not

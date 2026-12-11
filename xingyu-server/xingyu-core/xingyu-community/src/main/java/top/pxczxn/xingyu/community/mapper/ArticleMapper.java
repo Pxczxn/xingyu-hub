@@ -168,4 +168,7 @@ public interface ArticleMapper extends BaseMapper<Article> {
             </script>
             """)
     IPage<Article> pageForAdmin(IPage<Article> page, @Param("status") String status, @Param("keyword") String keyword);
+
+    @Select("SELECT COUNT(*) FROM article WHERE owner_id = #{ownerId} AND status = 'PUBLISHED'")
+    long countPublishedByOwner(String ownerId);
 }

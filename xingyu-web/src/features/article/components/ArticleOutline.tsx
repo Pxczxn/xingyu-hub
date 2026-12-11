@@ -205,7 +205,7 @@ export function ArticleOutline({
       aria-label={label}
       className={cn(
         "order-1 rounded-xl border border-border/70 bg-card px-4 py-3",
-        "lg:order-2 lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto lg:overscroll-contain lg:px-4 lg:py-4",
+        "lg:order-2 lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto lg:overscroll-contain lg:px-4 lg:py-4 scrollbar-none",
       )}
     >
       {/*

@@ -3,21 +3,40 @@ import { Link } from "react-router-dom";
 import { ApiError } from "@/api/client";
 import { articlesApi } from "@/api/articles/articles.api";
 import type { MyArticleSummary } from "@/api/articles/articles.types";
+import { seriesApi } from "@/api/series/series.api";
+import type { SeriesSummary } from "@/api/series/series.types";
 import { galaxiesApi } from "@/api/galaxies/galaxies.api";
 import type { GalaxyContent, GalaxyContentSubmission } from "@/api/galaxies/galaxies.types";
 import { contentHref } from "@/components/shared/ContentCard";
-import { ArchetypeFrame, BleedBand } from "@/components/layout";
+import { ArchetypeFrame } from "@/components/layout";
 import { PageSection } from "@/components/shared/PageSection";
 import { PageState } from "@/components/shared/PageState";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { ContentVisual } from "@/components/visual/ContentVisual";
+import { formatRelativeTime } from "@/lib/relative-time";
 import { staggerDelay } from "@/lib/stagger";
 import {
   GALAXY_CONTENT_FILTERS,
   type GalaxyContentFilter,
   galaxyContentTypeLabel,
 } from "../galaxy-labels";
-import { GalaxyShell } from "../GalaxyShell";
+import { GalaxyShell, isGalaxyManager } from "../GalaxyShell";
 
 type LoadState =
   { kind: "loading" } | { kind: "error" } | { kind: "ready"; items: GalaxyContent[] };
@@ -39,32 +58,26 @@ function isNotFound(err: unknown): boolean {
  * Sorting is client-side: pinned first, then the order the backend returned.
  */
 export function GalaxyContentPage() {
+  const [contributeOpen, setContributeOpen] = useState(false);
+
   return (
     <GalaxyShell activeTab="content">
-      {(galaxy) => (
-        /*
-         * SK3 控制台 · H 壳 / D 松 / R 出（A §3 的 GalaxyContent 行）。
-         *
-         *   skeleton="SK3"    → 控制台栅格；不传 `rail`（本页右轨没有内容可放，
-         *                       硬加一条 280px 空轨只会把主列压窄）。
-         *   header="shell"    → H=壳：标题由 `GalaxyShell` 出（`GalaxyShell.tsx:363`）。
-         *                       A 类壳（A §7.2）→ **页内不得再出 h1**：本文件没有 h1，
-         *                       第一级标题是出血带里的 `<h2>关联内容</h2>`。
-         *   density="loose"   → D=松：每条关联内容是独立卡面（见下面的行卡）。
-         *   R=出             → 首屏一条整幅出血带：`BleedBand` 把「关联内容」标题、
-         *                       条数与筛选条一起推到内容列外缘，其后的内容卡格回到
-         *                       内容列。出血带只抵消 `.content-shell` 的内边距，
-         *                       而壳层身份头与页签在它**之上**、仍是整幅 —— 页头不会
-         *                       被推出画框。
-         *
-         * 顺序上把「推荐我的作品 / 我的推荐」放到内容流**之后**：SK3 的首屏必须是
-         * 量化带 + 结构化主区（A §1），而 R=出 要求第一条就是出血带；推荐是成员侧的
-         * 附加动作，不该抢在页面主题前面。状态机、请求、提交后重读全部未改。
-         */
+      {(galaxy, { refresh }) => (
         <ArchetypeFrame skeleton="SK3" header="shell" density="loose">
-          <GalaxyContentFeed slug={galaxy.slug} />
-          {/* joined 为 viewer-scoped 三态：只有 true 才可能通过成员校验。 */}
-          {galaxy.joined === true ? <GalaxyContributionSection slug={galaxy.slug} /> : null}
+          <GalaxyContentFeed
+            slug={galaxy.slug}
+            canContribute={galaxy.joined === true}
+            canManage={isGalaxyManager(galaxy.myRole)}
+            onOpenContribute={() => setContributeOpen(true)}
+            onContentChanged={refresh}
+          />
+          {galaxy.joined === true ? (
+            <GalaxyContributionSection
+              slug={galaxy.slug}
+              open={contributeOpen}
+              onOpenChange={setContributeOpen}
+            />
+          ) : null}
         </ArchetypeFrame>
       )}
     </GalaxyShell>
@@ -73,10 +86,24 @@ export function GalaxyContentPage() {
 
 const CONTENT_LIMIT = 30;
 
-function GalaxyContentFeed({ slug }: { slug: string }) {
+function GalaxyContentFeed({
+  slug,
+  canContribute,
+  canManage,
+  onOpenContribute,
+  onContentChanged,
+}: {
+  slug: string;
+  canContribute: boolean;
+  canManage: boolean;
+  onOpenContribute: () => void;
+  onContentChanged: () => void;
+}) {
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [pinnedOnly, setPinnedOnly] = useState(false);
   const [filter, setFilter] = useState<GalaxyContentFilter>(null);
+  const [removingItem, setRemovingItem] = useState<GalaxyContent | null>(null);
+  const [actionPendingId, setActionPendingId] = useState<string | null>(null);
   /* Bumping the key replays the load effect — the retry mechanism for the
      error branch below. The effect keeps its per-run `active` guard. */
   const [reloadKey, setReloadKey] = useState(0);
@@ -125,16 +152,47 @@ function GalaxyContentFeed({ slug }: { slug: string }) {
 
   const pinnedCount = rawItems.filter((item) => item.pinned).length;
 
+  async function handleTogglePin(item: GalaxyContent) {
+    setActionPendingId(item.id);
+    try {
+      await galaxiesApi.setContentPinned(slug, item.id, !item.pinned);
+      setState((prev) =>
+        prev.kind === "ready"
+          ? {
+              kind: "ready",
+              items: prev.items.map((row) =>
+                row.id === item.id ? { ...row, pinned: !item.pinned } : row,
+              ),
+            }
+          : prev,
+      );
+    } finally {
+      setActionPendingId(null);
+    }
+  }
+
+  async function handleConfirmRemove() {
+    if (!removingItem) return;
+    setActionPendingId(removingItem.id);
+    try {
+      await galaxiesApi.removeContent(slug, removingItem.id);
+      setState((prev) =>
+        prev.kind === "ready"
+          ? { ...prev, items: prev.items.filter((row) => row.id !== removingItem.id) }
+          : prev,
+      );
+      setRemovingItem(null);
+      onContentChanged();
+    } finally {
+      setActionPendingId(null);
+    }
+  }
+
   return (
     <>
-      <BleedBand
-        labelledBy="galaxy-content-heading"
-        tone="sunken"
-        motif="mesh"
-        contentClassName="px-4 py-6 md:px-6 md:py-8"
-      >
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h2 id="galaxy-content-heading" className="section-heading">
               关联内容
             </h2>
@@ -142,34 +200,41 @@ function GalaxyContentFeed({ slug }: { slug: string }) {
               共 {rawItems.length} 条 · 置顶 {pinnedCount} 条
             </p>
           </div>
-
-          {rawItems.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-2">
-              {GALAXY_CONTENT_FILTERS.map((option) => (
-                <Button
-                  key={option.label}
-                  variant={filter === option.value ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => setFilter(option.value)}
-                >
-                  {option.label}
-                </Button>
-              ))}
-              <Button
-                variant={pinnedOnly ? "default" : "outline"}
-                size="sm"
-                aria-pressed={pinnedOnly}
-                onClick={() => setPinnedOnly((value) => !value)}
-              >
-                仅看置顶
-              </Button>
-            </div>
+          {canContribute ? (
+            <Button type="button" size="sm" onClick={onOpenContribute}>
+              推荐我的作品
+            </Button>
           ) : null}
         </div>
-      </BleedBand>
+
+        {rawItems.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {GALAXY_CONTENT_FILTERS.map((option) => (
+              <Button
+                key={option.label}
+                variant={filter === option.value ? "default" : "outline"}
+                size="sm"
+                className="rounded-full"
+                onClick={() => setFilter(option.value)}
+              >
+                {option.label}
+              </Button>
+            ))}
+            <Button
+              variant={pinnedOnly ? "default" : "outline"}
+              size="sm"
+              className="rounded-full"
+              aria-pressed={pinnedOnly}
+              onClick={() => setPinnedOnly((value) => !value)}
+            >
+              仅看置顶
+            </Button>
+          </div>
+        ) : null}
+      </div>
 
       {rawItems.length === 0 ? (
-        <PageState kind="empty" title="暂无内容" description="运营关联的内容会展示在这里。" />
+        <PageState kind="empty" title="暂无内容" description="暂无关联内容。" />
       ) : visible.length === 0 ? (
         <PageState
           kind="empty"
@@ -194,26 +259,103 @@ function GalaxyContentFeed({ slug }: { slug: string }) {
               className="animate-rise-in"
               style={{ animationDelay: staggerDelay(index) }}
             >
-              <div className="flex flex-wrap items-center gap-3 rounded-card border border-border/70 bg-card p-[var(--density-card-pad)]">
-                <Link
-                  to={contentHref({ id: item.objectId, objectType: item.objectType })}
-                  className="focus-ring rounded-sm text-card font-semibold text-primary transition-colors hover:text-accent-strong"
-                >
-                  {item.title}
-                </Link>
-                <span className="rounded-full border border-border bg-card px-2 py-0.5 text-caption text-muted-foreground">
-                  {galaxyContentTypeLabel(item.objectType)}
-                </span>
-                {item.pinned ? (
-                  <span className="rounded-full bg-accent/10 px-2 py-0.5 text-caption text-accent-strong">
-                    置顶
-                  </span>
+              <div className="group flex gap-4 rounded-card border border-border/70 bg-card p-[var(--density-card-pad)] transition-colors hover:border-border">
+                {item.cover ? (
+                  <img
+                    src={item.cover}
+                    alt=""
+                    aria-hidden
+                    className="h-16 w-24 shrink-0 rounded-md border border-border/50 object-cover"
+                  />
+                ) : (
+                  <ContentVisual
+                    stableKey={`${slug}:${item.id}`}
+                    objectType={item.objectType}
+                    variant="compact"
+                    className="h-16 w-24 shrink-0 rounded-md border border-border/50 object-cover"
+                  />
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="mb-1 flex flex-wrap items-center gap-2 text-meta text-muted-foreground">
+                    <span>{galaxyContentTypeLabel(item.objectType)}</span>
+                    {item.authorName ? <span>{item.authorName}</span> : null}
+                    {formatRelativeTime(item.updatedAt) ? (
+                      <span>{formatRelativeTime(item.updatedAt)}</span>
+                    ) : null}
+                    {item.pinned ? (
+                      <span className="rounded-full bg-accent/10 px-2 py-0.5 text-caption text-accent-strong">
+                        置顶
+                      </span>
+                    ) : null}
+                  </div>
+                  <Link
+                    to={contentHref({ id: item.objectId, objectType: item.objectType })}
+                    className="focus-ring block truncate rounded-sm text-card font-semibold text-primary transition-colors hover:text-accent-strong"
+                  >
+                    {item.title}
+                  </Link>
+                  {item.summary ? (
+                    <p className="mt-1 line-clamp-2 text-meta leading-5 text-muted-foreground">
+                      {item.summary}
+                    </p>
+                  ) : null}
+                </div>
+                {canManage ? (
+                  <div className="flex shrink-0 items-center gap-2 self-center">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={actionPendingId === item.id}
+                      onClick={() => void handleTogglePin(item)}
+                    >
+                      {item.pinned ? "取消置顶" : "置顶"}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={actionPendingId === item.id}
+                      onClick={() => setRemovingItem(item)}
+                    >
+                      移出
+                    </Button>
+                  </div>
                 ) : null}
               </div>
             </li>
           ))}
         </ul>
       )}
+
+      <Dialog open={removingItem !== null} onOpenChange={(open) => !open && setRemovingItem(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>移出星系内容</DialogTitle>
+            <DialogDescription>
+              确定要将《{removingItem?.title}》从当前星系移出吗？移出不会删除原作品。
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setRemovingItem(null)}
+              disabled={actionPendingId !== null}
+            >
+              取消
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => void handleConfirmRemove()}
+              disabled={actionPendingId !== null}
+            >
+              {actionPendingId !== null ? "移出中…" : "确认移出"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
@@ -241,12 +383,21 @@ const SUBMISSION_STATUS_CLASS: Record<string, string> = {
   REJECTED: "bg-destructive/10 text-destructive",
 };
 
-function GalaxyContributionSection({ slug }: { slug: string }) {
+function GalaxyContributionSection({
+  slug,
+  open,
+  onOpenChange,
+}: {
+  slug: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const [submissions, setSubmissions] = useState<GalaxyContentSubmission[]>([]);
-  const [composerOpen, setComposerOpen] = useState(false);
+  const [objectType, setObjectType] = useState<"ARTICLE" | "SERIES">("ARTICLE");
   /* null 表示"还没加载过"：打开表单时才拉取，避免每次进内容页都多一个请求。 */
   const [articles, setArticles] = useState<MyArticleSummary[] | null>(null);
-  const [selectedArticleId, setSelectedArticleId] = useState("");
+  const [seriesList, setSeriesList] = useState<SeriesSummary[] | null>(null);
+  const [selectedWorkId, setSelectedWorkId] = useState("");
   const [note, setNote] = useState("");
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -266,21 +417,42 @@ function GalaxyContributionSection({ slug }: { slug: string }) {
     };
   }, [slug]);
 
-  async function openComposer() {
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
     setFeedback(null);
-    setComposerOpen(true);
-    if (articles !== null) return;
-    try {
-      const list = await articlesApi.listMine();
-      setArticles(list.filter((item) => item.status !== "DRAFT"));
-    } catch {
-      setArticles([]);
-      setFeedback({ kind: "error", text: "作品列表加载失败，请稍后重试。" });
+    if (objectType === "ARTICLE" && articles === null) {
+      articlesApi
+        .listMine()
+        .then((list) => {
+          if (active) setArticles(list.filter((item) => item.status === "PUBLISHED"));
+        })
+        .catch(() => {
+          if (active) {
+            setArticles([]);
+            setFeedback({ kind: "error", text: "作品列表加载失败，请稍后重试。" });
+          }
+        });
+    } else if (objectType === "SERIES" && seriesList === null) {
+      seriesApi
+        .listMine()
+        .then((list) => {
+          if (active) setSeriesList(list.filter((item) => item.status === "ACTIVE"));
+        })
+        .catch(() => {
+          if (active) {
+            setSeriesList([]);
+            setFeedback({ kind: "error", text: "星册列表加载失败，请稍后重试。" });
+          }
+        });
     }
-  }
+    return () => {
+      active = false;
+    };
+  }, [open, objectType, articles, seriesList]);
 
   async function handleSubmit() {
-    if (!selectedArticleId) {
+    if (!selectedWorkId) {
       setFeedback({ kind: "error", text: "请选择要推荐的作品。" });
       return;
     }
@@ -288,15 +460,16 @@ function GalaxyContributionSection({ slug }: { slug: string }) {
     setFeedback(null);
     try {
       await galaxiesApi.submitContent(slug, {
-        objectType: "ARTICLE",
-        objectId: selectedArticleId,
+        objectType,
+        objectId: selectedWorkId,
         ...(note.trim() ? { note: note.trim() } : {}),
       });
       setFeedback({ kind: "ok", text: "已提交，等待星系管理员审核。" });
-      setComposerOpen(false);
-      setSelectedArticleId("");
+      onOpenChange(false);
+      setSelectedWorkId("");
       setNote("");
       setArticles(null);
+      setSeriesList(null);
       const rows = await galaxiesApi.listMySubmissions(slug);
       setSubmissions(rows);
     } catch (err) {
@@ -309,38 +482,74 @@ function GalaxyContributionSection({ slug }: { slug: string }) {
     }
   }
 
+  const currentItems =
+    objectType === "ARTICLE"
+      ? articles?.map((item) => ({ id: item.id, title: item.title ?? "未命名文章" })) ?? null
+      : seriesList?.map((item) => ({ id: item.id, title: item.title || "未命名星册" })) ?? null;
+
   return (
-    <PageSection
-      id="galaxy-contribute"
-      title="推荐我的作品"
-      description="作为星系成员，你可以把自己的作品推荐进来；管理员审核通过后会出现在关联内容中。"
-    >
-      <div className="space-y-3">
-        {composerOpen ? (
-          <div className="space-y-3 rounded-lg border border-border bg-card p-4">
+    <>
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>推荐我的作品</DialogTitle>
+            <DialogDescription>
+              仅可推荐已公开发布的文章或星册；管理员审核通过后会出现在关联内容中。
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant={objectType === "ARTICLE" ? "default" : "outline"}
+                className="rounded-full"
+                onClick={() => {
+                  setObjectType("ARTICLE");
+                  setSelectedWorkId("");
+                }}
+              >
+                文章
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={objectType === "SERIES" ? "default" : "outline"}
+                className="rounded-full"
+                onClick={() => {
+                  setObjectType("SERIES");
+                  setSelectedWorkId("");
+                }}
+              >
+                星册
+              </Button>
+            </div>
+
             <label className="block text-meta font-semibold" htmlFor="galaxy-contribute-article">
-              选择作品
+              选择{objectType === "ARTICLE" ? "文章" : "星册"}
             </label>
-            {articles === null ? (
+            {currentItems === null ? (
               <p className="text-sm text-muted-foreground">正在加载你的作品…</p>
-            ) : articles.length === 0 ? (
+            ) : currentItems.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                没有可推荐的作品。草稿需要先公开发布才能推荐。
+                {objectType === "ARTICLE"
+                  ? "没有可推荐的文章，请先公开发布文章。"
+                  : "没有可推荐的星册，请先公开星册。"}
               </p>
             ) : (
-              <select
-                id="galaxy-contribute-article"
-                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                value={selectedArticleId}
-                onChange={(event) => setSelectedArticleId(event.target.value)}
-              >
-                <option value="">请选择一篇作品</option>
-                {articles.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.title ?? "未命名作品"}
-                  </option>
-                ))}
-              </select>
+              <Select value={selectedWorkId} onValueChange={setSelectedWorkId}>
+                <SelectTrigger id="galaxy-contribute-article" aria-label="选择作品">
+                  <SelectValue placeholder="请选择一篇作品" />
+                </SelectTrigger>
+                <SelectContent>
+                  {currentItems.map((item) => (
+                    <SelectItem key={item.id} value={item.id}>
+                      {item.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             )}
 
             <label className="block text-meta font-semibold" htmlFor="galaxy-contribute-note">
@@ -355,46 +564,50 @@ function GalaxyContributionSection({ slug }: { slug: string }) {
               onChange={(event) => setNote(event.target.value)}
             />
 
-            <div className="flex flex-wrap gap-2">
-              <Button onClick={handleSubmit} disabled={pending || !selectedArticleId}>
-                {pending ? "提交中…" : "提交推荐"}
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setComposerOpen(false);
-                  setSelectedArticleId("");
-                  setNote("");
-                }}
-                disabled={pending}
-              >
-                取消
-              </Button>
-            </div>
+            {feedback && feedback.kind === "error" ? (
+              <p role="alert" className="text-sm text-destructive">
+                {feedback.text}
+              </p>
+            ) : null}
           </div>
-        ) : (
-          <Button onClick={openComposer}>推荐我的作品</Button>
-        )}
 
-        {feedback ? (
-          <p
-            role="status"
-            className={
-              feedback.kind === "ok" ? "text-sm text-emerald-700" : "text-sm text-destructive"
-            }
-          >
-            {feedback.text}
-          </p>
-        ) : null}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                onOpenChange(false);
+                setSelectedWorkId("");
+                setNote("");
+              }}
+              disabled={pending}
+            >
+              取消
+            </Button>
+            <Button type="button" onClick={handleSubmit} disabled={pending || !selectedWorkId}>
+              {pending ? "提交中…" : "提交推荐"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-        {submissions.length > 0 ? (
-          <div>
-            <h3 className="text-h3 text-foreground">我的推荐</h3>
-            <ul className="mt-2 divide-y divide-border rounded-lg border border-border bg-card">
-              {submissions.map((item) => (
-                <li key={item.id} className="flex flex-wrap items-center gap-2 px-4 py-3">
+      {feedback && feedback.kind === "ok" ? (
+        <p role="status" className="text-sm text-emerald-700">
+          {feedback.text}
+        </p>
+      ) : null}
+
+      {submissions.length > 0 ? (
+        <PageSection id="galaxy-contribute" title="我的推荐">
+          <ul className="divide-y divide-border rounded-card border border-border/70 bg-card">
+            {submissions.map((item) => (
+              <li
+                key={item.id}
+                className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
+              >
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
                   {/* title 来自活文档：作品下架后为 null，此时不沿用旧标题。 */}
-                  <span className={item.title ? "text-sm" : "text-sm text-muted-foreground"}>
+                  <span className={item.title ? "text-sm font-medium" : "text-sm text-muted-foreground"}>
                     {item.title ?? "内容不可用"}
                   </span>
                   <span
@@ -407,12 +620,17 @@ function GalaxyContributionSection({ slug }: { slug: string }) {
                   {item.status === "REJECTED" && item.rejectReason ? (
                     <span className="text-xs text-muted-foreground">{item.rejectReason}</span>
                   ) : null}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-      </div>
-    </PageSection>
+                </div>
+                {formatRelativeTime(item.createdAt) ? (
+                  <span className="text-caption tabular-nums text-muted-foreground">
+                    {formatRelativeTime(item.createdAt)}
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </PageSection>
+      ) : null}
+    </>
   );
 }

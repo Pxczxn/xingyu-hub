@@ -120,7 +120,7 @@ beforeEach(() => {
 describe("phase 2D moment routes", () => {
   it("lets a guest open /moments without a login redirect", async () => {
     renderAt("/moments");
-    expect(await screen.findByRole("heading", { name: "动态" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "此刻" })).toBeInTheDocument();
     expect(screen.getByTestId("current-path")).toHaveTextContent("/moments");
     expect(screen.queryByRole("heading", { name: "登录星语" })).not.toBeInTheDocument();
   });
@@ -137,7 +137,7 @@ describe("phase 2D moment routes", () => {
   // it (RequireAuth), so the meaningful assertion is the redirect, not a 404.
   it("hosts /me/moments as a signed-in page, gated for guests", async () => {
     renderAt("/me/moments", { signedIn: true });
-    expect(await screen.findByText("全部动态")).toBeInTheDocument();
+    expect(await screen.findByText("全部此刻")).toBeInTheDocument();
     expect(screen.queryByText("页面不存在")).not.toBeInTheDocument();
   });
 
@@ -155,18 +155,18 @@ describe("phase 2D moment routes", () => {
 
   it("sends a guest from the publish CTA to login with returnTo=/moments", async () => {
     renderAt("/moments");
-    const link = await screen.findByRole("link", { name: "发布动态" });
+    const link = await screen.findByRole("link", { name: "发布此刻" });
     expect(link).toHaveAttribute("href", "/login?returnTo=%2Fmoments");
   });
 
   it("keeps /moments reachable outside the primary nav", async () => {
     renderAt("/moments");
-    expect(await screen.findByRole("heading", { name: "动态" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "此刻" })).toBeInTheDocument();
     expect(screen.getByTestId("current-path")).toHaveTextContent("/moments");
     const nav = screen.getByRole("navigation", { name: "主导航" });
-    expect(nav).not.toHaveTextContent("动态");
+    expect(nav).not.toHaveTextContent("此刻");
     expect(within(nav).getByRole("link", { name: "首页" })).toHaveAttribute("href", "/");
-    expect(within(nav).getByRole("link", { name: "发现" })).toHaveAttribute("href", "/discover");
+    expect(within(nav).getByRole("link", { name: "发现" })).toHaveAttribute("href", "/rank");
     expect(within(nav).getByRole("link", { name: "星系" })).toHaveAttribute("href", "/galaxies");
   });
 });

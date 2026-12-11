@@ -34,7 +34,7 @@ function article(overrides: Partial<MyArticleSummary> = {}): MyArticleSummary {
 function series(overrides: Partial<SeriesSummary> = {}): SeriesSummary {
   return {
     id: "s1",
-    title: "我的系列",
+    title: "我的星册",
     slug: "mine",
     description: null,
     status: "ACTIVE",
@@ -107,7 +107,7 @@ describe("submittableArticles", () => {
 describe("submittableSeries", () => {
   it("keeps an ACTIVE series", () => {
     expect(submittableSeries([series()])).toEqual([
-      { objectType: "SERIES", objectId: "s1", title: "我的系列" },
+      { objectType: "SERIES", objectId: "s1", title: "我的星册" },
     ]);
   });
 
@@ -116,7 +116,7 @@ describe("submittableSeries", () => {
   });
 
   it("falls back to an honest title for an empty one", () => {
-    expect(submittableSeries([series({ title: "" })])[0].title).toBe("未命名系列");
+    expect(submittableSeries([series({ title: "" })])[0].title).toBe("未命名星册");
   });
 });
 
@@ -148,8 +148,8 @@ describe("momentTitle", () => {
   });
 
   it("says so plainly when there is no body text", () => {
-    expect(momentTitle(moment({ body: "" }))).toBe("无正文动态");
-    expect(momentTitle(moment({ body: "   " }))).toBe("无正文动态");
+    expect(momentTitle(moment({ body: "" }))).toBe("无正文此刻");
+    expect(momentTitle(moment({ body: "   " }))).toBe("无正文此刻");
   });
 });
 

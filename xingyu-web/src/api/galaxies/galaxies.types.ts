@@ -46,6 +46,10 @@ export type GalaxySummary = {
   coverUrl?: string | null;
   /** 已挂载可见内容数（过滤治理隐藏）；仅详情端点填充。 */
   contentCount?: number | null;
+  /** 当前登录用户在该星系中的角色（OWNER / ADMIN / MEMBER）；仅详情端点填充。 */
+  myRole?: string | null;
+  /** 当前登录用户是否有待审入群申请；仅详情端点填充。 */
+  pendingJoinRequest?: boolean | null;
 };
 
 export type GalaxyMember = {
@@ -54,6 +58,7 @@ export type GalaxyMember = {
   displayName: string | null;
   role: string;
   joinedAt: string;
+  avatar?: string | null;
 };
 
 export type GalaxyContent = {
@@ -78,6 +83,80 @@ export type GalaxyJoinRequest = {
   message: string | null;
   status: string;
   createdAt: string;
+  applicantUserId?: string | null;
+  applicantUsername?: string | null;
+  applicantDisplayName?: string | null;
+  applicantAvatar?: string | null;
+};
+
+export type UpdateGalaxyPayload = {
+  name?: string;
+  description?: string | null;
+  coverUrl?: string | null;
+  joinMode?: "OPEN" | "APPROVAL";
+};
+
+export type GalaxyInvite = {
+  id: string;
+  galaxyId: string;
+  galaxySlug: string | null;
+  galaxyName: string | null;
+  inviteType: string;
+  inviterUserId: string;
+  inviterUsername: string | null;
+  inviterDisplayName: string | null;
+  inviterAvatar: string | null;
+  inviteeUserId: string | null;
+  inviteeUsername: string | null;
+  inviteeDisplayName: string | null;
+  inviteeAvatar: string | null;
+  note: string | null;
+  status: string;
+  createdAt: string;
+  expiresAt: string | null;
+  resolvedAt: string | null;
+};
+
+export type GalaxyInviteCandidate = {
+  userId: string;
+  username: string;
+  displayName: string | null;
+  avatar: string | null;
+};
+
+export type GalaxyCreationEligibility = {
+  eligible: boolean;
+  publishedArticleCount: number;
+  requiredPublishedArticles: number;
+  reason: string | null;
+};
+
+export type GalaxyCreationApplication = {
+  id: string;
+  applicantId: string;
+  applicantUsername: string | null;
+  applicantDisplayName: string | null;
+  applicantAvatar: string | null;
+  name: string;
+  slug: string;
+  description: string | null;
+  coverUrl: string | null;
+  joinMode: string;
+  reason: string;
+  status: string;
+  rejectReason: string | null;
+  createdGalaxyId: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+};
+
+export type CreateGalaxyApplicationPayload = {
+  name: string;
+  slug: string;
+  description?: string | null;
+  coverUrl?: string | null;
+  joinMode?: "OPEN" | "APPROVAL";
+  reason: string;
 };
 
 /**

@@ -1,8 +1,76 @@
-/* Discover-only layout; the shared shell and navigation keep their own geometry. */
-.discover-layout {
-  --discover-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
-  transition: grid-template-columns 260ms var(--discover-ease);
+/* Discover-only styles; the shared shell and navigation keep their own geometry. */
+/*
+ * 2026-12-07：发现页左轨撤销（话题筛选收进排序条右端的 Modal），内容单列全宽，
+ * `.discover-layout` 网格与它承载的变量（`--discover-ease` / `--discover-head-height`
+ * / `--discover-rail-top`）一并移除。所有动画里的 `var(--discover-ease, ease-out)`
+ * 本来就带回退。
+ *
+ * 2026-12-08：`.topics-all-header`（话题页列表工具行吸顶）随榜单页改版移除；
+ * `--discover-tabs-height` 从未在任何地方定义，所有消费点（`.creators-filter-bar`、
+ * CreatorsPage 右轨）都走 2.6875rem 回退值 —— 改 Tab 行高时同步改那个回退。
+ */
+/*
+ * 分类 Tab 栏吸顶（2026-12-02）。
+ *
+ * 这一排（榜单 / 文章 / 系列 / 动态 / 创作者）四页共用，过去滚过之后就不见了，
+ * 读者翻到第十条想换分类只能滚回页首。现在贴住外壳 header 下沿常驻。
+ *
+ * 层级：`--z-rail`(20) 在内容之上、`--z-header`(30) 之下——滚动时它从 header
+ * 底下钻出来，不会盖住 header；菜单(40)/浮层(50)/弹窗(80) 照旧压在它上面。
+ *
+ * 材质：实底 `--background` + Tab 自己的 `border-b` 画下边界，不额外加阴影
+ * （吸顶前后不应有两种外观）。这里刻意**不用** header 那套半透明 + 模糊：
+ * 话题页的「全部话题」是 24px 粗标题，从 12px 模糊底下过时仍然认得出字形，
+ * 看上去像没擦干净的重影；实底才真的把它挡住。
+ */
+.discover-tabs-bar {
+  position: sticky;
+  top: var(--shell-header-height);
+  z-index: var(--z-rail);
+  background-color: hsl(var(--background));
 }
+/*
+ * `<lg` 时排序退回 Tab 下方一行（`mt-3`），也在这一条吸顶栏里，43px → 85px。
+ * 两段之间本来由 Tab 自己的 `border-b` 分界；如果栏底再画一条，一根 85px 的条里
+ * 就会出现两条平行线。所以窄屏把分隔线让给整条栏：当前项仍有自己的 2px 下划线，
+ * 界线只有一条，滚上来的内容被这条线明确切断，而不是半句话悬在排序行下面。
+ */
+@media (max-width: 1023px) {
+  .discover-tabs-bar {
+    border-bottom: 1px solid hsl(var(--border));
+  }
+  .discover-tabs-bar nav {
+    border-bottom-color: transparent;
+  }
+}
+/*
+ * 创作者页专题筛选条吸顶（2026-12-03）。
+ *
+ * 贴在分类 Tab 下沿：header + tabs 一行高度。创作者页没有排序 actions，
+ * 窄屏也只有 Tab 一行，所以用 `--discover-tabs-height`，不能套发现页
+ * `<lg` 的 85px `--discover-head-height`（那会在 Tab 和筛选条之间留空缝）。
+ *
+ * 层级低于 `.discover-tabs-bar`（`--z-rail` = 20）：滚动时筛选条从 Tab
+ * 底下钻出来，不会盖住分类导航。材质同 Tab——实底 `--background`，
+ * 不透明、不加阴影，吸顶前后一种外观。
+ *
+ * 变量回退写在 calc 里：系列/话题/创作者不挂 `.discover-layout`，但
+ * DiscoverFrame 已 import 本表；没有 layout 宿主时仍要解出 43px。
+ */
+.creators-filter-bar {
+  position: sticky;
+  top: calc(var(--shell-header-height) + var(--discover-tabs-height, 2.6875rem));
+  z-index: 10;
+  background-color: hsl(var(--background));
+}
+/*
+ * 话题页「全部话题」标题行吸顶（2026-12-03）→ 已随 2026-12-08 榜单页改版移除。
+ * 原宿主是话题广场的「全部话题」标题行（标题 + 计数 + 搜索）；改版后这页变成
+ * 榜单（文章热榜 + 动态热榜 + 话题目录 chips），没有需要吸顶的列表工具行。
+ * 吸顶基线的写法留档：`top: calc(var(--shell-header-height) + var(--discover-tabs-height, 2.6875rem))`，
+ * `.creators-filter-bar`（创作者页筛选条）仍在用同一套基线。
+ */
+
 .discover-row {
   transition:
     padding 220ms var(--discover-ease, ease-out),
@@ -243,13 +311,101 @@
   .discover-reading-viewport {
     overflow-y: auto;
     overscroll-behavior-y: auto;
-    scrollbar-width: thin;
-    scrollbar-color: hsl(var(--muted-foreground) / 0.45) transparent;
-    scrollbar-gutter: stable;
+    scrollbar-width: none;
+  }
+  .discover-reading-viewport::-webkit-scrollbar {
+    display: none;
   }
 }
 /* Natural-height mobile articles can be tens of thousands of pixels tall.
  * A height animation there repeatedly clamps document scrolling; only fade in. */
+/*
+ * Discover reading dialog. Reuses `.discover-reader` (body left, directory
+ * right) but the dialog — not the article viewport — owns scrolling, so the
+ * outline sticks inside the sheet and does not grow a second scrollbar.
+ */
+@media (min-width: 1024px) {
+  .discover-reading-sheet .discover-reader {
+    grid-template-columns: minmax(0, 1fr) 13rem;
+    column-gap: 3rem;
+  }
+  /* 目录：靠左竖线分栏 + 自己滚动，长文才够得到底。
+   * `top: 2rem` 与滚动区的 py-8 对齐：否则吸顶时目录会比正文高出 32px。
+   * 滚动条不画出来：它和弹窗自己的纵向滚动条并排成两条灰杠，是这一屏最吵
+   * 的东西。滚轮/触控板照旧可滚，被切断的那一行是"下面还有"的提示。 */
+  .discover-reading-sheet .discover-directory {
+    position: sticky;
+    top: 2rem;
+    align-self: start;
+    max-height: calc(90vh - 12rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    border-left: 1px solid hsl(var(--border));
+    border-radius: 0;
+    background: transparent;
+    padding: 0 0 0 1.5rem;
+  }
+  .discover-reading-sheet .discover-directory::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+    display: none;
+  }
+  /* 评论摘要与正文同一条左边界、同一个 measure */
+  .discover-reading-sheet .discover-sheet-preview {
+    grid-column: 1;
+    max-width: var(--reading-measure);
+    margin-inline: 0;
+  }
+  /* 正文由弹窗滚动，viewport 自己不再滚，避免双滚动条 */
+  .discover-reading-sheet .discover-reading-viewport,
+  .discover-reading-sheet .discover-reading-placeholder {
+    max-height: none;
+    overflow: visible;
+  }
+  .discover-reading-sheet .discover-reading-body,
+  .discover-reading-sheet .discover-sheet-cta {
+    max-width: var(--reading-measure);
+    margin-inline: 0;
+  }
+  .discover-reading-sheet .discover-sheet-cta {
+    grid-column: 1;
+  }
+  .discover-reading-sheet .discover-directory-content[data-open="false"] {
+    display: block;
+  }
+
+  /* 动态没有目录：不保留空的目录列，也不撑到文章那样的宽度。
+   * 一条动态是短内容，浮层收窄到 880，正文仍按阅读 measure 居中。 */
+  .discover-reading-sheet[data-sheet-variant="moment"] {
+    max-width: min(880px, 95vw);
+  }
+  .discover-reading-sheet[data-sheet-variant="compact"] {
+    max-width: min(780px, 95vw);
+  }
+  .discover-reading-sheet[data-sheet-variant="moment"] .discover-reader,
+  .discover-reading-sheet[data-sheet-variant="compact"] .discover-reader {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .discover-reading-sheet[data-sheet-variant="compact"] .discover-reading-body,
+  .discover-reading-sheet[data-sheet-variant="compact"] .discover-sheet-preview,
+  .discover-reading-sheet[data-sheet-variant="compact"] .discover-sheet-cta {
+    grid-column: 1;
+    max-width: 100%;
+  }
+  .discover-reading-sheet[data-sheet-variant="moment"] .discover-moment-body,
+  .discover-reading-sheet[data-sheet-variant="moment"] .discover-sheet-cta {
+    grid-column: 1;
+    grid-row: auto;
+    /* 网格默认把子项按内容宽度居中，这里要它先占满列宽再按 measure 收窄 */
+    justify-self: stretch;
+    width: 100%;
+    max-width: var(--reading-measure);
+    margin-inline: auto;
+  }
+}
+
 @media (max-width: 1023px) {
   .discover-panel-clip {
     height: auto !important;
@@ -287,3 +443,393 @@
     height: 48px;
   }
 }
+
+.discover-toc-heading {
+  display: flex;
+  gap: 0.375rem;
+  align-items: baseline;
+  padding: 0 0.5rem 0.75rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  color: hsl(var(--muted-foreground));
+}
+.discover-toc-heading span {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+
+.discover-toc-item {
+  display: block;
+  min-height: 2.75rem; /* 移动端 44px 触摸目标 */
+  padding: 0.5rem;
+  border-radius: 0.375rem;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  color: hsl(var(--muted-foreground));
+  overflow-wrap: anywhere;
+}
+.discover-toc-item[data-level="2"] {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: hsl(var(--foreground));
+}
+.discover-toc-item[data-level="3"] {
+  padding-left: 1.25rem;
+}
+.discover-toc-item[data-level="4"] {
+  padding-left: 2rem;
+  font-size: 0.75rem;
+}
+.discover-toc-item:hover {
+  background-color: hsl(var(--muted) / 0.6);
+  color: hsl(var(--accent-strong));
+}
+
+/* 评论摘要的栏头：语气与目录标题一致（12px、无衬线小字、加字距），
+ * 让它读起来是正文的收尾，而不是浮层里冒出来的第七个面板。 */
+.discover-sheet-preview-heading {
+  display: flex;
+  gap: 0.375rem;
+  align-items: baseline;
+  margin: 0;
+  padding: 0 0 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  color: hsl(var(--muted-foreground));
+}
+.discover-sheet-preview-heading span {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+
+@media (min-width: 1024px) {
+  .discover-toc-item {
+    min-height: 0;
+    padding-top: 0.375rem;
+    padding-bottom: 0.375rem;
+  }
+}
+
+/* ===========================================================================
+ * 榜单页三栏（/topics）—— 观测刻度 (2026-12-08)
+ *
+ * 星语是阅读社区，品牌主张「让每一颗星，都有被看见的机会」。这里刻意不做
+ * 三张同款包装（灰底栏头 + 蓝竖条 + 计数 chip —— 上一版正是这样，用户反馈
+ * 「没太大变化」），改成三份安静的「观测档案」：
+ *   栏头用宋体报头（与「今日精选」同一种 voice，只用在栏头，行标题仍无衬线），
+ *   下面一条细刻度线，主刻度压在标题起点，成为整栏的对齐轴；
+ *   前三名放大成全栏唯一的蓝，其余退回正文级；热度是数字，不是彩色胶囊。
+ * 所有颜色走 tokens.css：白 / ink / 灰 / 唯一蓝 accent-strong，零新增色值。
+ * ======================================================================== */
+.rank-board {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius-lg);
+  background-color: hsl(var(--card));
+  box-shadow: var(--shadow-card);
+}
+
+.rank-board__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1.125rem 1.25rem 0.75rem;
+}
+
+.rank-board__title {
+  margin: 0;
+  font-size: var(--type-h2);
+  font-weight: 600;
+  line-height: 1.4;
+  color: hsl(var(--foreground));
+}
+
+.rank-board__count {
+  flex-shrink: 0;
+  font-size: var(--type-caption);
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--foreground-soft));
+}
+
+/* 主刻度落在标题起点：栏头文字、刻度、每行名次共用一条左对齐轴。 */
+.rank-board__scale {
+  position: relative;
+  flex: 0 0 auto;
+  height: 1px;
+  margin: 0 1.25rem;
+  background-color: hsl(var(--border));
+}
+.rank-board__scale::before {
+  content: "";
+  position: absolute;
+  top: -2px;
+  left: 0;
+  width: 2px;
+  height: 5px;
+  background-color: hsl(var(--accent-strong));
+}
+
+.rank-board__body {
+  flex: 1 1 auto;
+  padding: 0.375rem 1.25rem 1rem;
+}
+
+.rank-board__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rank-row {
+  border-bottom: 1px solid hsl(var(--border));
+}
+.rank-row:last-child {
+  border-bottom: 0;
+}
+
+/* 负 margin 把 hover 底色向两侧各扩 8px，内容左缘仍压在 1.25rem 的对齐轴上。 */
+.rank-row__hit {
+  display: flex;
+  align-items: baseline;
+  gap: 0.875rem;
+  margin: 0 -0.5rem;
+  padding: 0.75rem 0.5rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  text-align: left;
+  transition: background-color var(--dur-fast) var(--ease-standard);
+}
+.rank-row__hit:hover {
+  background-color: hsl(var(--surface-sunken));
+}
+
+.rank-row__ordinal {
+  flex: 0 0 2rem;
+  text-align: right;
+  font-size: var(--type-meta);
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--foreground-soft));
+}
+.rank-row__ordinal[data-stage="true"] {
+  font-size: var(--type-h2);
+  font-weight: 600;
+  line-height: 1;
+  color: hsl(var(--accent-strong));
+}
+
+.rank-row__main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.rank-row__title {
+  display: block;
+  overflow: hidden;
+  margin: 0;
+  font-size: var(--type-body);
+  font-weight: 500;
+  line-height: 1.5;
+  color: hsl(var(--foreground));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rank-row__title--multiline {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
+.rank-row__title--voices {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  white-space: normal;
+}
+
+.rank-lead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1.25rem;
+  width: 100%;
+  margin: 0.375rem 0 0.5rem;
+  padding: 1rem 1.125rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius-md);
+  background-color: hsl(var(--surface-sunken) / 0.55);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard);
+}
+.rank-lead:hover {
+  border-color: hsl(var(--accent-line));
+  background-color: hsl(var(--surface-sunken));
+}
+.rank-lead__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--type-caption);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: hsl(var(--accent-strong));
+}
+.rank-lead__title {
+  margin: 0.375rem 0 0;
+  font-size: var(--type-h2);
+  font-weight: 600;
+  line-height: 1.35;
+  color: hsl(var(--foreground));
+}
+.rank-lead:hover .rank-lead__title {
+  color: hsl(var(--accent-strong));
+}
+.rank-lead__summary {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin: 0.5rem 0 0;
+  font-size: var(--type-meta);
+  line-height: 1.6;
+  color: hsl(var(--muted-foreground));
+}
+.rank-lead__cover {
+  width: 8rem;
+  height: 5.5rem;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  border: 1px solid hsl(var(--border) / 0.6);
+}
+.rank-row__hit:hover .rank-row__title {
+  color: hsl(var(--accent-strong));
+}
+
+.rank-row__meta {
+  overflow: hidden;
+  margin: 0.125rem 0 0;
+  font-size: var(--type-caption);
+  line-height: 1.5;
+  color: hsl(var(--foreground-soft));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 热度跟在 meta 行的日期后面（作者 · 日期 · ♥ N），不再单占行尾一列。 */
+.rank-row__heat {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 空态是邀请，不是道歉：说清什么会来，再给一条能走的路。
+ *
+ * 顶部对齐，不垂直居中：三栏等高网格里卡片会被长榜拉到很高（截图里文章/
+ * 动态已滚到 60 条），垂直居中会把空态扔到半空，读者得往下翻才看到「这里
+ * 为什么是空的」。紧贴栏头刻度线落位，一眼就能读到。 */
+.rank-board__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.5rem;
+  height: auto;
+  padding: 2.5rem 1rem 2rem;
+  text-align: center;
+}
+.rank-board__empty-title {
+  margin: 0;
+  font-size: var(--type-meta);
+  color: hsl(var(--foreground-soft));
+}
+.rank-board__empty-hint {
+  margin: 0;
+  font-size: var(--type-caption);
+  line-height: 1.6;
+  color: hsl(var(--foreground-soft));
+}
+
+.rank-board__error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.875rem;
+  padding: 2rem 0.375rem;
+}
+.rank-board__error p {
+  margin: 0;
+}
+
+.rank-board__footer {
+  display: flex;
+  justify-content: center;
+  border-top: 1px solid hsl(var(--border));
+  padding: 0.625rem 1.25rem;
+}
+
+.rank-board__toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  padding: 0.25rem 0.75rem;
+  font-size: var(--type-caption);
+  color: hsl(var(--foreground-soft));
+  transition:
+    color var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard);
+}
+
+.rank-board__toggle:hover {
+  background-color: hsl(var(--surface-sunken));
+  color: hsl(var(--accent-strong));
+}
+
+.rank-board__skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1rem 0.375rem;
+}
+.rank-board__skeleton-line {
+  display: block;
+  height: 0.875rem;
+  border-radius: var(--radius-pill);
+  background-color: hsl(var(--surface-sunken));
+  animation: rank-pulse 1.4s ease-in-out infinite;
+}
+.rank-board__skeleton-line:nth-child(2) {
+  width: 88%;
+}
+.rank-board__skeleton-line:nth-child(3) {
+  width: 72%;
+}
+@keyframes rank-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rank-board__skeleton-line {
+    animation: none;
+  }
+  .rank-row__hit {
+    transition: none;
+  }
+}
+

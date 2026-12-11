@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import type { FollowUser } from "@/api/social/social.types";
 import { FeedRow } from "@/components/layout";
+import { formatRelativeTime } from "@/lib/relative-time";
 
 /*
  * One row of a follow-graph list (Phase 2I-1).
@@ -31,10 +32,8 @@ export function followUserLabel(user: FollowUser): string {
 
 /** ISO instant -> 「关注于 YYYY/MM/DD」; a missing/odd value degrades to plain text. */
 export function formatFollowedAt(value: string | null | undefined): string | null {
-  if (!value) return null;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return `关注于 ${date.toLocaleDateString("zh-CN")}`;
+  const formatted = formatRelativeTime(value);
+  return formatted ? `关注于 ${formatted}` : null;
 }
 
 export function FollowUserRow({

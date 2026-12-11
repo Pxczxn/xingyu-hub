@@ -1,5 +1,5 @@
 import { lazy } from "react";
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useSearchParams } from "react-router-dom";
 import { AppLayout } from "@/layouts/AppLayout";
 import { AuthLayout } from "@/layouts/AuthLayout";
 import { HomePage } from "@/features/home/pages/HomePage";
@@ -126,6 +126,18 @@ const VerifyEmailPage = lazy(() =>
   })),
 );
 
+const ReportEmailChangePage = lazy(() =>
+  import("@/features/auth/pages/ReportEmailChangePage").then((module) => ({
+    default: module.ReportEmailChangePage,
+  })),
+);
+
+const ConfirmDeactivatePage = lazy(() =>
+  import("@/features/auth/pages/ConfirmDeactivatePage").then((module) => ({
+    default: module.ConfirmDeactivatePage,
+  })),
+);
+
 const ForgotPasswordPage = lazy(() =>
   import("@/features/auth/pages/ForgotPasswordPage").then((module) => ({
     default: module.ForgotPasswordPage,
@@ -156,6 +168,12 @@ const SearchPage = lazy(() =>
 
 const TopicsPage = lazy(() =>
   import("@/features/topics/pages/TopicsPage").then((module) => ({ default: module.TopicsPage })),
+);
+
+const TopicsDirectoryPage = lazy(() =>
+  import("@/features/topics/pages/TopicsDirectoryPage").then((module) => ({
+    default: module.TopicsDirectoryPage,
+  })),
 );
 
 const TopicDetailPage = lazy(() =>
@@ -200,12 +218,6 @@ const SettingsPrivacyPage = lazy(() =>
   })),
 );
 
-const SettingsSessionsPage = lazy(() =>
-  import("@/features/settings/pages/SettingsSessionsPage").then((module) => ({
-    default: module.SettingsSessionsPage,
-  })),
-);
-
 const SettingsBlocksPage = lazy(() =>
   import("@/features/settings/pages/SettingsBlocksPage").then((module) => ({
     default: module.SettingsBlocksPage,
@@ -221,6 +233,11 @@ const SettingsApiTokensPage = lazy(() =>
 const SettingsEmailPage = lazy(() =>
   import("@/features/settings/pages/SettingsEmailPage").then((module) => ({
     default: module.SettingsEmailPage,
+  })),
+);
+const SettingsPasswordPage = lazy(() =>
+  import("@/features/settings/pages/SettingsPasswordPage").then((module) => ({
+    default: module.SettingsPasswordPage,
   })),
 );
 
@@ -453,6 +470,12 @@ const GalaxyContentPage = lazy(() =>
   })),
 );
 
+const GalaxyManagePage = lazy(() =>
+  import("@/features/galaxies/pages/GalaxyManagePage").then((module) => ({
+    default: module.GalaxyManagePage,
+  })),
+);
+
 const MyGalaxiesPage = lazy(() =>
   import("@/features/galaxies/pages/MyGalaxiesPage").then((module) => ({
     default: module.MyGalaxiesPage,
@@ -595,14 +618,30 @@ const NewAppealPage = lazy(() =>
   })),
 );
 
+/*
+ * 裸 /discover → 榜单（P1 IA 收敛）。带 type 的链接（文章/动态 Tab 的形状）
+ * 仍渲染发现流本体——redirect 只收走"无参数的发现"，不收走类型切片。
+ */
+function DiscoverHomeRedirect() {
+  const [searchParams] = useSearchParams();
+  if (searchParams.get("type")) return <DiscoverPage />;
+  return <Navigate to="/rank" replace />;
+}
+
 export function AppRoutes() {
   return (
     <Routes>
       <Route element={<AppLayout />}>
         <Route path="/" element={<HomePage />} />
-        <Route path="/discover" element={<DiscoverPage />} />
+        {/*
+         * 2026-12-08 P1 IA 收敛：裸 /discover 不再是一级落点（无高亮 Tab 的
+         * 混合流，与文章 Tab 高度重复），redirect 到榜单页。带 type 的 deep
+         * link（文章/动态 Tab 的链接形状）仍渲染发现流本体。
+         */}
+        <Route path="/discover" element={<DiscoverHomeRedirect />} />
         <Route path="/search" element={<SearchPage />} />
-        <Route path="/topics" element={<TopicsPage />} />
+        <Route path="/rank" element={<TopicsPage />} />
+        <Route path="/topics" element={<TopicsDirectoryPage />} />
         <Route path="/topics/:slug" element={<TopicDetailPage />} />
         {/* Phase 2K-1: /creators is a PURE FRONT-END AGGREGATION page — there is
             no /api/v1/creators endpoint. It fans out to /topics +
@@ -653,6 +692,14 @@ export function AppRoutes() {
         <Route path="/galaxies/:slug" element={<GalaxyDetailPage />} />
         <Route path="/galaxies/:slug/members" element={<GalaxyMembersPage />} />
         <Route path="/galaxies/:slug/content" element={<GalaxyContentPage />} />
+        <Route
+          path="/galaxies/:slug/manage"
+          element={
+            <RequireAuth>
+              <GalaxyManagePage />
+            </RequireAuth>
+          }
+        />
         {/* Phase 3I: 我加入的星系. Same `GET /me/galaxies` call GalaxyShell
             already makes for its join-button state, promoted to a page — the
             public square cannot answer "which ones did I join" because
@@ -1001,7 +1048,13 @@ export function AppRoutes() {
         >
           <Route path="/settings/profile" element={<SettingsProfilePage />} />
           <Route path="/settings/privacy" element={<SettingsPrivacyPage />} />
-          <Route path="/settings/sessions" element={<SettingsSessionsPage />} />
+          {/*
+            2026-11-28：阅读偏好并入「资料」、登录会话并入「隐私」。旧地址保留为
+            重定向而非删除 —— 已发出的链接/书签不能变成 404。放在 RequireAuth 组内，
+            guest 访问仍带正确的 returnTo。
+          */}
+          <Route path="/settings/reading" element={<Navigate to="/settings/profile" replace />} />
+          <Route path="/settings/sessions" element={<Navigate to="/settings/privacy" replace />} />
           <Route path="/settings/blocks" element={<SettingsBlocksPage />} />
           <Route path="/settings/api-tokens" element={<SettingsApiTokensPage />} />
           {/* Phase 3H: account security + data sovereignty. All real
@@ -1009,6 +1062,7 @@ export function AppRoutes() {
               deactivation). The re-auth grant lives OUTSIDE this group — see
               the comment below. */}
           <Route path="/settings/security/email" element={<SettingsEmailPage />} />
+          <Route path="/settings/security/password" element={<SettingsPasswordPage />} />
           <Route path="/settings/data/export" element={<SettingsDataExportPage />} />
           <Route path="/settings/data/delete-account" element={<SettingsDeleteAccountPage />} />
         </Route>
@@ -1170,6 +1224,8 @@ export function AppRoutes() {
         />
         <Route path="/register/pending-audit" element={<PendingAuditPage />} />
         <Route path="/verify-email" element={<VerifyEmailPage />} />
+        <Route path="/report-email-change" element={<ReportEmailChangePage />} />
+        <Route path="/confirm-deactivate" element={<ConfirmDeactivatePage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/force-change-password" element={<ForceChangePasswordPage />} />

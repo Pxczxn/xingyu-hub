@@ -1,10 +1,16 @@
 import { apiRequest } from "@/api/client";
 import type {
+  CreateGalaxyApplicationPayload,
   GalaxyContent,
   GalaxyContentSubmission,
+  GalaxyCreationApplication,
+  GalaxyCreationEligibility,
+  GalaxyInvite,
+  GalaxyInviteCandidate,
   GalaxyJoinRequest,
   GalaxyMember,
   GalaxySummary,
+  UpdateGalaxyPayload,
 } from "./galaxies.types";
 
 export const galaxiesApi = {
@@ -75,4 +81,138 @@ export const galaxiesApi = {
     apiRequest<GalaxyContentSubmission[]>(
       `/api/v1/galaxies/${encodeURIComponent(slug)}/content-submissions/mine?limit=${encodeURIComponent(limit)}`,
     ),
+
+  /* 星系自治管理（OWNER / ADMIN） */
+
+  update: (slug: string, payload: UpdateGalaxyPayload): Promise<GalaxySummary> =>
+    apiRequest<GalaxySummary>(`/api/v1/galaxies/${encodeURIComponent(slug)}`, {
+      method: "PATCH",
+      body: payload,
+    }),
+
+  listJoinRequests: (slug: string, limit = 50): Promise<GalaxyJoinRequest[]> =>
+    apiRequest<GalaxyJoinRequest[]>(
+      `/api/v1/galaxies/${encodeURIComponent(slug)}/join-requests?limit=${encodeURIComponent(limit)}`,
+    ),
+
+  approveJoinRequest: (slug: string, requestId: string): Promise<void> =>
+    apiRequest<void>(
+      `/api/v1/galaxies/${encodeURIComponent(slug)}/join-requests/${encodeURIComponent(requestId)}/approve`,
+      { method: "POST" },
+    ),
+
+  rejectJoinRequest: (slug: string, requestId: string, reason?: string): Promise<void> =>
+    apiRequest<void>(
+      `/api/v1/galaxies/${encodeURIComponent(slug)}/join-requests/${encodeURIComponent(requestId)}/reject`,
+      { method: "POST", body: reason === undefined ? {} : { reason } },
+    ),
+
+  listContentSubmissions: (slug: string, limit = 50): Promise<GalaxyContentSubmission[]> =>
+    apiRequest<GalaxyContentSubmission[]>(
+      `/api/v1/galaxies/${encodeURIComponent(slug)}/content-submissions?limit=${encodeURIComponent(limit)}`,
+    ),
+
+  approveContentSubmission: (slug: string, submissionId: string): Promise<void> =>
+    apiRequest<void>(
+      `/api/v1/galaxies/${encodeURIComponent(slug)}/content-submissions/${encodeURIComponent(submissionId)}/approve`,
+      { method: "POST" },
+    ),
+
+  rejectContentSubmission: (slug: string, submissionId: string, reason: string): Promise<void> =>
+    apiRequest<void>(
+      `/api/v1/galaxies/${encodeURIComponent(slug)}/content-submissions/${encodeURIComponent(submissionId)}/reject`,
+      { method: "POST", body: { reason } },
+    ),
+
+  setContentPinned: (slug: string, contentId: string, pinned: boolean): Promise<GalaxyContent> =>
+    apiRequest<GalaxyContent>(
+      `/api/v1/galaxies/${encodeURIComponent(slug)}/content/${encodeURIComponent(contentId)}`,
+      { method: "PATCH", body: { pinned } },
+    ),
+
+  removeContent: (slug: string, contentId: string): Promise<void> =>
+    apiRequest<void>(
+      `/api/v1/galaxies/${encodeURIComponent(slug)}/content/${encodeURIComponent(contentId)}`,
+      { method: "DELETE" },
+    ),
+
+  /* 成员治理 */
+
+  updateMemberRole: (slug: string, userId: string, role: "ADMIN" | "MEMBER"): Promise<void> =>
+    apiRequest<void>(
+      `/api/v1/galaxies/${encodeURIComponent(slug)}/members/${encodeURIComponent(userId)}/role`,
+      { method: "PATCH", body: { role } },
+    ),
+
+  removeMember: (slug: string, userId: string): Promise<void> =>
+    apiRequest<void>(
+      `/api/v1/galaxies/${encodeURIComponent(slug)}/members/${encodeURIComponent(userId)}`,
+      { method: "DELETE" },
+    ),
+
+  transferOwner: (slug: string, userId: string): Promise<void> =>
+    apiRequest<void>(`/api/v1/galaxies/${encodeURIComponent(slug)}/transfer-owner`, {
+      method: "POST",
+      body: { userId },
+    }),
+
+  /* 主动邀请（站内定向邀请） */
+
+  searchInviteCandidates: (
+    slug: string,
+    query: string,
+    limit = 10,
+  ): Promise<GalaxyInviteCandidate[]> =>
+    apiRequest<GalaxyInviteCandidate[]>(
+      `/api/v1/galaxies/${encodeURIComponent(slug)}/invite-candidates?q=${encodeURIComponent(query)}&limit=${encodeURIComponent(limit)}`,
+    ),
+
+  listInvites: (slug: string, limit = 50): Promise<GalaxyInvite[]> =>
+    apiRequest<GalaxyInvite[]>(
+      `/api/v1/galaxies/${encodeURIComponent(slug)}/invites?limit=${encodeURIComponent(limit)}`,
+    ),
+
+  createInvite: (slug: string, payload: { username: string; note?: string }): Promise<GalaxyInvite> =>
+    apiRequest<GalaxyInvite>(`/api/v1/galaxies/${encodeURIComponent(slug)}/invites`, {
+      method: "POST",
+      body: payload,
+    }),
+
+  revokeInvite: (slug: string, inviteId: string): Promise<void> =>
+    apiRequest<void>(
+      `/api/v1/galaxies/${encodeURIComponent(slug)}/invites/${encodeURIComponent(inviteId)}`,
+      { method: "DELETE" },
+    ),
+
+  listMyPendingInvites: (limit = 20): Promise<GalaxyInvite[]> =>
+    apiRequest<GalaxyInvite[]>(`/api/v1/me/galaxy-invites?limit=${encodeURIComponent(limit)}`),
+
+  acceptInvite: (inviteId: string): Promise<GalaxySummary> =>
+    apiRequest<GalaxySummary>(
+      `/api/v1/me/galaxy-invites/${encodeURIComponent(inviteId)}/accept`,
+      { method: "POST" },
+    ),
+
+  declineInvite: (inviteId: string): Promise<void> =>
+    apiRequest<void>(`/api/v1/me/galaxy-invites/${encodeURIComponent(inviteId)}/decline`, {
+      method: "POST",
+    }),
+
+  /* 社区建系申请 */
+
+  getCreationEligibility: (): Promise<GalaxyCreationEligibility> =>
+    apiRequest<GalaxyCreationEligibility>("/api/v1/me/galaxy-applications/eligibility"),
+
+  listMyCreationApplications: (limit = 20): Promise<GalaxyCreationApplication[]> =>
+    apiRequest<GalaxyCreationApplication[]>(
+      `/api/v1/me/galaxy-applications?limit=${encodeURIComponent(limit)}`,
+    ),
+
+  submitCreationApplication: (
+    payload: CreateGalaxyApplicationPayload,
+  ): Promise<GalaxyCreationApplication> =>
+    apiRequest<GalaxyCreationApplication>("/api/v1/me/galaxy-applications", {
+      method: "POST",
+      body: payload,
+    }),
 };

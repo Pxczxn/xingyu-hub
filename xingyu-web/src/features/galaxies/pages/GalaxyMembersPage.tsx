@@ -1,11 +1,21 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Search } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ApiError } from "@/api/client";
 import { galaxiesApi } from "@/api/galaxies/galaxies.api";
 import type { GalaxyMember } from "@/api/galaxies/galaxies.types";
 import { ArchetypeFrame, FeedRow } from "@/components/layout";
 import { PageState } from "@/components/shared/PageState";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { formatJoinedAt, galaxyMemberRoleLabel } from "../galaxy-labels";
 import { GalaxyShell } from "../GalaxyShell";
 
@@ -28,7 +38,9 @@ function isNotFound(err: unknown): boolean {
 export function GalaxyMembersPage() {
   return (
     <GalaxyShell activeTab="members">
-      {(galaxy) => <GalaxyMembers slug={galaxy.slug} />}
+      {(galaxy, { refresh }) => (
+        <GalaxyMembers slug={galaxy.slug} myRole={galaxy.myRole} onGalaxyChanged={refresh} />
+      )}
     </GalaxyShell>
   );
 }
@@ -50,8 +62,22 @@ function joinedAtMs(value: string | null | undefined): number {
   return Number.isNaN(ms) ? 0 : ms;
 }
 
-function GalaxyMembers({ slug }: { slug: string }) {
+function GalaxyMembers({
+  slug,
+  myRole,
+  onGalaxyChanged,
+}: {
+  slug: string;
+  myRole?: string | null;
+  onGalaxyChanged: () => void;
+}) {
   const [state, setState] = useState<LoadState>({ kind: "loading" });
+  const [roleFilter, setRoleFilter] = useState<"ALL" | "MANAGER" | "MEMBER">("ALL");
+  const [keyword, setKeyword] = useState("");
+  const [actionPendingId, setActionPendingId] = useState<string | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState<GalaxyMember | null>(null);
+  const [confirmTransfer, setConfirmTransfer] = useState<GalaxyMember | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   /* Bumping the key replays the load effect — the retry mechanism for the
      error branch below. The effect keeps its per-run `active` guard. */
   const [reloadKey, setReloadKey] = useState(0);
@@ -73,6 +99,24 @@ function GalaxyMembers({ slug }: { slug: string }) {
     };
   }, [slug, reloadKey]);
 
+  const members = state.kind === "ready" ? state.members : [];
+  const managers = managerCount(members);
+  const latest = [...members].sort((a, b) => joinedAtMs(b.joinedAt) - joinedAtMs(a.joinedAt))[0];
+
+  const visibleMembers = useMemo(() => {
+    const trimmed = keyword.trim().toLowerCase();
+    return members.filter((member) => {
+      const role = (member.role ?? "").trim().toUpperCase();
+      const isManager = role === "OWNER" || role === "ADMIN";
+      if (roleFilter === "MANAGER" && !isManager) return false;
+      if (roleFilter === "MEMBER" && isManager) return false;
+      if (!trimmed) return true;
+      const name = (member.displayName ?? "").toLowerCase();
+      const username = (member.username ?? "").toLowerCase();
+      return name.includes(trimmed) || username.includes(trimmed);
+    });
+  }, [members, roleFilter, keyword]);
+
   if (state.kind === "loading") return <PageState kind="loading" />;
   if (state.kind === "error") {
     return (
@@ -86,10 +130,6 @@ function GalaxyMembers({ slug }: { slug: string }) {
       </div>
     );
   }
-
-  const { members } = state;
-  const managers = managerCount(members);
-  const latest = [...members].sort((a, b) => joinedAtMs(b.joinedAt) - joinedAtMs(a.joinedAt))[0];
 
   /*
    * SK3 控制台 · H 壳 / D 紧 / R 齐（A §3 的 GalaxyMembers 行）。
@@ -109,54 +149,131 @@ function GalaxyMembers({ slug }: { slug: string }) {
    * 量化带的三个数字全部可由本页已取回的 `members` 复核（总数 / 管理者数 /
    * 最近加入），不新增请求，也不编造后端没有的「活跃度」类指标。
    */
+  const actorRole = (myRole ?? "").trim().toUpperCase();
+  const isOwner = actorRole === "OWNER";
+  const isAdmin = actorRole === "ADMIN";
+
+  async function handleRoleChange(member: GalaxyMember, nextRole: "ADMIN" | "MEMBER") {
+    setActionPendingId(member.userId);
+    setActionError(null);
+    try {
+      await galaxiesApi.updateMemberRole(slug, member.userId, nextRole);
+      setReloadKey((k) => k + 1);
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.problem.detail : "操作失败，请稍后重试。");
+    } finally {
+      setActionPendingId(null);
+    }
+  }
+
+  async function handleConfirmRemove() {
+    if (!confirmRemove) return;
+    setActionPendingId(confirmRemove.userId);
+    setActionError(null);
+    try {
+      await galaxiesApi.removeMember(slug, confirmRemove.userId);
+      setConfirmRemove(null);
+      setReloadKey((k) => k + 1);
+      onGalaxyChanged();
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.problem.detail : "移出失败，请稍后重试。");
+    } finally {
+      setActionPendingId(null);
+    }
+  }
+
+  async function handleConfirmTransfer() {
+    if (!confirmTransfer) return;
+    setActionPendingId(confirmTransfer.userId);
+    setActionError(null);
+    try {
+      await galaxiesApi.transferOwner(slug, confirmTransfer.userId);
+      setConfirmTransfer(null);
+      setReloadKey((k) => k + 1);
+      onGalaxyChanged();
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.problem.detail : "转让失败，请稍后重试。");
+    } finally {
+      setActionPendingId(null);
+    }
+  }
+
   return (
     <ArchetypeFrame skeleton="SK3" header="shell" density="compact">
-      <section aria-labelledby="galaxy-members-summary">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
-          <h2 id="galaxy-members-summary" className="section-heading">
-            成员概览
-          </h2>
-          <p className="text-meta tabular-nums text-muted-foreground">
-            共 {members.length} 位公开成员
-          </p>
-        </div>
-        <dl className="mt-4 grid gap-4 rounded-card border border-border/70 bg-card p-4 sm:grid-cols-3">
-          <div>
-            <dt className="text-caption text-muted-foreground">公开成员</dt>
-            <dd className="mt-1 text-title font-semibold tabular-nums text-primary">
-              {members.length}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-caption text-muted-foreground">管理者</dt>
-            <dd className="mt-1 text-title font-semibold tabular-nums text-primary">{managers}</dd>
-          </div>
-          <div>
-            <dt className="text-caption text-muted-foreground">最近加入</dt>
-            <dd className="mt-1 text-meta text-foreground-soft">
-              {latest ? formatJoinedAt(latest.joinedAt) : "暂无记录"}
-            </dd>
-          </div>
-        </dl>
-      </section>
-
+      {actionError ? (
+        <p role="alert" className="text-sm text-destructive">
+          {actionError}
+        </p>
+      ) : null}
       <section aria-labelledby="galaxy-members-roster">
-        <h2 id="galaxy-members-roster" className="section-heading mb-2">
-          名册
-        </h2>
+        <div className="mb-3 flex flex-col gap-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <h2 id="galaxy-members-roster" className="section-heading">
+              名册
+            </h2>
+            <p className="text-meta tabular-nums text-muted-foreground">
+              共 {members.length} 位成员 · {managers} 位管理者
+              {latest ? ` · 最近加入 ${formatJoinedAt(latest.joinedAt)}` : ""}
+            </p>
+          </div>
+          {members.length > 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                {(
+                  [
+                    { key: "ALL", label: "全部" },
+                    { key: "MANAGER", label: "管理者" },
+                    { key: "MEMBER", label: "成员" },
+                  ] as const
+                ).map((item) => (
+                  <Button
+                    key={item.key}
+                    type="button"
+                    size="sm"
+                    variant={roleFilter === item.key ? "default" : "outline"}
+                    className="rounded-full"
+                    onClick={() => setRoleFilter(item.key)}
+                  >
+                    {item.label}
+                  </Button>
+                ))}
+              </div>
+              <label className="relative block w-full sm:w-56">
+                <span className="sr-only">搜索成员</span>
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/70"
+                  aria-hidden
+                />
+                <input
+                  type="search"
+                  value={keyword}
+                  onChange={(event) => setKeyword(event.target.value)}
+                  placeholder="搜索成员"
+                  aria-label="搜索成员"
+                  className="focus-ring h-8 w-full rounded-lg border border-input bg-card pl-8 pr-3 text-sm text-foreground transition-colors placeholder:text-muted-foreground/70 focus-visible:border-accent-line"
+                />
+              </label>
+            </div>
+          ) : null}
+        </div>
         {members.length === 0 ? (
           <PageState kind="empty" title="暂无公开成员" description="成员加入后会显示在这里。" />
+        ) : visibleMembers.length === 0 ? (
+          <PageState kind="empty" title="没有匹配的成员" description="换个关键词或筛选条件试试。" />
         ) : (
-          <ul className="flex flex-col">
-            {members.map((member) => {
+          <ul className="flex flex-col rounded-card border border-border/70 bg-card px-4 sm:px-5">
+            {visibleMembers.map((member) => {
               const name = member.displayName || member.username;
               return (
                 <FeedRow
                   key={member.userId}
                   lead={
-                    <span className="grid h-10 w-10 place-items-center rounded-full bg-surface-sunken text-sm font-semibold text-foreground">
-                      {name.trim().charAt(0).toUpperCase()}
-                    </span>
+                    <Avatar className="h-10 w-10">
+                      {member.avatar ? <AvatarImage src={member.avatar} alt={name} /> : null}
+                      <AvatarFallback className="bg-surface-sunken text-sm font-semibold text-foreground">
+                        {name.trim().charAt(0).toUpperCase()}
+                      </AvatarFallback>
+                    </Avatar>
                   }
                   meta={
                     <time dateTime={member.joinedAt ?? undefined} className="tabular-nums">
@@ -178,12 +295,123 @@ function GalaxyMembers({ slug }: { slug: string }) {
                   <span className="mt-1 inline-flex rounded-full bg-surface-sunken px-2 py-0.5 text-caption text-muted-foreground">
                     {galaxyMemberRoleLabel(member.role)}
                   </span>
+                  {(() => {
+                    const targetRole = (member.role ?? "").trim().toUpperCase();
+                    const canToggleAdmin = isOwner && targetRole !== "OWNER";
+                    const canTransfer = isOwner && targetRole !== "OWNER";
+                    const canRemove =
+                      (isOwner && targetRole !== "OWNER") || (isAdmin && targetRole === "MEMBER");
+                    if (!canToggleAdmin && !canTransfer && !canRemove) return null;
+                    return (
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        {canToggleAdmin ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={actionPendingId === member.userId}
+                            onClick={() =>
+                              void handleRoleChange(
+                                member,
+                                targetRole === "ADMIN" ? "MEMBER" : "ADMIN",
+                              )
+                            }
+                          >
+                            {targetRole === "ADMIN" ? "取消管理员" : "设为管理员"}
+                          </Button>
+                        ) : null}
+                        {canTransfer ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={actionPendingId === member.userId}
+                            onClick={() => setConfirmTransfer(member)}
+                          >
+                            转让星主
+                          </Button>
+                        ) : null}
+                        {canRemove ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={actionPendingId === member.userId}
+                            onClick={() => setConfirmRemove(member)}
+                          >
+                            移出
+                          </Button>
+                        ) : null}
+                      </div>
+                    );
+                  })()}
                 </FeedRow>
               );
             })}
           </ul>
         )}
       </section>
+
+      <Dialog open={confirmRemove !== null} onOpenChange={(open) => !open && setConfirmRemove(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>移出成员</DialogTitle>
+            <DialogDescription>
+              确定要将 {confirmRemove?.displayName || confirmRemove?.username} 移出该星系吗？
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setConfirmRemove(null)}
+              disabled={actionPendingId !== null}
+            >
+              取消
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => void handleConfirmRemove()}
+              disabled={actionPendingId !== null}
+            >
+              确认移出
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={confirmTransfer !== null}
+        onOpenChange={(open) => !open && setConfirmTransfer(null)}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>转让星主</DialogTitle>
+            <DialogDescription>
+              确定要将星主身份转让给 {confirmTransfer?.displayName || confirmTransfer?.username} 吗？转让后你将变为管理员。
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setConfirmTransfer(null)}
+              disabled={actionPendingId !== null}
+            >
+              取消
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => void handleConfirmTransfer()}
+              disabled={actionPendingId !== null}
+            >
+              确认转让
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </ArchetypeFrame>
   );
 }

@@ -99,7 +99,7 @@ describe("SubmissionDetailPage — content", () => {
     renderPage();
     expect(await screen.findByRole("heading", { name: "我的投稿" })).toBeInTheDocument();
     expect(screen.getByTestId("submission-status")).toHaveTextContent("待审核");
-    expect(screen.getByText(/2026-09-20T10:00:00Z/)).toBeInTheDocument();
+    expect(screen.getByText("2026/09/20")).toBeInTheDocument();
   });
 
   it("falls back for a null title", async () => {

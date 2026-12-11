@@ -1,25 +1,26 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { Heart, MessageSquare } from "lucide-react";
 import { momentsApi } from "@/api/moments/moments.api";
 import { FEED_LIMIT, momentAuthorLabel, type MomentView } from "@/api/moments/moments.types";
 import { interactionsApi } from "@/api/interactions/interactions.api";
 import { ApiError } from "@/api/client";
 import { ArchetypeFrame, FeedRow } from "@/components/layout";
-import { PageMasthead } from "@/components/shared/PageMasthead";
 import { PageState } from "@/components/shared/PageState";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/auth.store";
 import { buildLoginPath } from "@/features/auth/login-return-path";
 import { cn } from "@/lib/cn";
 import { formatDateTime, formatRelativeTime } from "@/lib/relative-time";
-import { MOMENT_MEASURE } from "@/features/moments/moment-measure";
+import { renderLinkifiedText } from "@/lib/linkify";
+import { underlineTabClassName, underlineTabListClassName } from "@/components/ui/underline-tabs";
+import "@/features/discover/discover.css";
+import { MomentDetailPanel } from "@/features/moments/components/MomentDetailPanel";
 
 type LoadState = "loading" | "error" | "ready";
 
 export function MomentsPage() {
   const { isAuthenticated } = useAuth();
-  const navigate = useNavigate();
   const location = useLocation();
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [items, setItems] = useState<MomentView[]>([]);
@@ -33,6 +34,13 @@ export function MomentsPage() {
   /* Bumping the key replays the load effect — the retry mechanism for the
      error branch below. The effect keeps its per-run `active` guard. */
   const [reloadKey, setReloadKey] = useState(0);
+  /*
+   * 分栏阅读的选中态（2026-12-08，用户："左右分栏，左边就是目前的，右边就是
+   * 单独显示星友点击的动态，然后下面是评论"）。null = 右栏显示占位卡。
+   * 深链 /moments/:id 仍由 MomentDetailPage 承担（那页有所有者的编辑/删除）。
+   */
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [mode, setMode] = useState<"latest" | "hot">("latest");
 
   useEffect(() => {
     let active = true;
@@ -42,6 +50,14 @@ export function MomentsPage() {
       .then((data) => {
         if (!active) return;
         setItems(data);
+        if (
+          data.length > 0 &&
+          typeof window !== "undefined" &&
+          typeof window.matchMedia === "function" &&
+          window.matchMedia("(min-width: 1024px)").matches
+        ) {
+          setSelectedId((prev) => prev ?? data[0].id);
+        }
         setLoadState("ready");
       })
       .catch(() => {
@@ -56,7 +72,7 @@ export function MomentsPage() {
     event.preventDefault();
     const trimmed = body.trim();
     if (!trimmed) {
-      setBodyError("请填写动态正文");
+      setBodyError("请填写此刻正文");
       return;
     }
     if (pendingRef.current) return;
@@ -65,9 +81,19 @@ export function MomentsPage() {
     setCreateError(null);
     try {
       const created = await momentsApi.create({ body: trimmed });
-      navigate(`/moments/${created.id}`);
+      /*
+       * 分栏阅读：发布成功后不再跳详情页，右栏直接展开新动态；feed 静默刷新
+       * （不置 loading，composer 保持可用）把新动态带上顶部。
+       */
+      setBody("");
+      setSelectedId(created.id);
+      momentsApi
+        .list(FEED_LIMIT)
+        .then((data) => setItems(data))
+        .catch(() => undefined);
     } catch (error) {
       setCreateError(error instanceof ApiError ? error.problem.detail : "发布失败，请稍后重试。");
+    } finally {
       pendingRef.current = false;
     }
   }
@@ -108,56 +134,94 @@ export function MomentsPage() {
     }
   }
 
-  if (loadState === "loading") return <PageState kind="loading" />;
-  if (loadState === "error") {
-    return (
-      <div className="section-gap">
-        <PageState kind="error" />
-        <div className="text-center">
-          <Button variant="outline" onClick={() => setReloadKey((key) => key + 1)}>
-            重新加载
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
   const loginHref = buildLoginPath(`${location.pathname}${location.search}`);
 
   /*
-   * SK2 画廊 · H 线 / D 紧 / R 齐（A §3 的 /moments 行）。
+   * SK2 画廊 · H 线 / D 紧 / R 齐（A §3 的 /moments 行）——2026-12-08 回归发现家族。
    *
-   *   skeleton="SK2"    → 画廊原型；本页不传 `rail`，`SOLO.SK2` 生效 —— 只有一列。
-   *   header="line"     → H=线：`PageMasthead`（无面 masthead）。标题保持「动态」
-   *                       而不是「动态广场」：路由测试与用户习惯都依赖这个短标题。
-   *   density="compact" → D=紧：条目是**发丝线行**（`FeedRow`），没有逐项卡面。
-   *                       这是与同为 SK2 的 `GalaxyListPage` / `EventsPage` 的区分手段：
-   *                       那两页一个「幅」一个「紧」，本页走「线」+「紧」，首屏第一块
-   *                       是页头而不是横幅或格子。
-   *   R=齐             → 没有侧轨、没有偏移块：页头、发布框、行流、页脚说明共用同一条
-   *                       左缘与同一最大宽度（`MOMENT_MEASURE`，与详情页同一个常量）。
+   * 此前本页是裸 `ArchetypeFrame` + 可见的 `PageMasthead`（eyebrow MOMENTS），
+   * 而发现 Tab 行把它列为第五个分类 Tab —— 结果点「动态」会从共享页首（吸顶
+   * Tab 栏）跳进一个完全不同的页头，用户问："动态单独拎出来，直接脱离这里了？"
+   * 系列广场、创作者页早就定下了家族模式：`DiscoverFrame`（sr-only h1 + 吸顶
+   * Tab）套 `ArchetypeFrame`。本页照做：
    *
-   * 栏宽仍然锁 `MOMENT_MEASURE`（46rem）：不锁的话 1200px 的 shell 会把 15px 正文
-   * 拉成每行 ~80 个汉字，而详情页是 ~47 —— 点进再退回会重新折行（见
-   * `moment-measure.ts`）。它挂在 frame 的 `className` 上，于是整页只有一个宽度定义。
+   *   页头      → `DiscoverFrame` 提供（sr-only 标题，视觉首块是 Tab 栏）；
+   *   「我的动态」→ 挪进 `actions` 槽（Tab 行右端，与创作者页筛选条同位）；
+   *   skeleton="SK2" / density="compact" / MOMENT_MEASURE 不变 —— 发布 dock 与
+   *   发丝线行流原样保留，栏宽仍锁 46rem（`moment-measure.ts` 的理由不变）。
    *
-   * 原来那一栏「关于动态」从侧轨回到内容流末尾：R=齐 的定义就是「全部区块与内容列
-   * 同宽同边」，保留一条 sticky 侧轨会同时违反它和 A §2 的四元组判定。
+   * loading / error 不再整页 early-return：壳常驻，Tab 栏在加载中也钉在原位。
    */
+  const displayedItems =
+    mode === "hot"
+      ? [...items].sort(
+          (a, b) =>
+            (b.likeCount ?? 0) * 2 +
+            (b.commentCount ?? 0) -
+            ((a.likeCount ?? 0) * 2 + (a.commentCount ?? 0)),
+        )
+      : items;
+
   return (
-    <ArchetypeFrame
-      skeleton="SK2"
-      header="line"
-      density="compact"
-      className={MOMENT_MEASURE}
-      headerSlot={
-        <PageMasthead
-          eyebrow="MOMENTS"
-          title="动态"
-          description="分享此刻的想法，也看看社区正在发生什么。"
-        />
-      }
-    >
+    <div className="relative mx-auto -mt-6 w-full text-primary md:-mt-8">
+      <div className="sr-only">
+        <h1>此刻</h1>
+        <p>分享此刻的想法，也看看社区正在发生什么。</p>
+      </div>
+      <div className="discover-tabs-bar">
+        <div className="relative">
+          <div role="tablist" aria-label="此刻视图" className={underlineTabListClassName}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "latest"}
+              onClick={() => setMode("latest")}
+              className={underlineTabClassName(mode === "latest")}
+            >
+              此刻
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "hot"}
+              onClick={() => setMode("hot")}
+              className={underlineTabClassName(mode === "hot")}
+            >
+              热议
+            </button>
+          </div>
+          {isAuthenticated ? (
+            <div className="mt-3 flex items-center lg:absolute lg:right-0 lg:top-0 lg:mt-0 lg:py-2">
+              <Link
+                to="/me/moments"
+                className="focus-ring inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-caption font-medium text-foreground-soft transition-colors hover:border-accent-line hover:text-accent-strong"
+              >
+                我的此刻
+              </Link>
+            </div>
+          ) : null}
+        </div>
+      </div>
+      <div className="mt-6">
+      <ArchetypeFrame
+        skeleton="SK2"
+        header="shell"
+        density="compact"
+      >
+        {loadState === "loading" && <PageState kind="loading" />}
+        {loadState === "error" && (
+          <div className="section-gap">
+            <PageState kind="error" />
+            <div className="text-center">
+              <Button variant="outline" onClick={() => setReloadKey((key) => key + 1)}>
+                重新加载
+              </Button>
+            </div>
+          </div>
+        )}
+        {loadState === "ready" && (
+          <div className="grid gap-8 lg:grid-cols-[minmax(0,1.35fr)_minmax(340px,1fr)] lg:items-start">
+            <div className="flex min-w-0 flex-col gap-8">
       {isAuthenticated ? (
         /*
           Publish dock (P1), tightened in batch 07.
@@ -180,45 +244,43 @@ export function MomentsPage() {
          */
         <form
           onSubmit={(event) => void onCreate(event)}
-          className="rounded-card border border-border/70 bg-surface-sunken/40 p-4"
+          className="overflow-hidden rounded-card border border-border bg-card shadow-card transition-colors focus-within:border-accent-line"
         >
-          <div className="flex flex-col gap-3">
-            <label className="block">
-              <span className="sr-only">动态正文</span>
-              <textarea
-                name="body"
-                value={body}
-                onChange={(event) => setBody(event.target.value)}
-                placeholder="分享此刻的想法…"
-                className="focus-ring min-h-20 w-full resize-y rounded-lg border border-input bg-card/70 p-3 text-card text-foreground transition-colors placeholder:text-muted-foreground/70 focus-visible:bg-card"
-              />
-            </label>
+          <label className="block">
+            <span className="sr-only">此刻正文</span>
+            <textarea
+              name="body"
+              value={body}
+              onChange={(event) => setBody(event.target.value)}
+              placeholder="分享此刻的想法…"
+              className="min-h-24 w-full resize-none border-0 bg-transparent px-4 pt-3.5 pb-2 text-card leading-relaxed text-foreground outline-none placeholder:text-muted-foreground/60"
+            />
+          </label>
 
-            {bodyError ? (
-              <p role="alert" className="text-meta text-destructive">
-                {bodyError}
-              </p>
-            ) : null}
-            {createError ? (
-              <p role="alert" className="text-meta text-destructive">
-                {createError}
-              </p>
-            ) : null}
+          {bodyError ? (
+            <p role="alert" className="px-4 pb-2 text-meta text-destructive">
+              {bodyError}
+            </p>
+          ) : null}
+          {createError ? (
+            <p role="alert" className="px-4 pb-2 text-meta text-destructive">
+              {createError}
+            </p>
+          ) : null}
 
-            <div className="flex items-center justify-between gap-3 border-t border-border/60 pt-3">
-              <span className="text-meta text-muted-foreground">
-                {body.trim().length > 0 ? `${body.trim().length} 字` : "说点什么再发布"}
-              </span>
-              <Button type="submit" size="sm">
-                发布动态
-              </Button>
-            </div>
+          <div className="flex items-center justify-between gap-3 border-t border-border/60 bg-surface-sunken/40 px-4 py-2.5">
+            <span className="text-caption tabular-nums text-muted-foreground">
+              {body.trim().length > 0 ? `${body.trim().length} 字` : null}
+            </span>
+            <Button type="submit" size="sm" className="rounded-full px-4">
+              发布此刻
+            </Button>
           </div>
         </form>
       ) : (
         <p className="text-meta text-muted-foreground">
           <Link to="/login?returnTo=%2Fmoments" className="text-accent-strong hover:underline">
-            发布动态
+            发布此刻
           </Link>
           需要先登录。
         </p>
@@ -227,7 +289,7 @@ export function MomentsPage() {
       {items.length === 0 ? (
         <PageState
           kind="empty"
-          title="暂时还没有动态"
+          title="暂时还没有此刻"
           className="p-4 [&>svg]:mb-2 [&>svg]:h-12"
         />
       ) : (
@@ -237,17 +299,26 @@ export function MomentsPage() {
           行制交给 `FeedRow`（发丝线分隔、无卡面、无逐项 padding 边框），页面只
           决定行里放什么：作者与时间、正文、以及互动行。
 
-          THE ROW IS STILL NOT ONE BIG LINK（批次 07 的判据未变）：整行一个 `<Link>`
-          会让点赞按钮无处安放（按钮不能嵌在 a 里，何况一次点击会同时点赞并离开本页）。
-          所以正文块自己是一个链接，互动行是真正的按钮。
+          THE ROW IS STILL NOT ONE BIG LINK：整行一个 `<Link>` 会让点赞按钮无处
+          安放（按钮不能嵌在 a 里）。正文块是 role="link" 的可点块——分栏阅读后
+          （2026-12-08）点击不再跳详情页，而是把这条此刻选进右栏（全文 + 评论
+          就地展开）；正文里的裸 URL 由 renderLinkifiedText 变成真锚点——锚点
+          stopPropagation，点链接不会误选中。
 
           时间仍是 COARSE AGE（`3 小时前`）并把精确时刻放进 `title` —— 19 字的
           `2026/10/28 22:03:59` 是行元信息里最宽的一样东西，而没有人读它的秒数。
         */
         <ul className="flex flex-col">
-          {items.map((item) => (
+          {displayedItems.map((item) => (
             <FeedRow
               key={item.id}
+              onClick={() => setSelectedId(item.id)}
+              className={cn(
+                "cursor-pointer rounded-card border px-4 transition-colors",
+                selectedId === item.id
+                  ? "border-accent-line/70 bg-accent-soft/45 shadow-[inset_3px_0_0_0_hsl(var(--accent-strong))]"
+                  : "border-transparent hover:bg-surface-sunken/45",
+              )}
               meta={
                 <time
                   dateTime={item.createdAt}
@@ -257,105 +328,129 @@ export function MomentsPage() {
                 </time>
               }
             >
-              <Link
-                to={`/moments/${item.id}`}
-                className="focus-ring group block rounded-sm"
+              {/*
+                作者块：有 username 就指向作者主页（以前指向这条此刻自己，
+                等于一个链接两个去处）；公开流拿不到 username 时退化为纯文本。
+              */}
+              <div className="flex items-center gap-2.5">
+                <span
+                  aria-hidden="true"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-caption font-semibold text-foreground-soft ring-1 ring-border/70"
+                >
+                  {momentAuthorLabel(item).slice(0, 1).toUpperCase()}
+                </span>
+                {item.authorUsername ? (
+                  <Link
+                    to={`/u/${item.authorUsername}`}
+                    onClick={(event) => event.stopPropagation()}
+                    className="focus-ring inline-block rounded-sm"
+                  >
+                    <span className="text-meta font-medium text-foreground-soft transition-colors hover:text-accent-strong">
+                      {momentAuthorLabel(item)}
+                    </span>
+                  </Link>
+                ) : (
+                  <span className="text-meta font-medium text-foreground-soft">
+                    {momentAuthorLabel(item)}
+                  </span>
+                )}
+              </div>
+              <div
+                role="link"
+                tabIndex={0}
+                onClick={() => setSelectedId(item.id)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    setSelectedId(item.id);
+                  }
+                }}
+                className="focus-ring mt-1 block cursor-pointer rounded-sm"
               >
-                <span className="block text-meta font-medium text-foreground-soft transition-colors group-hover:text-accent-strong">
-                  {momentAuthorLabel(item)}
+                <span className="block whitespace-pre-wrap text-card leading-7 text-primary">
+                  {renderLinkifiedText(item.body)}
                 </span>
-                <span className="mt-1 block whitespace-pre-wrap text-card leading-7 text-primary">
-                  {item.body}
-                </span>
-              </Link>
+              </div>
 
               {/*
-                The action row. This is the "who may participate" line the
-                page was missing: a reader could see a moment and have no
-                way to respond to it without first opening it, and a guest
-                had no path from "I want to like this" to "here is how".
+                The action row. `liked` is nullable, and null means guest — the
+                server sends it only when a session was present. A guest
+                therefore gets a LOGIN LINK labelled with the same count.
 
-                `liked` is nullable, and null means guest — the server sends
-                it only when a session was present. A guest therefore gets a
-                LOGIN LINK labelled with the same count, which is the shape
-                HomeFeedItem already uses for its own rows, instead of a
-                disabled button with no explanation.
+                纯数字（2026-12-08，用户："把这个点赞评论的文字直接改成数字吧"）：
+                「♡ 点赞 / 评论」字样换成「♡ 0 / 💬 N」。min-w-12 兜一位数→两位数
+                的宽度跳变，状态翻转零位移。
               */}
               <div className="mt-2 flex items-center gap-4 text-meta text-muted-foreground">
                 {isAuthenticated ? (
                   <button
                     type="button"
-                    onClick={() => void toggleLike(item)}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void toggleLike(item);
+                    }}
                     disabled={pendingLikeId === item.id}
                     aria-pressed={item.liked === true}
                     aria-label={`${item.likeCount ?? 0} 次点赞`}
                     className={cn(
-                      "focus-ring inline-flex items-center gap-1.5 rounded-sm transition-colors disabled:opacity-50",
+                      "focus-ring inline-flex min-w-12 items-center gap-1.5 rounded-sm transition-colors disabled:opacity-50",
                       item.liked ? "text-accent-strong" : "hover:text-foreground",
                     )}
                   >
                     <Heart className={cn("h-4 w-4", item.liked && "fill-current")} aria-hidden />
-                    {item.likeCount != null && item.likeCount > 0 ? (
-                      <span className="tabular-nums">{item.likeCount}</span>
-                    ) : (
-                      <span>点赞</span>
-                    )}
+                    <span className="tabular-nums">{item.likeCount ?? 0}</span>
                   </button>
                 ) : (
                   <Link
                     to={loginHref}
-                    className="focus-ring inline-flex items-center gap-1.5 rounded-sm transition-colors hover:text-foreground"
+                    onClick={(event) => event.stopPropagation()}
+                    className="focus-ring inline-flex min-w-12 items-center gap-1.5 rounded-sm transition-colors hover:text-foreground"
                     aria-label={`${item.likeCount ?? 0} 次点赞，登录后可以点赞`}
                     title="登录后点赞"
                   >
                     <Heart className="h-4 w-4" aria-hidden />
-                    {item.likeCount != null && item.likeCount > 0 ? (
-                      <span className="tabular-nums">{item.likeCount}</span>
-                    ) : (
-                      <span>点赞</span>
-                    )}
+                    <span className="tabular-nums">{item.likeCount ?? 0}</span>
                   </Link>
                 )}
 
-                <Link
-                  to={`/moments/${item.id}`}
-                  className="focus-ring inline-flex items-center gap-1.5 rounded-sm transition-colors hover:text-foreground"
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setSelectedId(item.id);
+                  }}
                   aria-label={`${item.commentCount ?? 0} 条评论`}
+                  className="focus-ring inline-flex min-w-12 items-center gap-1.5 rounded-sm transition-colors hover:text-foreground"
                 >
                   <MessageSquare className="h-4 w-4" aria-hidden />
-                  {item.commentCount != null && item.commentCount > 0 ? (
-                    <span className="tabular-nums">{item.commentCount}</span>
-                  ) : (
-                    <span>评论</span>
-                  )}
-                </Link>
+                  <span className="tabular-nums">{item.commentCount ?? 0}</span>
+                </button>
               </div>
             </FeedRow>
           ))}
         </ul>
       )}
-
-      {/*
-        页脚说明（原侧轨第一块）。R=齐 之后它回到内容流末尾：动态没有草稿、
-        发布后立即公开可见、30 分钟内可编辑、删除后从广场消失 —— 这些是**关于这一页**
-        的规则，读完流之后再读到它是对的。
-      */}
-      <section aria-labelledby="moments-notes" className="border-t border-border/70 pt-5">
-        <h2 id="moments-notes" className="text-h2 text-primary">
-          关于动态
-        </h2>
-        <p className="mt-2 text-meta leading-6 text-muted-foreground">
-          动态没有草稿：发布后立即公开可见，30 分钟内可编辑；删除后将从动态广场消失。
-        </p>
-        {isAuthenticated ? (
-          <Link
-            to="/me/moments"
-            className="focus-ring mt-2 inline-block rounded-sm text-meta text-accent-strong hover:underline"
-          >
-            我的动态 ›
-          </Link>
-        ) : null}
-      </section>
-    </ArchetypeFrame>
+            </div>
+            <aside
+              className={cn(
+                "min-w-0",
+                /*
+                 * 吸顶（2026-12-09）：贴住吸顶 Tab 栏下沿，上方留 10px 呼吸缝
+                 * （用户："右列保持吸顶" → "在上方保持原来的间距" → "留10px吧"，
+                 * 从整段 mt-8 收窄到 10px）。calc = header(4rem) + Tab 行高
+                 * (2.6875rem) + 10px。max-h + 内部滚动兜「评论区长过视口」的
+                 * 动态：面板钉住时，底部评论仍然可达。
+                 */
+                "lg:sticky lg:top-[calc(var(--shell-header-height)+2.6875rem+10px)] lg:max-h-[calc(100vh-var(--shell-header-height)-2.6875rem-10px)] lg:overflow-y-auto lg:self-start",
+                selectedId ? "order-first lg:order-none" : "max-lg:hidden",
+              )}
+            >
+              <MomentDetailPanel momentId={selectedId} onMomentPatch={patchItem} />
+            </aside>
+          </div>
+        )}
+      </ArchetypeFrame>
+      </div>
+    </div>
   );
 }

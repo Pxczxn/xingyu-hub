@@ -156,7 +156,7 @@ describe("EventDetailPage — submission list", () => {
 
     const list = await screen.findByLabelText("投稿列表");
     expect(within(list).getByText("星空下的约定")).toBeInTheDocument();
-    expect(within(list).getByText("系列作品")).toBeInTheDocument();
+    expect(within(list).getByText("星册作品")).toBeInTheDocument();
     expect(within(list).getByLabelText("已通过")).toBeInTheDocument();
   });
 

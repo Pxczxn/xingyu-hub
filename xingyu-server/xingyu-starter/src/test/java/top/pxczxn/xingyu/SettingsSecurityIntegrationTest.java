@@ -83,6 +83,7 @@ class SettingsSecurityIntegrationTest {
     void tearDown() {
         // 顺序有依赖：先删挂靠在 user 上的 token / session / api_token，再删用户。
         for (String userId : userIds) {
+            jdbcTemplate.update("DELETE FROM community_user_role WHERE community_user_id = ?", userId);
             jdbcTemplate.update("DELETE FROM email_verification_token WHERE user_id = ?", userId);
             jdbcTemplate.update("DELETE FROM recent_authentication WHERE user_id = ?", userId);
             jdbcTemplate.update("DELETE FROM community_api_token WHERE user_id = ?", userId);
@@ -410,9 +411,8 @@ class SettingsSecurityIntegrationTest {
     /**
      * grant 单次消费：停用真的把 grant 标记为已消费，且已消费的 grant 无法再停用别人。
      *
-     * <p><b>断言方式的选择很关键</b>：不能靠"对同一账号再调一次看是否 403"来证明 ——
-     * 账号已停用后 {@code requireActiveSession} 会先拦成 401，测试会因为错误的理由而通过。
-     * 所以这里直接断言 grant 行的 {@code consumed_at} 非空，再用别人账号验证已消费 grant 无效。
+     * <p>24 小时内会话仍有效，所以二次请求会打到停用幂等分支，而不是 401。
+     * 单次消费靠 {@code consumed_at} 与「用同一 grant 停用别人被拒」证明。
      */
     @Test
     void deactivationGrantIsSingleUse() throws Exception {
@@ -426,13 +426,10 @@ class SettingsSecurityIntegrationTest {
         assertEquals("SUSPENDED", userStatus(alice.userId));
         assertNotNull(grantConsumedAt(alice.userId), "停用必须真的消费 grant");
 
-        // 关键：第二个请求会先被"账号已停用 -> 会话鉴权失败"拦成 401，
-        // 所以"再调一次端点看是否 403"根本证明不了 grant 的单次消费 —— 它会因为
-        // 错误的理由而通过（session 先失效）。必须直接断言 grant 行本身已被标记消费。
         mockMvc.perform(post("/api/v1/me/account/deletion-request")
                         .header("satoken", alice.token)
                         .header("X-Recent-Auth", grant))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isNoContent());
 
         // 换一个仍然活着的账号，用"同一个已被消费的 grant"无法再停用它
         Fixture victim = fixture("dsingle_victim");
@@ -476,16 +473,15 @@ class SettingsSecurityIntegrationTest {
 
         assertEquals("SUSPENDED", userStatus(alice.userId));
 
-        // 当前会话失效
+        // 24 小时内浏览器会话仍有效，便于去设置页取消停用
         mockMvc.perform(get("/api/v1/me/sessions").header("satoken", alice.token))
-                .andExpect(status().isUnauthorized());
-        // 其他设备的会话同样失效
+                .andExpect(status().isOk());
         mockMvc.perform(get("/api/v1/me/sessions").header("satoken", secondDevice))
-                .andExpect(status().isUnauthorized());
-        // 已发行的 API Token 不再能访问 Open API（本轮修的真实漏洞）
+                .andExpect(status().isOk());
+        // 已发行的 API Token 立即失效
         assertEquals(401, readOpenApi(rawApiToken, "/api/v1/open/profile").getResponse().getStatus());
-        // 无法再登录
-        mockMvc.perform(login(alice.email)).andExpect(status().isForbidden());
+        // 24 小时内仍可登录
+        mockMvc.perform(login(alice.email)).andExpect(status().isOk());
         // 内容未被删除：用户行仍在
         assertNotNull(currentEmail(alice.userId), "停用不删内容，用户行必须仍在");
         assertNotEquals(other.email, currentEmail(alice.userId));
@@ -505,6 +501,147 @@ class SettingsSecurityIntegrationTest {
                 WHERE user_id = ? AND event_type = 'ACCOUNT_DEACTIVATED'
                 """, Integer.class, alice.userId);
         assertEquals(1, events, "重复停用不得重复记账");
+    }
+
+    @Test
+    void adminDeactivationStaysActiveUntilEmailIsConfirmed() throws Exception {
+        Fixture alice = fixture("admin-deact");
+        grantAdmin(alice.userId);
+
+        MvcResult request = mockMvc.perform(post("/api/v1/me/account/deletion-request")
+                        .header("satoken", alice.token)
+                        .header("X-Recent-Auth", alice.grantId))
+                .andExpect(status().isAccepted())
+                .andReturn();
+        assertEquals("PENDING_EMAIL_CONFIRMATION", json(request).path("status").asText());
+        assertEquals("ACTIVE", userStatus(alice.userId), "点邮件前不得停用管理员");
+
+        Integer pending = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM email_verification_token
+                WHERE user_id = ? AND purpose = 'ACCOUNT_DEACTIVATION' AND consumed_at IS NULL
+                """, Integer.class, alice.userId);
+        assertEquals(1, pending, "必须签发停用确认 token");
+
+        mockMvc.perform(get("/api/v1/me/sessions").header("satoken", alice.token))
+                .andExpect(status().isOk());
+
+        String code = knownDeactivationCode(alice.userId);
+
+        mockMvc.perform(post("/api/v1/auth/account/deactivate/confirm")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"" + code + "\"}"))
+                .andExpect(status().isBadRequest());
+        assertEquals("ACTIVE", userStatus(alice.userId), "6 位码不能走公开确认");
+
+        mockMvc.perform(post("/api/v1/me/account/deactivation/confirm")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"000000\"}")
+                        .header("satoken", alice.token))
+                .andExpect(status().isBadRequest());
+        assertEquals("ACTIVE", userStatus(alice.userId), "错码不得停用");
+
+        mockMvc.perform(post("/api/v1/me/account/deactivation/confirm")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"" + code + "\"}"))
+                .andExpect(status().isUnauthorized());
+        assertEquals("ACTIVE", userStatus(alice.userId), "无会话不得用验证码停用");
+
+        mockMvc.perform(post("/api/v1/me/account/deactivation/confirm")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"" + code + "\"}")
+                        .header("satoken", alice.token))
+                .andExpect(status().isOk());
+        assertEquals("SUSPENDED", userStatus(alice.userId));
+        mockMvc.perform(get("/api/v1/me/sessions").header("satoken", alice.token))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void settingsCancelRestoresAccountWithin24Hours() throws Exception {
+        Fixture alice = fixture("d-cancel24");
+        mockMvc.perform(post("/api/v1/me/account/deletion-request")
+                        .header("satoken", alice.token)
+                        .header("X-Recent-Auth", alice.grantId))
+                .andExpect(status().isNoContent());
+        assertEquals("SUSPENDED", userStatus(alice.userId));
+
+        mockMvc.perform(post("/api/v1/me/account/deactivation/cancel")
+                        .header("satoken", alice.token))
+                .andExpect(status().isNoContent());
+        assertEquals("ACTIVE", userStatus(alice.userId));
+        mockMvc.perform(login(alice.email)).andExpect(status().isOk());
+    }
+
+    @Test
+    void loginPageCanCancelBetween24And36Hours() throws Exception {
+        Fixture alice = fixture("d-cancel36");
+        mockMvc.perform(post("/api/v1/me/account/deletion-request")
+                        .header("satoken", alice.token)
+                        .header("X-Recent-Auth", alice.grantId))
+                .andExpect(status().isNoContent());
+        jdbcTemplate.update(
+                "UPDATE community_user SET deactivated_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 25 HOUR) WHERE id = ?",
+                alice.userId);
+
+        MvcResult blocked = mockMvc.perform(login(alice.email))
+                .andExpect(status().isForbidden())
+                .andReturn();
+        assertEquals("ACCOUNT_DEACTIVATION_LOGIN_CANCEL", json(blocked).path("code").asText());
+
+        mockMvc.perform(post("/api/v1/auth/account/deactivation/cancel")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"login\":\"" + alice.email + "\",\"password\":\"" + PASSWORD + "\"}"))
+                .andExpect(status().isNoContent());
+        assertEquals("ACTIVE", userStatus(alice.userId));
+        mockMvc.perform(login(alice.email)).andExpect(status().isOk());
+    }
+
+    @Test
+    void after36HoursOnlyReactivationRequestIsAllowed() throws Exception {
+        Fixture alice = fixture("d-apply36");
+        mockMvc.perform(post("/api/v1/me/account/deletion-request")
+                        .header("satoken", alice.token)
+                        .header("X-Recent-Auth", alice.grantId))
+                .andExpect(status().isNoContent());
+        jdbcTemplate.update(
+                "UPDATE community_user SET deactivated_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 37 HOUR) WHERE id = ?",
+                alice.userId);
+
+        MvcResult blocked = mockMvc.perform(login(alice.email))
+                .andExpect(status().isForbidden())
+                .andReturn();
+        assertEquals("ACCOUNT_DEACTIVATION_APPLY", json(blocked).path("code").asText());
+
+        mockMvc.perform(post("/api/v1/auth/account/deactivation/cancel")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"login\":\"" + alice.email + "\",\"password\":\"" + PASSWORD + "\"}"))
+                .andExpect(status().isForbidden());
+
+        MvcResult applied = mockMvc.perform(post("/api/v1/auth/account/deactivation/reactivation-request")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"login\":\"" + alice.email + "\",\"password\":\"" + PASSWORD + "\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertEquals("PENDING", json(applied).path("status").asText());
+        assertEquals("SUSPENDED", userStatus(alice.userId));
+    }
+
+    private void grantAdmin(String userId) {
+        Long roleId = jdbcTemplate.queryForObject(
+                "SELECT id FROM sys_role WHERE code = 'admin' AND deleted = 0 ORDER BY id LIMIT 1",
+                Long.class);
+        jdbcTemplate.update("""
+                INSERT INTO community_user_role (id, community_user_id, role_id, created_at)
+                VALUES (?, ?, ?, NOW())
+                """, UUID.randomUUID().toString(), userId, roleId);
+    }
+
+    private String knownDeactivationCode(String userId) {
+        String known = "123456";
+        jdbcTemplate.update(
+                "UPDATE email_verification_token SET token_hash = ? WHERE user_id = ? AND purpose = 'ACCOUNT_DEACTIVATION' AND consumed_at IS NULL",
+                TokenSupport.sha256(known), userId);
+        return known;
     }
 
     // ================================================================= Session / Token 撤销
@@ -570,7 +707,9 @@ class SettingsSecurityIntegrationTest {
         String tokenId = created.path("id").asText();
         assertEquals(200, readOpenApi(raw, "/api/v1/open/profile").getResponse().getStatus());
 
-        mockMvc.perform(delete("/api/v1/me/api-tokens/" + tokenId).header("satoken", alice.token))
+        mockMvc.perform(delete("/api/v1/me/api-tokens/" + tokenId)
+                        .header("satoken", alice.token)
+                        .header("X-Recent-Auth", alice.grantId))
                 .andExpect(status().isNoContent());
 
         assertEquals(401, readOpenApi(raw, "/api/v1/open/profile").getResponse().getStatus());
@@ -584,7 +723,8 @@ class SettingsSecurityIntegrationTest {
         JsonNode bobToken = createApiToken(bob);
 
         mockMvc.perform(delete("/api/v1/me/api-tokens/" + bobToken.path("id").asText())
-                        .header("satoken", alice.token))
+                        .header("satoken", alice.token)
+                        .header("X-Recent-Auth", alice.grantId))
                 .andExpect(status().isNotFound());
 
         // bob 的 token 必须仍可用
@@ -603,6 +743,34 @@ class SettingsSecurityIntegrationTest {
         String responseBody = list.toString();
         assertTrue(!responseBody.contains(raw), "列表绝不能包含完整 token");
         assertTrue(responseBody.contains(raw.substring(0, 12)), "应只暴露 prefix");
+    }
+
+    /**
+     * 创建/撤销 API Token 要求身份再认证（2026-11-28 加固）。
+     *
+     * <p>只有登录态、没有 X-Recent-Auth 时必须被拒绝——与停用账号同级。
+     * 列表是只读的，不受此门禁影响。
+     */
+    @Test
+    void creatingAndRevokingApiTokensRequireRecentAuth() throws Exception {
+        Fixture alice = fixture("treauth");
+
+        mockMvc.perform(post("/api/v1/me/api-tokens")
+                        .header("satoken", alice.token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"probe\"}"))
+                .andExpect(status().isForbidden());
+
+        // 用 grant 可成功创建。
+        JsonNode created = createApiToken(alice);
+        String tokenId = created.path("id").asText();
+
+        // 撤销同样要求 grant。
+        mockMvc.perform(delete("/api/v1/me/api-tokens/" + tokenId).header("satoken", alice.token))
+                .andExpect(status().isForbidden());
+        // 列表仍可读。
+        mockMvc.perform(get("/api/v1/me/api-tokens").header("satoken", alice.token))
+                .andExpect(status().isOk());
     }
 
     // ================================================= EMAIL_CHANGE × email_verified_at
@@ -761,6 +929,7 @@ class SettingsSecurityIntegrationTest {
     private JsonNode createApiToken(Fixture alice) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/v1/me/api-tokens")
                         .header("satoken", alice.token)
+                        .header("X-Recent-Auth", alice.grantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"probe\",\"scopes\":[\"read:profile\"]}"))
                 .andExpect(status().isOk())
@@ -848,6 +1017,112 @@ class SettingsSecurityIntegrationTest {
                 "UPDATE email_verification_token SET token_hash = ? WHERE user_id = ? AND purpose = 'EMAIL_CHANGE' AND consumed_at IS NULL",
                 TokenSupport.sha256(known), userId);
         return known;
+    }
+
+    // ================================================= 旧邮箱告警 + 报告异常（2026-11-28）
+
+    /**
+     * 换绑申请必须向旧邮箱签发一条独立的 EMAIL_CHANGE_ALERT token。
+     *
+     * <p>这条 token 与 EMAIL_CHANGE 分离：报告入口只能冻结申请，绝不能完成换绑。
+     */
+    @Test
+    void changeEmailIssuesAlertTokenForTheOldAddress() throws Exception {
+        Fixture alice = fixture("alert-issue");
+        String newEmail = uniqueEmail("alert_new");
+
+        applyChangeEmail(alice, newEmail, 200);
+
+        JsonNode alert = jdbcTemplate.query("""
+                SELECT purpose, new_email FROM email_verification_token
+                WHERE user_id = ? AND purpose = 'EMAIL_CHANGE_ALERT' AND consumed_at IS NULL
+                """, (rs, i) -> {
+            com.fasterxml.jackson.databind.node.ObjectNode n = objectMapper.createObjectNode();
+            n.put("purpose", rs.getString("purpose"));
+            n.put("new_email", rs.getString("new_email"));
+            return n;
+        }, alice.userId).stream().findFirst().orElse(null);
+        assertNotNull(alert, "换绑申请必须向旧邮箱签发告警 token");
+        assertEquals(newEmail, alert.path("new_email").asText(),
+                "告警 token 同样绑定目标新邮箱，供报告邮件展示");
+    }
+
+    /**
+     * 报告「非本人换绑」：冻结 pending 申请 + 撤销全部会话，但邮箱不变。
+     *
+     * <p>安全边界：告警 token 只能冻结，不能改邮箱——本测试断言报告前后
+     * currentEmail 完全一致，且 EMAIL_CHANGE token 被作废、会话被撤销。
+     */
+    @Test
+    void reportingUnexpectedChangeFreezesPendingAndRevokesSessionsWithoutChangingEmail() throws Exception {
+        Fixture alice = fixture("alert-report");
+        String newEmail = uniqueEmail("alert_report_new");
+        applyChangeEmail(alice, newEmail, 200);
+        assertEquals(alice.email, currentEmail(alice.userId));
+
+        // 报告前先把「新邮箱确认 token」的 hash 换成已知明文并留存，报告后再拿它
+        // 去 verify —— 这样才能真正证明「确认链接从此失效」，而不是因为 hash 不匹配。
+        String changeRaw = "raw-change-" + UUID.randomUUID();
+        jdbcTemplate.update("""
+                UPDATE email_verification_token SET token_hash = ?
+                WHERE user_id = ? AND purpose = 'EMAIL_CHANGE' AND consumed_at IS NULL
+                """, TokenSupport.sha256(changeRaw), alice.userId);
+
+        // 把告警 token 的 hash 换成已知明文，用真实报告端点消费它。
+        String alertRaw = "raw-alert-" + UUID.randomUUID();
+        int updated = jdbcTemplate.update("""
+                UPDATE email_verification_token SET token_hash = ?
+                WHERE user_id = ? AND purpose = 'EMAIL_CHANGE_ALERT' AND consumed_at IS NULL
+                """, TokenSupport.sha256(alertRaw), alice.userId);
+        assertEquals(1, updated, "必须恰好有一条有效告警 token");
+
+        MvcResult result = mockMvc.perform(post("/api/v1/auth/email/change/report")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"" + alertRaw + "\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertEquals("FROZEN", json(result).path("status").asText());
+
+        // 邮箱没变——告警链接不授予账号控制权。
+        assertEquals(alice.email, currentEmail(alice.userId), "报告不得改变邮箱");
+        // pending 换绑被冻结：EMAIL_CHANGE token 已消费。
+        JsonNode changeToken = latestEmailChangeToken(alice.userId);
+        assertNotNull(changeToken);
+        assertFalse(changeToken.path("consumed_at").isNull(), "pending 换绑 token 必须被作废");
+        // 确认链接从此失效（用报告前留存的真实明文，此时 token 已被消费）。
+        mockMvc.perform(post("/api/v1/auth/email/verify")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"" + changeRaw + "\"}"))
+                .andExpect(status().isBadRequest());
+        // 会话被撤销：原 token 立即 401。
+        mockMvc.perform(get("/api/v1/me/profile").header("satoken", alice.token))
+                .andExpect(status().isUnauthorized());
+        // 安全事件有记录。
+        Integer events = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM auth_security_event WHERE user_id = ? AND event_type = 'EMAIL_CHANGE_REPORTED'",
+                Integer.class, alice.userId);
+        assertEquals(1, events, "必须记录 EMAIL_CHANGE_REPORTED 安全事件");
+    }
+
+    /** 报告端点的 token 是单次消费：重复点击同一告警 token 必须被拒。 */
+    @Test
+    void alertTokenIsSingleUse() throws Exception {
+        Fixture alice = fixture("alert-reuse");
+        applyChangeEmail(alice, uniqueEmail("alert_reuse_new"), 200);
+
+        String alertRaw = "raw-alert-" + UUID.randomUUID();
+        jdbcTemplate.update("""
+                UPDATE email_verification_token SET token_hash = ?
+                WHERE user_id = ? AND purpose = 'EMAIL_CHANGE_ALERT' AND consumed_at IS NULL
+                """, TokenSupport.sha256(alertRaw), alice.userId);
+
+        String body = "{\"token\":\"" + alertRaw + "\"}";
+        mockMvc.perform(post("/api/v1/auth/email/change/report")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/auth/email/change/report")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest());
     }
 
     private void insertToken(String userId, String rawToken, String purpose,

@@ -317,13 +317,13 @@ describe("home (authenticated)", () => {
         {
           id: "s1",
           objectType: "SERIES",
-          title: "无章节的系列",
+          title: "无章节的星册",
           updatedAt: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(),
         },
         {
           id: "a1",
           objectType: "ARTICLE",
-          title: "系列已消失的兜底条目",
+          title: "星册已消失的兜底条目",
           updatedAt: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(),
         },
       ],
@@ -335,7 +335,7 @@ describe("home (authenticated)", () => {
 
     renderHome();
     fireEvent.click(screen.getByRole("tab", { name: "关注" }));
-    expect(await screen.findByText("无章节的系列")).toBeInTheDocument();
+    expect(await screen.findByText("无章节的星册")).toBeInTheDocument();
 
     const strip = screen.getByRole("heading", { name: "继续阅读" }).closest("section")!;
     /*
@@ -409,8 +409,8 @@ describe("home feed rows", () => {
             cover: "/article-cover.jpg",
           },
           { id: "article-fallback", objectType: "ARTICLE", title: "文章 fallback" },
-          { id: "series-fallback", objectType: "SERIES", title: "系列 fallback" },
-          { id: "moment-fallback", objectType: "MOMENT", title: "动态 fallback" },
+          { id: "series-fallback", objectType: "SERIES", title: "星册 fallback" },
+          { id: "moment-fallback", objectType: "MOMENT", title: "此刻 fallback" },
           { id: "unknown-fallback", objectType: "UNKNOWN", title: "未知 fallback" },
         ],
       }),
@@ -429,7 +429,7 @@ describe("home feed rows", () => {
     );
     /*
      * 契约（视觉稿）：只有真实封面渲染缩略图；无封面时该列整体消失 —— 既没有
-     * 占位图，也没有系列生成封面。缩略图是可选证据，不是版式填充。
+     * 占位图，也没有星册生成封面。缩略图是可选证据，不是版式填充。
      */
     // 断言范围限定在 feed 行（article）内：报头的星空素材也是一张 <img>，
     // 但它是背景装饰、不是内容缩略图，不能算进「只有真实封面才出图」这条契约。
@@ -508,7 +508,7 @@ describe("home feed byline", () => {
           {
             id: "d1",
             objectType: "SERIES",
-            title: "一个系列",
+            title: "一个星册",
             authorName: "林深",
             updatedAt: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(),
             tags: ["设计系统"],
@@ -518,11 +518,11 @@ describe("home feed byline", () => {
     );
 
     renderHome();
-    await screen.findByText("一个系列");
+    await screen.findByText("一个星册");
 
     const byline = screen.getByTestId("feed-byline");
     // Author, one separator, type. No time, because none of it is trustworthy.
-    expect(byline.textContent).toBe("林深·系列");
+    expect(byline.textContent).toBe("林深·星册");
 
     /*
      * The type left the pill. `rounded-full bg-muted` is the shape the TOPIC tags
@@ -530,7 +530,7 @@ describe("home feed byline", () => {
      * about" in the same visual language. Now the type uses a subtle rounded badge
      * (rounded-md bg-muted/80) to differentiate from topic tags (rounded-full).
      */
-    const type = screen.getByText("系列");
+    const type = screen.getByText("星册");
     expect(type.className).not.toContain("rounded-full");
     expect(type.className).toContain("rounded-md");
     expect(type.className).toContain("bg-muted");

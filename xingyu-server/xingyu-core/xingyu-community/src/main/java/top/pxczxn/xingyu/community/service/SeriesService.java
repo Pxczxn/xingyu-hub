@@ -7,6 +7,7 @@ import top.pxczxn.xingyu.common.contract.ErrorCode;
 import top.pxczxn.xingyu.common.contract.FieldContractException;
 import top.pxczxn.xingyu.community.dto.ObjectCountRow;
 import top.pxczxn.xingyu.community.dto.PageResultView;
+import top.pxczxn.xingyu.community.dto.SeriesCategoryView;
 import top.pxczxn.xingyu.community.dto.SeriesChapterView;
 import top.pxczxn.xingyu.community.dto.PublicIdentityView;
 import top.pxczxn.xingyu.community.dto.PublicSeriesSummaryView;
@@ -56,6 +57,7 @@ public class SeriesService {
     private static final Pattern SLUG_PATTERN = Pattern.compile("^[a-z0-9-]{2,64}$");
     private static final int MAX_TITLE_LENGTH = 256;
     private static final int MAX_DESCRIPTION_LENGTH = 1024;
+    private static final int MAX_CATEGORY_LENGTH = 32;
 
     private final CreationSpaceService spaceService;
     private final SeriesMapper seriesMapper;
@@ -93,8 +95,13 @@ public class SeriesService {
                 .filter(item -> profiles.containsKey(item.getOwnerId()))
                 .toList();
         Map<String, Integer> chapterCounts = chapterCounts(visible);
+        Map<String, Integer> subscriberCounts = subscriberCounts(visible);
         return visible.stream()
-                .map(item -> toPublicSummary(item, profiles.get(item.getOwnerId()), chapterCounts.getOrDefault(item.getId(), 0)))
+                .map(item -> toPublicSummary(
+                        item,
+                        profiles.get(item.getOwnerId()),
+                        chapterCounts.getOrDefault(item.getId(), 0),
+                        subscriberCounts.getOrDefault(item.getId(), 0)))
                 .toList();
     }
 
@@ -118,7 +125,21 @@ public class SeriesService {
      * 伪造/别的域的 cursor 一律 400，避免静默回到第一页让读者重复浏览。
      */
     public PageResultView<PublicSeriesSummaryView> searchPublic(String query, int limit, String cursor) {
-        return publicPage(query, null, limit, cursor);
+        return searchPublic(query, null, null, limit, cursor);
+    }
+
+    public PageResultView<PublicSeriesSummaryView> searchPublic(
+            String query, String category, String sort, int limit, String cursor) {
+        return publicPage(query, null, category, sort, limit, cursor);
+    }
+
+    public List<SeriesCategoryView> listPublicCategories() {
+        return seriesMapper.listPublicCategories().stream()
+                .map(row -> SeriesCategoryView.builder()
+                        .name(String.valueOf(row.get("name")))
+                        .count(row.get("cnt") instanceof Number num ? num.longValue() : 0L)
+                        .build())
+                .toList();
     }
 
     /**
@@ -133,17 +154,22 @@ public class SeriesService {
      */
     public PageResultView<PublicSeriesSummaryView> listPublicByOwner(
             String ownerId, int limit, String cursor) {
-        return publicPage(null, ownerId, limit, cursor);
+        return publicPage(null, ownerId, null, "latest", limit, cursor);
     }
 
     private PageResultView<PublicSeriesSummaryView> publicPage(
-            String query, String ownerId, int limit, String cursor) {
+            String query, String ownerId, String category, String sort, int limit, String cursor) {
         int pageSize = limit <= 0 ? 20 : Math.min(limit, 50);
         String keyword = query == null || query.isBlank() ? null : escapeLikeLiteral(query.trim());
+        String normalizedCategory = trimToNull(category);
+        String normalizedSort = "hot".equalsIgnoreCase(sort)
+                ? "hot"
+                : "chapters".equalsIgnoreCase(sort) ? "chapters" : "latest";
+        boolean keysetPaged = "latest".equals(normalizedSort);
 
         Instant cursorUpdatedAt = null;
         String cursorId = null;
-        if (cursor != null && !cursor.isBlank()) {
+        if (keysetPaged && cursor != null && !cursor.isBlank()) {
             String[] parts = CursorCodec.decode(cursor);
             if (parts == null || !"SERIES".equals(parts[0])) {
                 throw new FieldContractException("cursor", "分页游标无效");
@@ -154,9 +180,10 @@ public class SeriesService {
 
         /* 多取一条只用于探测"还有没有下一页"：items.size() == limit 无法区分
            "正好穷尽"与"还有更多"，旧实现因此会在整页倍数处提前收起加载入口。 */
-        List<Series> rows = seriesMapper.searchPublic(keyword, ownerId, cursorUpdatedAt, cursorId, pageSize + 1);
-        boolean hasMore = rows.size() > pageSize;
-        List<Series> page = hasMore ? rows.subList(0, pageSize) : rows;
+        List<Series> rows = seriesMapper.searchPublicFiltered(
+                keyword, ownerId, normalizedCategory, normalizedSort, cursorUpdatedAt, cursorId, pageSize + 1);
+        boolean hasMore = keysetPaged && rows.size() > pageSize;
+        List<Series> page = rows.size() > pageSize ? rows.subList(0, pageSize) : rows;
 
         Map<String, CommunityProfile> profiles = page.isEmpty()
                 ? Map.of()
@@ -168,8 +195,13 @@ public class SeriesService {
                 .filter(item -> profiles.containsKey(item.getOwnerId()))
                 .toList();
         Map<String, Integer> chapterCounts = chapterCounts(visible);
+        Map<String, Integer> subscriberCounts = subscriberCounts(visible);
         List<PublicSeriesSummaryView> items = visible.stream()
-                .map(item -> toPublicSummary(item, profiles.get(item.getOwnerId()), chapterCounts.getOrDefault(item.getId(), 0)))
+                .map(item -> toPublicSummary(
+                        item,
+                        profiles.get(item.getOwnerId()),
+                        chapterCounts.getOrDefault(item.getId(), 0),
+                        subscriberCounts.getOrDefault(item.getId(), 0)))
                 .toList();
 
         String nextCursor = hasMore
@@ -183,19 +215,39 @@ public class SeriesService {
                 .items(items)
                 .nextCursor(nextCursor)
                 // 作者列表不查总数：调用方已有资料里的 seriesCount。
-                .total(ownerId == null ? seriesMapper.countPublic(keyword) : null)
+                .total(ownerId == null ? seriesMapper.countPublicFiltered(keyword, normalizedCategory) : null)
                 .build();
+    }
+
+    private String ensureUniqueSlug(String ownerId, String baseSlug) {
+        if (seriesMapper.findByOwnerIdAndSlug(ownerId, baseSlug) == null) {
+            return baseSlug;
+        }
+        for (int suffix = 2; suffix <= 99; suffix++) {
+            String tail = "-" + suffix;
+            int maxPrefix = Math.min(baseSlug.length(), 64 - tail.length());
+            String prefix = baseSlug.substring(0, maxPrefix).replaceAll("-+$", "");
+            String candidate = prefix + tail;
+            if (seriesMapper.findByOwnerIdAndSlug(ownerId, candidate) == null) {
+                return candidate;
+            }
+        }
+        String fallbackTail = "-" + TokenSupport.newId().substring(0, 6).toLowerCase(Locale.ROOT);
+        int maxPrefix = Math.min(baseSlug.length(), 64 - fallbackTail.length());
+        String prefix = baseSlug.substring(0, maxPrefix).replaceAll("-+$", "");
+        return prefix + fallbackTail;
     }
 
     @Transactional
     public SeriesView create(CommunityUser user, Map<String, Object> body) {
         CommunityCreationSpace space = spaceService.requireSpaceForUser(user);
         String title = requireTitle(body.get("title"));
+        if (seriesMapper.findByOwnerIdAndTitle(user.getId(), title) != null) {
+            throw new FieldContractException("title", "你已创建过同名星册");
+        }
         String slug = normalizeSlug(body.get("slug") == null ? title : body.get("slug"));
         validateSlug(slug);
-        if (seriesMapper.findByOwnerIdAndSlug(user.getId(), slug) != null) {
-            throw new FieldContractException("slug", "别名已被占用");
-        }
+        slug = ensureUniqueSlug(user.getId(), slug);
         Instant now = Instant.now();
         Series series = new Series();
         series.setId(TokenSupport.newId());
@@ -204,6 +256,8 @@ public class SeriesService {
         series.setTitle(title);
         series.setSlug(slug);
         series.setDescription(normalizeDescription(body.get("description")));
+        series.setCategory(normalizeCategory(body.get("category")));
+        series.setCoverUrl(normalizeCoverUrl(body.get("coverUrl")));
         series.setStatus("ACTIVE");
         series.setLockVersion(0L);
         series.setCreatedAt(now);
@@ -281,8 +335,20 @@ public class SeriesService {
         }
         // 字段校验先行：任何契约错误都必须发生在写库之前
         String title = body.containsKey("title") ? requireTitle(body.get("title")) : null;
+        if (title != null) {
+            Series duplicateTitle = seriesMapper.findByOwnerIdAndTitle(series.getOwnerId(), title);
+            if (duplicateTitle != null && !duplicateTitle.getId().equals(seriesId)) {
+                throw new FieldContractException("title", "你已创建过同名星册");
+            }
+        }
         String description = body.containsKey("description")
                 ? normalizeDescription(body.get("description"))
+                : null;
+        String category = body.containsKey("category")
+                ? normalizeCategory(body.get("category"))
+                : null;
+        String coverUrl = body.containsKey("coverUrl")
+                ? normalizeCoverUrl(body.get("coverUrl"))
                 : null;
         String status = null;
         if (body.containsKey("status")) {
@@ -310,6 +376,12 @@ public class SeriesService {
         }
         if (body.containsKey("description")) {
             update.set("description", description);
+        }
+        if (body.containsKey("category")) {
+            update.set("category", category);
+        }
+        if (body.containsKey("coverUrl")) {
+            update.set("cover_url", coverUrl);
         }
         if (status != null) {
             update.set("status", status);
@@ -446,6 +518,20 @@ public class SeriesService {
      * — every save recreates the relation rows, so deep links and reading progress
      * (which both key on the article) survive a reorder.
      */
+    private String normalizeCoverUrl(Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        String value = String.valueOf(raw).trim();
+        if (value.isEmpty()) {
+            return null;
+        }
+        if (value.length() > 512) {
+            throw new FieldContractException("coverUrl", "封面地址不能超过 512 个字符");
+        }
+        return value;
+    }
+
     private void replaceChapters(String seriesId, List<String> articleIds) {
         chapterMapper.deleteBySeriesId(seriesId);
         if (articleIds.isEmpty()) {
@@ -474,7 +560,7 @@ public class SeriesService {
         if (user.getId().equals(series.getOwnerId())) {
             return series;
         }
-        if (collaborationMemberMapper.findByOwnerAndMember(series.getOwnerId(), user.getId()) != null) {
+        if (collaborationMemberMapper.findMatchingAccess(series.getOwnerId(), user.getId(), "SERIES", series.getId()) != null) {
             return series;
         }
         throw new ContractException(ErrorCode.NOT_FOUND);
@@ -526,12 +612,30 @@ public class SeriesService {
         return counts;
     }
 
+    private Map<String, Integer> subscriberCounts(List<Series> series) {
+        if (series.isEmpty() || seriesSubscriptionMapper == null) {
+            return Map.of();
+        }
+        Map<String, Integer> counts = new HashMap<>();
+        for (Map<String, Object> row : seriesSubscriptionMapper.countBySeriesIds(
+                series.stream().map(Series::getId).distinct().toList())) {
+            Object id = row.get("series_id");
+            Object cnt = row.get("cnt");
+            if (id != null && cnt instanceof Number num) {
+                counts.put(String.valueOf(id), num.intValue());
+            }
+        }
+        return counts;
+    }
+
     private SeriesSummaryView toSummary(Series series, String collaborationRole, int chapterCount) {
         return SeriesSummaryView.builder()
                 .id(series.getId())
                 .title(series.getTitle())
                 .slug(series.getSlug())
                 .description(series.getDescription())
+                .category(series.getCategory())
+                .coverUrl(series.getCoverUrl())
                 .status(series.getStatus())
                 .chapterCount(chapterCount)
                 .updatedAt(series.getUpdatedAt())
@@ -539,13 +643,18 @@ public class SeriesService {
                 .build();
     }
 
-    private PublicSeriesSummaryView toPublicSummary(Series series, CommunityProfile profile, int chapterCount) {
+    private PublicSeriesSummaryView toPublicSummary(
+            Series series, CommunityProfile profile, int chapterCount, int subscriberCount) {
         return PublicSeriesSummaryView.builder()
                 .id(series.getId())
                 .title(series.getTitle())
                 .slug(series.getSlug())
                 .description(series.getDescription())
+                .category(series.getCategory())
+                .coverUrl(series.getCoverUrl())
                 .chapterCount(chapterCount)
+                .subscriberCount(subscriberCount)
+                .updatedAt(series.getUpdatedAt())
                 .author(toPublicIdentity(profile))
                 .build();
     }
@@ -641,6 +750,8 @@ public class SeriesService {
                 .title(series.getTitle())
                 .slug(series.getSlug())
                 .description(series.getDescription())
+                .category(series.getCategory())
+                .coverUrl(series.getCoverUrl())
                 .chapters(toChapterViews(chapters, false))
                 .author(toPublicIdentity(profile))
                 .hasSubscribed(hasSubscribed)
@@ -683,6 +794,14 @@ public class SeriesService {
         String value = trimToNull(raw);
         if (value != null && value.codePointCount(0, value.length()) > MAX_DESCRIPTION_LENGTH) {
             throw new FieldContractException("description", "简介不能超过 1024 个字符");
+        }
+        return value;
+    }
+
+    private static String normalizeCategory(Object raw) {
+        String value = trimToNull(raw);
+        if (value != null && value.codePointCount(0, value.length()) > MAX_CATEGORY_LENGTH) {
+            throw new FieldContractException("category", "分类不能超过 32 个字符");
         }
         return value;
     }

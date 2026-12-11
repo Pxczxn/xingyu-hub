@@ -356,7 +356,7 @@ import { SearchOutline, RefreshOutline, CloudDownloadOutline, CodeSlashOutline, 
 import { genApi, type GenTable, type GenTableColumn, type DatabaseTable } from '@/api/gen'
 import { dictTypeApi } from '@/api/org'
 import { colLayout, tableScrollFromColumns, tableListProps } from '@/utils/table-layout'
-import { renderDateTime, renderTableActionCell } from '@/utils/table-cells'
+import { renderDateTime, renderDangerAction, renderTableActionButton, renderTableActionCell } from '@/utils/table-cells'
 
 const message = useMessage()
 const dialog = useDialog()
@@ -452,24 +452,12 @@ const columns: DataTableColumns<GenTable> = [
     ...colLayout('action5'),
     render(row) {
       return renderTableActionCell([
-        h(NButton, { size: 'small', quaternary: true, onClick: () => handlePreview(row) }, {
-          default: () => [h(NIcon, null, { default: () => h(EyeOutline) }), ' 预览']
-        }),
-        h(NButton, { size: 'small', quaternary: true, onClick: () => handleEdit(row) }, {
-          default: () => [h(NIcon, null, { default: () => h(SettingsOutline) }), ' 配置']
-        }),
-        h(NButton, { size: 'small', quaternary: true, type: 'success', onClick: () => handleGenerate(row) }, {
-          default: () => [h(NIcon, null, { default: () => h(CodeSlashOutline) }), ' 生成']
-        }),
-        h(NButton, { size: 'small', quaternary: true, onClick: () => handleSync(row) }, {
-          default: () => [h(NIcon, null, { default: () => h(SyncOutline) }), ' 同步']
-        }),
-        h(NButton, { size: 'small', quaternary: true, type: 'warning', onClick: () => handleRemoveCodeDirect(row) }, {
-          default: () => [h(NIcon, null, { default: () => h(CloseCircleOutline) }), ' 移除']
-        }),
-        h(NButton, { size: 'small', quaternary: true, type: 'error', onClick: () => handleDelete(row) }, {
-          default: () => [h(NIcon, null, { default: () => h(TrashOutline) }), ' 删除']
-        })
+        renderTableActionButton('预览', () => handlePreview(row), { icon: EyeOutline }),
+        renderTableActionButton('配置', () => handleEdit(row), { icon: SettingsOutline }),
+        renderTableActionButton('生成', () => handleGenerate(row), { type: 'success', icon: CodeSlashOutline }),
+        renderTableActionButton('同步', () => handleSync(row), { icon: SyncOutline }),
+        renderTableActionButton('移除', () => handleRemoveCodeDirect(row), { type: 'warning', icon: CloseCircleOutline }),
+        renderDangerAction(() => handleDelete(row), '删除')
       ])
     }
   }

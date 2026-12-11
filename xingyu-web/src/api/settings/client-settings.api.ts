@@ -21,10 +21,32 @@
  */
 import { apiRequest } from "@/api/client";
 
-/** The settings blob is an untyped merge target; only `avatar` is consumed here. */
+/** The settings blob is an untyped merge target. Known keys: `avatar`, `pinnedTopics`, the history toggles. */
 export type ClientSettings = Record<string, unknown>;
 
 export const clientSettingsApi = {
+  /**
+   * Read the whole settings map.
+   *
+   * Returns every key the account has ever written (`avatar`, the history
+   * toggles, `pinnedTopics` …), so callers must pick their own key rather than
+   * assuming the map holds only what they wrote.
+   */
+  get: (): Promise<ClientSettings> => apiRequest<ClientSettings>("/api/v1/me/client-settings"),
+
+  /**
+   * Merge a partial map into the settings blob.
+   *
+   * Keys in `patch` are overwritten, `null` removes a key, everything else is
+   * left alone — so two features can write their own keys without racing each
+   * other. Returns the merged map.
+   */
+  update: (patch: ClientSettings): Promise<ClientSettings> =>
+    apiRequest<ClientSettings>("/api/v1/me/client-settings", {
+      method: "PUT",
+      body: patch,
+    }),
+
   /**
    * Set or clear the profile avatar.
    *

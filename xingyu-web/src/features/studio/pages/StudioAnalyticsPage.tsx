@@ -1,14 +1,18 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { Bookmark, Heart } from "lucide-react";
 import { meInsightsApi } from "@/api/moments/moments.api";
 import type { InsightsView } from "@/api/moments/moments.types";
 import { articlesApi } from "@/api/articles/articles.api";
 import type { MyArticleSummary } from "@/api/articles/articles.types";
-import { ArchetypeFrame, TableFrame } from "@/components/layout";
-import { PageSection } from "@/components/shared/PageSection";
+import { usersApi } from "@/api/users/users.api";
+import type { SpaceWorkItem } from "@/api/users/users.types";
+import { TableFrame } from "@/components/layout";
 import { PageState } from "@/components/shared/PageState";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { useAuth } from "@/features/auth/auth.store";
 import { articleStatusLabel } from "@/features/studio/content-list";
+import { formatRelativeTime } from "@/lib/relative-time";
 
 /*
  * /studio/analytics — 创作数据分析 (Phase 2L; 骨架迁移 SK3 · 壳/表/齐)
@@ -102,9 +106,11 @@ function groupDraftsByStatus(drafts: MyArticleSummary[]): StatusRow[] {
 }
 
 export function StudioAnalyticsPage() {
+  const { user } = useAuth();
   const [state, setState] = useState<InsightsState>({ kind: "loading" });
   // Drafts are a secondary nicety: a failed list must not blank the counters.
   const [drafts, setDrafts] = useState<MyArticleSummary[] | null>(null);
+  const [works, setWorks] = useState<SpaceWorkItem[]>([]);
   /* Bumping the key replays the load effect — the retry mechanism for the
      error branch below. The effect keeps its per-run `active` guard. */
   const [reloadKey, setReloadKey] = useState(0);
@@ -131,14 +137,29 @@ export function StudioAnalyticsPage() {
         if (active) setDrafts(null);
       });
 
+    if (user?.username) {
+      usersApi
+        .getUserWorks(user.username)
+        .then((space) => {
+          if (active) setWorks(space.works ?? []);
+        })
+        .catch(() => {
+          if (active) setWorks([]);
+        });
+    } else {
+      setWorks([]);
+    }
+
     return () => {
       active = false;
     };
-  }, [reloadKey]);
+  }, [reloadKey, user?.username]);
 
-  const unreviewed = drafts?.filter((d) => (d.status ?? "").toUpperCase() === "DRAFT") ?? null;
   const statusRows = drafts && drafts.length > 0 ? groupDraftsByStatus(drafts) : [];
   const hasRows = statusRows.length > 0;
+  const topWorks = [...works]
+    .sort((a, b) => (b.likeCount ?? 0) + (b.bookmarkCount ?? 0) - ((a.likeCount ?? 0) + (a.bookmarkCount ?? 0)))
+    .slice(0, 8);
 
   /* A table of zero rows would be a blank frame with a header — the strongest
      lie a data page can tell. The shell hands the empty state to `PageState`
@@ -160,44 +181,41 @@ export function StudioAnalyticsPage() {
     );
 
   return (
-    <ArchetypeFrame skeleton="SK3" header="shell" density="dense">
-      <h1 className="sr-only">创作数据分析</h1>
-
-      {state.kind === "loading" ? <PageState kind="loading" /> : null}
-
-      {state.kind === "error" ? (
-        <div className="flex flex-col gap-3">
-          <PageState
-            kind="error"
-            title="数据加载失败"
-            // Says plainly that we do not know, instead of printing dashes that
-            // read as zeros. This is the specific Legacy failure mode.
-            description="暂时无法读取你的创作数据，因此这里不显示任何数字。请稍后重试。"
-          />
-          <div className="text-center">
-            <Button variant="outline" onClick={() => setReloadKey((key) => key + 1)}>
-              重新加载
-            </Button>
-          </div>
+    <div className="flex flex-col gap-5">
+      {/* ── 卡片 1：页头 + 6 格创作数据带 ─────────────────────────────── */}
+      <section className="overflow-hidden rounded-card border border-border/70 bg-card">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 px-5 py-4 sm:px-6">
+          <h1 className="text-h2 font-semibold text-primary">创作数据分析</h1>
         </div>
-      ) : null}
 
-      {state.kind === "ready" ? (
-        <div>
-          {/* 量化带 — one surface, divided cells (gap-px over a border-coloured
-              ground draws every hairline in any column count), not six cards:
-              D=表 means the numbers get compared, so they must share a baseline
-              grid instead of floating in individual frames. */}
-          <div className="overflow-hidden rounded-card border border-border/70 bg-border/60">
+        {state.kind === "loading" ? (
+          <div className="border-t border-border/60 p-5 sm:p-6">
+            <PageState kind="loading" />
+          </div>
+        ) : state.kind === "error" ? (
+          <div className="flex flex-col gap-3 border-t border-border/60 p-5 sm:p-6">
+            <PageState
+              kind="error"
+              title="数据加载失败"
+              description="暂时无法读取你的创作数据，因此这里不显示任何数字。请稍后重试。"
+            />
+            <div className="text-center">
+              <Button variant="outline" onClick={() => setReloadKey((key) => key + 1)}>
+                重新加载
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="border-t border-border/60">
             <ul
               aria-label="创作数据"
-              className="grid grid-cols-2 gap-px sm:grid-cols-3 lg:grid-cols-6"
+              className="grid grid-cols-2 gap-px bg-border/60 sm:grid-cols-3 lg:grid-cols-6"
             >
               {METRICS.map((metric) => (
-                <li key={metric.key} className="bg-card px-4 py-3">
-                  <p className="text-meta text-muted-foreground">{metric.label}</p>
+                <li key={metric.key} className="bg-card px-4 py-3.5">
+                  <p className="text-caption text-muted-foreground">{metric.label}</p>
                   <p className="mt-1 flex items-baseline gap-1">
-                    <span className="text-h2 tabular-nums text-primary">
+                    <span className="text-h2 font-semibold tabular-nums text-primary">
                       {state.insights[metric.key]}
                     </span>
                     {metric.unit ? (
@@ -208,53 +226,100 @@ export function StudioAnalyticsPage() {
               ))}
             </ul>
           </div>
+        )}
+      </section>
 
-          <p className="mt-2 text-meta leading-6 text-muted-foreground">
-            汇总你的创作与互动数据。以上数字由服务端汇总，可能会有一小段延迟。
-          </p>
-        </div>
-      ) : null}
-
-      <PageSection
-        id="analytics-drafts"
-        title="稿件状态"
-        count={drafts?.length}
-        description="按稿件列表统计，不含回收站；与上方「草稿（含回收站）」是两种口径。"
-        contentClassName="flex flex-col gap-3"
-      >
-        {drafts && drafts.length > 0 ? (
-          <p className="text-meta leading-6 text-muted-foreground">
-            共有 {drafts.length} 篇稿件，其中 {unreviewed?.length ?? 0} 篇是尚未提交审核的草稿。
-          </p>
-        ) : null}
-
-        {/*
-          Both destinations exist, so both are offered. (The old comment here
-          claimed linking to /studio/content "would be a guaranteed 404"; that was
-          true when written and is not any more — the bare route is registered and
-          renders ContentListPage.) They live in the table's toolbar slot so they
-          stay reachable while the table is empty or unreadable.
-        */}
-        <TableFrame
-          caption="稿件状态"
-          emptyState={hasRows ? undefined : tableEmptyState}
-          toolbar={
-            <div className="flex flex-wrap gap-2">
-              <Link
-                to="/studio/content"
-                className={buttonVariants({ variant: "outline", size: "sm" })}
-              >
-                查看全部内容
-              </Link>
-              <Link
-                to="/studio/submissions"
-                className={buttonVariants({ variant: "outline", size: "sm" })}
-              >
-                我的投稿
-              </Link>
-            </div>
-          }
+      {/* ── 下半区两栏：左（已发布作品表现），右（稿件状态） ─────────── */}
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <section
+          aria-labelledby="analytics-works-title"
+          className="flex min-w-0 flex-col gap-4 rounded-card border border-border/70 bg-card p-5 sm:p-6"
         >
+        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border/60 pb-3">
+          <h2 id="analytics-works-title" className="text-h3 font-semibold text-primary">
+            已发布作品表现
+          </h2>
+        </div>
+
+        {topWorks.length === 0 ? (
+          <p className="text-meta text-muted-foreground">暂无已发布作品数据。</p>
+        ) : (
+          <ul className="divide-y divide-border/60">
+            {topWorks.map((work, index) => (
+              <li
+                key={work.id}
+                className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+              >
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <span className="w-5 shrink-0 text-center text-caption font-semibold tabular-nums text-muted-foreground">
+                    {index + 1}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <Link
+                      to={`/articles/${encodeURIComponent(work.id)}`}
+                      className="focus-ring block truncate rounded-sm text-meta font-medium text-foreground hover:text-accent-strong"
+                    >
+                      {work.title}
+                    </Link>
+                    {work.publishedAt ? (
+                      <p className="mt-0.5 text-caption text-muted-foreground">
+                        发布于 {formatRelativeTime(work.publishedAt) ?? work.publishedAt}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-4 text-caption tabular-nums text-muted-foreground">
+                  <span className="inline-flex items-center gap-1" title="点赞">
+                    <Heart className="h-3.5 w-3.5" aria-hidden />
+                    {work.likeCount ?? 0}
+                  </span>
+                  <span className="inline-flex items-center gap-1" title="收藏">
+                    <Bookmark className="h-3.5 w-3.5" aria-hidden />
+                    {work.bookmarkCount ?? 0}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+        <section
+          aria-labelledby="analytics-drafts-title"
+          className="flex min-w-0 flex-col gap-4 rounded-card border border-border/70 bg-card p-5 sm:p-6"
+        >
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border/60 pb-3">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <h2 id="analytics-drafts-title" className="text-h3 font-semibold text-primary">
+                稿件状态
+              </h2>
+              {drafts !== null ? (
+                <span className="rounded-pill border border-border bg-muted/60 px-2.5 py-0.5 text-caption tabular-nums text-muted-foreground">
+                  {drafts.length}
+                </span>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <Link
+              to="/studio/content"
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              查看全部内容
+            </Link>
+            <Link
+              to="/studio/submissions"
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              我的投稿
+            </Link>
+          </div>
+        </div>
+
+        <TableFrame caption="稿件状态" emptyState={hasRows ? undefined : tableEmptyState}>
           <thead>
             <tr>
               <th scope="col">状态</th>
@@ -272,7 +337,8 @@ export function StudioAnalyticsPage() {
             ))}
           </tbody>
         </TableFrame>
-      </PageSection>
-    </ArchetypeFrame>
+        </section>
+      </div>
+    </div>
   );
 }

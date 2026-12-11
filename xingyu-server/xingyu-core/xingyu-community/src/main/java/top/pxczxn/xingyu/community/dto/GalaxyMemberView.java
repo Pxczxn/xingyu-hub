@@ -13,4 +13,5 @@ public class GalaxyMemberView {
     String displayName;
     String role;
     Instant joinedAt;
+    String avatar;
 }

@@ -39,7 +39,7 @@ export function TopicHeader({
 }) {
   const location = useLocation();
   const counts = [
-    topic.contentCount !== undefined ? `${topic.contentCount} 篇内容` : null,
+    topic.contentCount && topic.contentCount > 0 ? `${topic.contentCount} 篇内容` : null,
     topic.followerCount && topic.followerCount > 0 ? `${topic.followerCount} 关注` : null,
   ]
     .filter(Boolean)

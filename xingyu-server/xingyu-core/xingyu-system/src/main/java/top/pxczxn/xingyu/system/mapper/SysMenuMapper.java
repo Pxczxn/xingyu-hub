@@ -45,4 +45,14 @@ public interface SysMenuMapper extends BaseMapper<SysMenu> {
      */
     @Select("SELECT COUNT(*) FROM sys_menu WHERE type = 2 AND deleted = 0")
     Long selectPermissionCount();
+
+    @Select("""
+            SELECT DISTINCT m.permission
+            FROM sys_menu m
+            WHERE m.status = 1
+              AND m.deleted = 0
+              AND m.permission IS NOT NULL
+              AND m.permission != ''
+            """)
+    List<String> selectEnabledPermissions();
 }

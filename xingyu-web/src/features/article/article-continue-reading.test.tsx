@@ -67,7 +67,7 @@ describe("article continue-reading block", () => {
   it("links to the previous and next chapter of the series the article belongs to", async () => {
     mockedSeries.getPublicById.mockResolvedValue({
       id: "s1",
-      title: "星图验收系列",
+      title: "星图验收星册",
       slug: "starmap",
       description: null,
       status: "ACTIVE",
@@ -82,7 +82,7 @@ describe("article continue-reading block", () => {
 
     renderBlock(
       article({
-        seriesContexts: [{ id: "s1", slug: "starmap", title: "星图验收系列", position: 2 }],
+        seriesContexts: [{ id: "s1", slug: "starmap", title: "星图验收星册", position: 2 }],
       }),
     );
 
@@ -101,7 +101,7 @@ describe("article continue-reading block", () => {
   it("offers only the next chapter for the first chapter of a series", async () => {
     mockedSeries.getPublicById.mockResolvedValue({
       id: "s1",
-      title: "星图验收系列",
+      title: "星图验收星册",
       slug: "starmap",
       description: null,
       status: "ACTIVE",
@@ -116,7 +116,7 @@ describe("article continue-reading block", () => {
     renderBlock(
       article({
         id: "a1",
-        seriesContexts: [{ id: "s1", slug: "starmap", title: "星图验收系列", position: 1 }],
+        seriesContexts: [{ id: "s1", slug: "starmap", title: "星图验收星册", position: 1 }],
       }),
     );
 
@@ -130,7 +130,7 @@ describe("article continue-reading block", () => {
       topicItem("a2", "第二章 星图的走向"),
       topicItem("a9", "分层架构下的接口设计"),
       topicItem("a8", "如何用 Spring Boot 搭建可扩展的后端服务"),
-      topicItem("s9", "某个系列", "SERIES"),
+      topicItem("s9", "某个星册", "SERIES"),
     ]);
 
     renderBlock(article({ topicSlugs: ["tech"] }));
@@ -146,7 +146,7 @@ describe("article continue-reading block", () => {
     /* Itself is never offered as "read next". */
     expect(screen.queryByRole("link", { name: /第二章 星图的走向/ })).not.toBeInTheDocument();
     /* A series hit is not an article row; the block only offers articles. */
-    expect(screen.queryByRole("link", { name: /某个系列/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /某个星册/ })).not.toBeInTheDocument();
     expect(mockedTopics.getTopicContent).toHaveBeenCalledWith("tech", "latest", 6);
   });
 
@@ -156,7 +156,7 @@ describe("article continue-reading block", () => {
 
     renderBlock(
       article({
-        seriesContexts: [{ id: "s1", slug: "starmap", title: "系列", position: 1 }],
+        seriesContexts: [{ id: "s1", slug: "starmap", title: "星册", position: 1 }],
         topicSlugs: ["tech"],
       }),
     );
@@ -171,7 +171,7 @@ describe("article continue-reading block", () => {
 
     renderBlock(
       article({
-        seriesContexts: [{ id: "s1", slug: "starmap", title: "系列", position: 1 }],
+        seriesContexts: [{ id: "s1", slug: "starmap", title: "星册", position: 1 }],
         topicSlugs: ["tech"],
       }),
     );

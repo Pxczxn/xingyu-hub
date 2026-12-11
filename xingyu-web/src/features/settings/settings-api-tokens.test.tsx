@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 import { ApiError } from "@/api/client";
 import { apiTokensApi } from "@/api/settings/api-tokens.api";
 import type { ApiTokenSummary } from "@/api/settings/api-tokens.types";
+import { setStoredRecentAuth, clearStoredRecentAuth } from "./recent-auth";
 import { SettingsApiTokensPage } from "./pages/SettingsApiTokensPage";
 /*
  * /settings/api-tokens — list / create / one-time secret / copy / revoke (2A-2b).
@@ -54,6 +56,11 @@ beforeEach(() => {
   mockedList.mockReset();
   mockedCreate.mockReset();
   mockedRevoke.mockReset();
+  sessionStorage.clear();
+  clearStoredRecentAuth();
+  // 铸/废 Token 要求 15 分钟内的 reauth grant；默认注入有效 grant，
+  // 让既有用例聚焦各自的行为。门禁本身由专门用例覆盖。
+  setStoredRecentAuth("ra-1", new Date(Date.now() + 600_000).toISOString());
 });
 
 describe("SettingsApiTokensPage — list", () => {
@@ -120,6 +127,32 @@ describe("SettingsApiTokensPage — list", () => {
 });
 
 describe("SettingsApiTokensPage — create + one-time secret", () => {
+  it("gates creation behind a fresh reauth grant (no form until verified)", async () => {
+    clearStoredRecentAuth();
+    mockedList.mockResolvedValue([]);
+
+    render(<MemoryRouter><SettingsApiTokensPage /></MemoryRouter>);
+    await screen.findByTestId("api-token-list");
+
+    expect(screen.getByTestId("api-token-need-reauth")).toBeInTheDocument();
+    expect(screen.queryByLabelText("名称")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("api-token-create-submit")).not.toBeInTheDocument();
+    expect(screen.queryByText("先用当前密码确认身份")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "创建 API" })).toBeInTheDocument();
+    expect(mockedCreate).not.toHaveBeenCalled();
+  });
+
+  it("hides the revoke action for a listed token until re-authenticated", async () => {
+    clearStoredRecentAuth();
+    mockedList.mockResolvedValue([token()]);
+
+    render(<MemoryRouter><SettingsApiTokensPage /></MemoryRouter>);
+    await screen.findByTestId("api-token-list");
+
+    expect(screen.queryByTestId("api-token-revoke-t-1")).not.toBeInTheDocument();
+    expect(screen.getByText("需先验证身份")).toBeInTheDocument();
+  });
+
   it("shows the secret exactly once after a successful create", async () => {
     mockedList.mockResolvedValueOnce([]).mockResolvedValueOnce([token()]);
     mockedCreate.mockResolvedValue({
@@ -136,7 +169,7 @@ describe("SettingsApiTokensPage — create + one-time secret", () => {
     await userEvent.click(screen.getByTestId("api-token-create-submit"));
 
     expect(await screen.findByTestId("api-token-secret-panel")).toBeInTheDocument();
-    expect(mockedCreate).toHaveBeenCalledWith("CI 同步");
+    expect(mockedCreate).toHaveBeenCalledWith("CI 同步", "ra-1");
     // Present once — and only in the panel.
     expect(occurrencesOf(FAKE_SECRET)).toBe(1);
     expect(screen.getByTestId("api-token-secret-value")).toHaveTextContent(FAKE_SECRET);
@@ -279,7 +312,7 @@ describe("SettingsApiTokensPage — revoke", () => {
     await userEvent.click(screen.getByTestId("api-token-revoke-t-1"));
     await userEvent.click(screen.getByTestId("api-token-confirm-revoke-t-1"));
 
-    expect(mockedRevoke).toHaveBeenCalledWith("t-1");
+    expect(mockedRevoke).toHaveBeenCalledWith("t-1", "ra-1");
     await waitFor(() => expect(mockedList).toHaveBeenCalledTimes(2));
     expect(await screen.findByTestId("api-token-status-t-1")).toHaveTextContent("已撤销");
   });

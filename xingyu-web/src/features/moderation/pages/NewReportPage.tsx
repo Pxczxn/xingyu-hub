@@ -43,7 +43,7 @@ const REASON_OPTIONS = [
 
 const OBJECT_TYPE_LABELS: Record<string, string> = {
   ARTICLE: "文章",
-  MOMENT: "动态",
+  MOMENT: "此刻",
   COMMENT: "评论",
 };
 
@@ -134,7 +134,7 @@ export function NewReportPage() {
         <PageState
           kind="empty"
           title="请从需要举报的内容页面发起举报"
-          description="举报必须针对具体内容。请打开要举报的文章、动态或评论，从那里的操作菜单发起。"
+          description="举报必须针对具体内容。请打开要举报的文章、此刻或评论，从那里的操作菜单发起。"
         />
         <p className="text-center">
           <Link to="/" className={cn(buttonVariants({ variant: "outline" }), "text-sm")}>

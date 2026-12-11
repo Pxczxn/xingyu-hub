@@ -66,8 +66,8 @@ const MEMBERS = [
 
 const CONTENT = [
   { id: "c-1", objectType: "ARTICLE", objectId: "art-1", title: "第一篇", pinned: false },
-  { id: "c-2", objectType: "SERIES", objectId: "ser-1", title: "置顶系列", pinned: true },
-  { id: "c-3", objectType: "MOMENT", objectId: "mom-1", title: "一条动态", pinned: false },
+  { id: "c-2", objectType: "SERIES", objectId: "ser-1", title: "置顶星册", pinned: true },
+  { id: "c-3", objectType: "MOMENT", objectId: "mom-1", title: "一条此刻", pinned: false },
 ];
 
 function renderPage(path: string, element: React.ReactNode, pattern: string) {
@@ -155,6 +155,7 @@ describe("GalaxyShell", () => {
 
     expect(await screen.findByRole("button", { name: "申请加入" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "申请加入" }));
+    await userEvent.click(await screen.findByRole("button", { name: "提交申请" }));
     await waitFor(() => expect(mocked.apply).toHaveBeenCalledWith("xingyu-official", undefined));
     expect(await screen.findByText("申请已提交，等待审核")).toBeInTheDocument();
     expect(mocked.join).not.toHaveBeenCalled();
@@ -174,7 +175,7 @@ describe("GalaxyDetailPage", () => {
   it("sorts pinned content first and links it to its real route", async () => {
     renderPage("/galaxies/xingyu-official", <GalaxyDetailPage />, "/galaxies/:slug");
 
-    const pinned = await screen.findByRole("link", { name: "置顶系列" });
+    const pinned = await screen.findByRole("link", { name: "置顶星册" });
     const plain = screen.getByRole("link", { name: "第一篇" });
     expect(pinned).toHaveAttribute("href", "/series/ser-1");
     expect(plain).toHaveAttribute("href", "/articles/art-1");
@@ -198,12 +199,13 @@ describe("GalaxyDetailPage", () => {
       ...CONTENT,
       { id: "c-4", objectType: "ARTICLE", objectId: "art-4", title: "第四篇", pinned: false },
       { id: "c-5", objectType: "ARTICLE", objectId: "art-5", title: "第五篇", pinned: false },
+      { id: "c-6", objectType: "ARTICLE", objectId: "art-6", title: "第六篇", pinned: false },
     ]);
     renderPage("/galaxies/xingyu-official", <GalaxyDetailPage />, "/galaxies/:slug");
 
     expect(await screen.findByTestId("galaxy-visual")).toBeInTheDocument();
-    expect(await screen.findByRole("link", { name: "第四篇" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "第五篇" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "第五篇" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "第六篇" })).not.toBeInTheDocument();
   });
 
   it("keeps members visible when content fails", async () => {
@@ -220,7 +222,7 @@ describe("GalaxyDetailPage", () => {
     renderPage("/galaxies/xingyu-official", <GalaxyDetailPage />, "/galaxies/:slug");
 
     expect(await screen.findByRole("alert")).toHaveTextContent("成员暂时不可用");
-    expect(screen.getByRole("link", { name: "置顶系列" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "置顶星册" })).toBeInTheDocument();
   });
 
   it("uses compact independent empty states", async () => {
@@ -228,7 +230,7 @@ describe("GalaxyDetailPage", () => {
     mocked.listContent.mockResolvedValue([]);
     renderPage("/galaxies/xingyu-official", <GalaxyDetailPage />, "/galaxies/:slug");
 
-    expect(await screen.findByText(/暂无内容，运营关联的内容/)).toBeInTheDocument();
+    expect(await screen.findByText("暂无关联内容。")).toBeInTheDocument();
     expect(screen.getByText("暂无公开成员")).toBeInTheDocument();
   });
 });
@@ -241,7 +243,7 @@ describe("GalaxyMembersPage", () => {
       "/galaxies/:slug/members",
     );
 
-    expect(await screen.findByText("共 2 位公开成员")).toBeInTheDocument();
+    expect(await screen.findByText(/共 2 位成员/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /探针/ })).toHaveAttribute("href", "/u/series_probe");
     expect(screen.getByText("@series_probe")).toBeInTheDocument();
     // "成员" is ambiguous globally (nav tab + section heading + role badge), so
@@ -279,7 +281,7 @@ describe("GalaxyMembersPage", () => {
     // The galaxy header still rendered, and the roster degrades to empty rather
     // than error — a failed side list must not take down the whole page.
     expect(await screen.findByRole("heading", { level: 1, name: "星语" })).toBeInTheDocument();
-    expect(await screen.findByText("共 0 位公开成员")).toBeInTheDocument();
+    expect(await screen.findByText(/共 0 位成员/)).toBeInTheDocument();
     expect(screen.queryByTestId("page-state-error")).not.toBeInTheDocument();
   });
 });
@@ -296,8 +298,8 @@ describe("GalaxyContentPage", () => {
       "href",
       "/articles/art-1",
     );
-    expect(screen.getByRole("link", { name: "置顶系列" })).toHaveAttribute("href", "/series/ser-1");
-    expect(screen.getByRole("link", { name: "一条动态" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "置顶星册" })).toHaveAttribute("href", "/series/ser-1");
+    expect(screen.getByRole("link", { name: "一条此刻" })).toHaveAttribute(
       "href",
       "/moments/mom-1",
     );
@@ -313,9 +315,9 @@ describe("GalaxyContentPage", () => {
     await screen.findByRole("link", { name: "第一篇" });
     const listBefore = screen.getByRole("link", { name: "第一篇" }).closest("ul");
 
-    await userEvent.setup().click(screen.getByRole("button", { name: "系列" }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "星册" }));
 
-    expect(screen.getByRole("link", { name: "置顶系列" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "置顶星册" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "第一篇" })).not.toBeInTheDocument();
 
     /*
@@ -325,10 +327,10 @@ describe("GalaxyContentPage", () => {
      * filter that did nothing (MyEventsPage). Node identity is the assertion that
      * locks it — the class alone would still pass without the key.
      */
-    expect(screen.getByRole("link", { name: "置顶系列" }).closest("ul")).not.toBe(listBefore);
+    expect(screen.getByRole("link", { name: "置顶星册" }).closest("ul")).not.toBe(listBefore);
 
     // Inline, because `animate-rise-in` resets `animation-delay` (lib/stagger.ts).
-    const row = screen.getByRole("link", { name: "置顶系列" }).closest("li");
+    const row = screen.getByRole("link", { name: "置顶星册" }).closest("li");
     expect(row?.className).toContain("animate-rise-in");
     expect(row?.style.animationDelay).toBe("0ms");
   });
@@ -345,7 +347,7 @@ describe("GalaxyContentPage", () => {
 
     await userEvent.setup().click(screen.getByRole("button", { name: "仅看置顶" }));
 
-    expect(screen.getByRole("link", { name: "置顶系列" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "置顶星册" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "第一篇" })).not.toBeInTheDocument();
 
     /*
@@ -353,7 +355,7 @@ describe("GalaxyContentPage", () => {
      * type chips and the pinned toggle are a single filter, so a key that tracked
      * only the chips would leave half the switches motionless.
      */
-    expect(screen.getByRole("link", { name: "置顶系列" }).closest("ul")).not.toBe(listBefore);
+    expect(screen.getByRole("link", { name: "置顶星册" }).closest("ul")).not.toBe(listBefore);
   });
 
   it("shows the empty state when the galaxy has no content", async () => {
@@ -434,12 +436,14 @@ describe("GalaxyContentPage contribution", () => {
 
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "推荐我的作品" }));
+    await user.click(await screen.findByRole("combobox", { name: "选择作品" }));
 
     // 草稿没有发布版本，后端必拒 —— 这里根本不该出现在候选里。
-    expect(await screen.findByRole("option", { name: "已发布的作品" })).toBeInTheDocument();
+    const publishedOption = await screen.findByRole("option", { name: "已发布的作品" });
+    expect(publishedOption).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "还在写" })).not.toBeInTheDocument();
 
-    await user.selectOptions(screen.getByLabelText("选择作品"), "art-1");
+    await user.click(publishedOption);
     await user.type(screen.getByLabelText("推荐语（可选）"), "很合适");
     await user.click(screen.getByRole("button", { name: "提交推荐" }));
 
@@ -486,7 +490,8 @@ describe("GalaxyContentPage contribution", () => {
 
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "推荐我的作品" }));
-    await user.selectOptions(await screen.findByLabelText("选择作品"), "art-1");
+    await user.click(await screen.findByRole("combobox", { name: "选择作品" }));
+    await user.click(await screen.findByRole("option", { name: "已发布的作品" }));
     await user.click(screen.getByRole("button", { name: "提交推荐" }));
 
     expect(await screen.findByText("该作品已在该星系中")).toBeInTheDocument();

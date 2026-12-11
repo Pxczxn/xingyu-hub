@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Search } from "lucide-react";
+import { PenLine, Search } from "lucide-react";
 import { articlesApi } from "@/api/articles/articles.api";
 import type { MyArticleSummary, TrashItem } from "@/api/articles/articles.types";
 import { ApiError } from "@/api/client";
-import { ArchetypeFrame, TableFrame } from "@/components/layout";
+import { momentsApi } from "@/api/moments/moments.api";
+import { MY_MOMENTS_LIMIT, type MomentView } from "@/api/moments/moments.types";
+import { TableFrame } from "@/components/layout";
 import { PageState } from "@/components/shared/PageState";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { StudioContentSubTabs } from "@/features/studio/components/StudioSubTabs";
 import { cn } from "@/lib/cn";
+import { formatRelativeTime } from "@/lib/relative-time";
 import {
   CONTENT_TABS,
   type ContentTab,
@@ -17,7 +21,7 @@ import {
   countByStatus,
   filterByQuery,
   filterByTab,
-  formatArticleTime,
+  isReviewing,
   splitTrash,
   trashItemTitle,
 } from "../content-list";
@@ -51,6 +55,12 @@ import {
  * 工具栏（搜索 + 筛选 + 新建）在量化带之下、表格之上：搜索只搜**当前标签页**内的
  * 标题（`filterByQuery`），回收站标签页下架搜索框 —— 它读的是另一个端点、另一种
  * 行结构，一个「静默什么也搜不到」的框比没有框更糟。
+ *
+ * 内容类型（2026-12-08，用户："文章和动态应该分开选择"）：页首一枚「文章 | 动态」
+ * 类型切换（`?type=moment`），两种类型各走各的分支 —— 文章分支是有状态机的
+ * （草稿/审核/回收站，tab + 回收站端点），动态分支是即时公开的（无状态，发布即
+ * PUBLISHED），硬塞进同一套状态 Tab 就是撒谎。动态的回收站暂不在此恢复：回收站
+ * 页只提供文章恢复，被回收的动态在那里以只读「其他类型」行可见（splitTrash）。
  */
 
 type LoadPhase = "loading" | "error" | "ready";
@@ -60,12 +70,35 @@ function isTab(value: string | null): value is Tab {
   return CONTENT_TABS.some((tab) => tab.id === value);
 }
 
+function formatTimeCell(value: string): string {
+  return formatRelativeTime(value) ?? value;
+}
+
+function StatusPill({ status }: { status: string | null | undefined }) {
+  const upper = (status ?? "").trim().toUpperCase();
+  const label = articleStatusLabel(status);
+  const styleClass =
+    upper === "PUBLISHED"
+      ? "border-border-strong/40 bg-muted/70 text-foreground"
+      : isReviewing(status)
+        ? "border-accent/40 bg-accent/5 text-accent-strong"
+        : "border-border bg-card text-muted-foreground";
+  return (
+    <span className={cn("inline-flex rounded-pill border px-2.5 py-0.5 text-caption", styleClass)}>
+      {label}
+    </span>
+  );
+}
+
 export function ContentListPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get("tab");
   // An unrecognised ?tab= falls back to "all" rather than rendering an empty
   // page — a bad URL should not look like "you have no articles".
   const tab: Tab = isTab(rawTab) ? rawTab : "all";
+  // 内容类型：?type=moment 走动态分支；未知值当文章（不把拼错的参数显示成另一种类型）。
+  const type: "article" | "moment" =
+    searchParams.get("type") === "moment" ? "moment" : "article";
 
   const [phase, setPhase] = useState<LoadPhase>("loading");
   const [articles, setArticles] = useState<MyArticleSummary[]>([]);
@@ -75,6 +108,8 @@ export function ContentListPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [restoring, setRestoring] = useState(false);
   const [query, setQuery] = useState("");
+  const [moments, setMoments] = useState<MomentView[]>([]);
+  const [momentsPhase, setMomentsPhase] = useState<LoadPhase>("loading");
 
   const loadArticles = useCallback(() => {
     setPhase("loading");
@@ -98,9 +133,25 @@ export function ContentListPage() {
       .catch(() => setTrashPhase("error"));
   }, []);
 
+  const loadMoments = useCallback(() => {
+    setMomentsPhase("loading");
+    momentsApi
+      .listMine(MY_MOMENTS_LIMIT)
+      .then((data) => {
+        setMoments(data);
+        setMomentsPhase("ready");
+      })
+      .catch(() => setMomentsPhase("error"));
+  }, []);
+
   useEffect(() => {
     loadArticles();
   }, [loadArticles]);
+
+  // 与回收站同一策略：切到动态分支才发请求，常见路径（只管文章）不多花一发。
+  useEffect(() => {
+    if (type === "moment" && momentsPhase === "loading") loadMoments();
+  }, [type, momentsPhase, loadMoments]);
 
   /*
    * The trash tab is fed by a DIFFERENT endpoint (GET /me/trash -> TrashItem[]),
@@ -120,6 +171,15 @@ export function ContentListPage() {
   const tabbed = useMemo(() => filterByTab(articles, tab), [articles, tab]);
   const visible = useMemo(() => filterByQuery(tabbed, query), [tabbed, query]);
   const counters = useMemo(() => countByStatus(articles), [articles]);
+  /*
+   * 动态搜索搜正文（动态没有标题）。计数带显示的是**全量**（total），列表才是
+   * 过滤后的可见行——搜索 narrowed 计数就是把"我发过几条"说成"这一屏有几条"。
+   */
+  const visibleMoments = useMemo(() => {
+    const keyword = query.trim().toLowerCase();
+    if (!keyword) return moments;
+    return moments.filter((m) => m.body.toLowerCase().includes(keyword));
+  }, [moments, query]);
   const { articles: trashArticles, others: trashOthers } = useMemo(
     () => splitTrash(trash),
     [trash],
@@ -172,103 +232,62 @@ export function ContentListPage() {
     setSearchParams(next === "all" ? {} : { tab: next }, { replace: true });
   }
 
+  async function moveMomentToTrash(moment: MomentView) {
+    setBusyId(moment.id);
+    setActionError(null);
+    try {
+      await momentsApi.trash(moment.id);
+      // 与文章同一策略：重新拉取而不是本地裁剪，计数带保持诚实。
+      loadMoments();
+    } catch (error) {
+      setActionError(
+        error instanceof ApiError ? error.problem.detail : "移入回收站失败，请稍后重试。",
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   return (
-    <ArchetypeFrame skeleton="SK3" header="shell" density="dense">
-      {/* B 类壳：恰好 1 个 h1，视觉隐藏；首块仍是内容（量化带）。 */}
-      <h1 className="sr-only">内容管理</h1>
+    <div className="flex flex-col gap-5">
+      {/* ── 卡片 1：页头 + 类型切换 + 量化带 ──────────────────────────── */}
+      <section className="overflow-hidden rounded-card border border-border/70 bg-card">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
+          <h1 className="sr-only">内容管理</h1>
+          <StudioContentSubTabs active={type === "moment" ? "moment" : "article"} />
 
-      {/* 量化带：一个面、被发丝线切开的格子，三个计数用同一把尺子。 */}
-      <div
-        data-testid="content-counters"
-        className="overflow-hidden rounded-card border border-border/70 bg-border/60"
-      >
-        <ul aria-label="内容计数" className="grid grid-cols-3 gap-px">
-          <Counter value={counters.published} label="已发布" />
-          <Counter value={counters.draft} label="草稿" />
-          <Counter value={counters.review} label="审核中" />
-          {/* 「被退回」计数与 Tab 一同下线（Studio Seal Final Closure）：后端无完整
-              的"每篇文章最新审核结果"查询，展示不完整窗口即虚假承诺。见
-              docs/studio-static-design-final-fix-2026-10-09.md Product Debt。 */}
-        </ul>
-      </div>
-
-      {/*
-        工具栏（§3.6: 搜索 + 筛选 + 新建）。搜与筛在左、新建在右，读作一行控件；
-        它落在量化带与表格之间，所以表格为空时这一行仍然在，用户不会失去出口。
-      */}
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {showSearch ? (
-            <div className="flex w-full min-w-0 items-center gap-2 sm:max-w-md">
-              <label className="relative block w-full min-w-0">
-                <span className="sr-only">搜索文章</span>
-                <Search
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-                  aria-hidden
-                />
-                {/*
-                  `type="search"` maps to the ARIA `searchbox` role, NOT `textbox`
-                  (see the note in the shared SearchField, which uses `type="text"`
-                  to keep a `getByRole("textbox")` contract). Nothing on this page
-                  queries it as a textbox, so the honest role wins: tests should
-                  reach it with `getByRole("searchbox", { name: "搜索文章" })`.
-                */}
-                <input
-                  type="search"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="搜索标题"
-                  className="focus-ring h-9 w-full rounded-control border border-input bg-surface-sunken/60 pl-9 pr-3 text-meta text-foreground transition-colors placeholder:text-muted-foreground focus-visible:border-accent focus-visible:bg-card"
-                />
-              </label>
-              {/*
-                A <button>, never a <Link>: this page's contract test asserts that
-                every link on it resolves into /studio/content, and clearing a local
-                input navigates nowhere.
-              */}
-              {searching ? (
-                <button
-                  type="button"
-                  onClick={() => setQuery("")}
-                  className="focus-ring shrink-0 rounded-sm text-caption text-muted-foreground transition-colors hover:text-accent-strong"
-                >
-                  清除搜索
-                </button>
-              ) : null}
-            </div>
+          {type === "article" ? (
+            <Link
+              to="/studio/content/new"
+              className={cn(buttonVariants({ size: "sm" }), "shrink-0 gap-1.5")}
+            >
+              <PenLine className="h-3.5 w-3.5" aria-hidden />
+              新建文章
+            </Link>
           ) : (
-            <span />
+            <Link to="/moments" className={cn(buttonVariants({ size: "sm" }), "shrink-0 gap-1.5")}>
+              <PenLine className="h-3.5 w-3.5" aria-hidden />
+              新建此刻
+            </Link>
           )}
-
-          {/* THE fix: a real, visible entry point into the editor. Without this link
-              the editor was reachable only by hand-typing the URL. */}
-          <Link
-            to="/studio/content/new"
-            className={cn(buttonVariants({ size: "sm" }), "ml-auto shrink-0")}
-          >
-            新建文章
-          </Link>
         </div>
 
-        <nav aria-label="内容状态筛选" className="flex flex-wrap gap-2">
-          {CONTENT_TABS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => selectTab(item.id)}
-              aria-current={tab === item.id ? "page" : undefined}
-              className={cn(
-                "focus-ring rounded-chip border px-3 py-1.5 text-meta transition-colors",
-                tab === item.id
-                  ? "border-border-strong/50 bg-muted font-medium text-primary"
-                  : "border-border text-muted-foreground hover:bg-muted hover:text-foreground",
-              )}
-            >
-              {item.label}
-            </button>
-          ))}
-        </nav>
-      </div>
+        {type === "article" ? (
+          <div data-testid="content-counters" className="border-t border-border/60">
+            <ul aria-label="内容计数" className="grid grid-cols-3 gap-px bg-border/60">
+              <Counter value={counters.published} label="已发布" />
+              <Counter value={counters.draft} label="草稿" />
+              <Counter value={counters.review} label="审核中" />
+            </ul>
+          </div>
+        ) : (
+          <div data-testid="content-counters" className="border-t border-border/60">
+            <ul aria-label="此刻计数" className="grid grid-cols-1 gap-px bg-border/60">
+              <Counter value={moments.length} label="已发布此刻" />
+            </ul>
+          </div>
+        )}
+      </section>
 
       {actionError ? (
         <div
@@ -279,129 +298,355 @@ export function ContentListPage() {
         </div>
       ) : null}
 
-      {tab === "trash" ? (
-        <TrashPanel
-          phase={trashPhase}
-          articles={trashArticles}
-          others={trashOthers}
-          restoring={restoring}
-          onRestore={restore}
-          onReload={loadTrash}
+      {type === "moment" ? (
+        <MomentPanel
+          phase={momentsPhase}
+          total={moments.length}
+          moments={visibleMoments}
+          query={query}
+          onQuery={setQuery}
+          busyId={busyId}
+          onTrash={moveMomentToTrash}
+          onReload={loadMoments}
         />
-      ) : phase === "loading" ? (
-        <PageState kind="loading" />
-      ) : phase === "error" ? (
-        <div className="flex flex-col items-start gap-3">
-          <PageState kind="error" title="无法加载内容" description="请确认登录状态后重试。" />
-          <Button variant="outline" onClick={loadArticles}>
-            重新加载
-          </Button>
-        </div>
       ) : (
-        /*
-         * Two different empty states, and conflating them would lie:
-         *  - the tab itself is empty, or the query is blank  -> the tab's own copy;
-         *  - the tab HAS rows but the query matches none      -> a search message.
-         * Showing 「还没有文章」 to an author who has twenty and merely typed a
-         * keyword is the kind of falsehood this branch exists to prevent.
-         *
-         * 空态走 `TableFrame` 的 `emptyState` 槽：空表只剩表头，是数据页能说的最强
-         * 的谎（`TableFrame` 的契约就是「不渲染表」）。
-         */
-        <TableFrame
-          caption="内容列表"
-          emptyState={
-            visible.length > 0 ? undefined : searching && tabbed.length > 0 ? (
-              <PageState
-                kind="empty"
-                title="没有匹配的文章"
-                description="换个关键词试试，或清空搜索查看全部内容。"
-              />
-            ) : (
-              <PageState kind="empty" title={emptyTitle(tab)} description={emptyHint(tab)} />
-            )
-          }
-        >
-          <thead>
-            <tr>
-              {/* 12rem: nowrap columns measured 418px; this title's ink is 145px
-                  plus 24px cell padding. 192px keeps that line intact and stays
-                  under the 223px the title already has at 768, so wider
-                  viewports do not gain a scrollbar. */}
-              <th scope="col" className="min-w-48">
-                标题
-              </th>
-              <th scope="col" className="w-[1%] whitespace-nowrap">
-                状态
-              </th>
-              <th scope="col" className="w-[1%] whitespace-nowrap">
-                更新时间
-              </th>
-              <th scope="col" className="w-[1%] whitespace-nowrap">
-                操作
-              </th>
-            </tr>
-          </thead>
-          <tbody data-testid="content-rows">
-            {visible.map((article) => (
-              <tr key={article.id} className="hover:bg-surface-sunken/60">
-                <td className="min-w-48">
-                  <Link
-                    to={`/studio/content/${encodeURIComponent(article.id)}`}
-                    className="focus-ring rounded-sm text-meta font-medium text-foreground hover:text-accent-strong"
+        <section className="flex flex-col gap-4 rounded-card border border-border/70 bg-card p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <nav aria-label="内容状态筛选" className="flex flex-wrap gap-1.5">
+              {CONTENT_TABS.map((item) => {
+                const count =
+                  item.id === "all"
+                    ? articles.length
+                    : item.id === "published"
+                      ? counters.published
+                      : item.id === "drafts"
+                        ? counters.draft
+                        : item.id === "reviewing"
+                          ? counters.review
+                          : null;
+                const active = tab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => selectTab(item.id)}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "focus-ring inline-flex items-center gap-1.5 rounded-chip px-3 py-1.5 text-meta transition-colors",
+                      active
+                        ? "bg-primary font-medium text-primary-foreground"
+                        : "border border-border bg-card text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+                    )}
                   >
-                    {articleListTitle(article)}
-                  </Link>
-                </td>
-                <td className="whitespace-nowrap text-meta text-muted-foreground">
-                  {articleStatusLabel(article.status)}
-                </td>
-                <td className="whitespace-nowrap text-meta tabular-nums text-muted-foreground">
-                  {formatArticleTime(article.updatedAt)}
-                </td>
-                <td className="whitespace-nowrap">
-                  <div className="flex items-center justify-end gap-3">
-                    <Link
-                      to={`/studio/content/${encodeURIComponent(article.id)}`}
-                      className="focus-ring rounded-sm text-meta text-accent-strong hover:underline"
-                    >
-                      编辑
-                    </Link>
-                    <Link
-                      to={`/studio/content/${encodeURIComponent(article.id)}/versions`}
-                      className="focus-ring rounded-sm text-meta text-accent-strong hover:underline"
-                    >
-                      版本历史
-                    </Link>
-                    {/* Hidden for in-review pieces: TrashService rejects those with
-                        409 「审核中的文章不可移入回收站」. */}
-                    {canTrash(article) ? (
-                      <button
-                        type="button"
-                        disabled={busyId === article.id}
-                        onClick={() => void moveToTrash(article)}
-                        className="focus-ring rounded-sm text-meta text-destructive transition-opacity hover:opacity-80 disabled:opacity-50"
+                    <span>{item.label}</span>
+                    {count !== null && phase === "ready" ? (
+                      <span
+                        className={cn(
+                          "text-caption tabular-nums",
+                          active ? "text-primary-foreground/80" : "text-muted-foreground",
+                        )}
                       >
-                        {busyId === article.id ? "移入中…" : "移入回收站"}
-                      </button>
+                        {count}
+                      </span>
                     ) : null}
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </TableFrame>
+                  </button>
+                );
+              })}
+            </nav>
+
+            {showSearch ? (
+              <div className="flex w-full min-w-0 items-center gap-2 sm:w-64">
+                <label className="relative block w-full min-w-0">
+                  <span className="sr-only">搜索文章</span>
+                  <Search
+                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                    aria-hidden
+                  />
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder="搜索标题"
+                    className="focus-ring h-9 w-full rounded-control border border-input bg-surface-sunken/60 pl-9 pr-3 text-meta text-foreground transition-colors placeholder:text-muted-foreground focus-visible:border-accent focus-visible:bg-card"
+                  />
+                </label>
+                {searching ? (
+                  <button
+                    type="button"
+                    onClick={() => setQuery("")}
+                    className="focus-ring shrink-0 rounded-sm text-caption text-muted-foreground transition-colors hover:text-accent-strong"
+                  >
+                    清除搜索
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+
+          {tab === "trash" ? (
+            <TrashPanel
+              phase={trashPhase}
+              articles={trashArticles}
+              others={trashOthers}
+              restoring={restoring}
+              onRestore={restore}
+              onReload={loadTrash}
+            />
+          ) : phase === "loading" ? (
+            <PageState kind="loading" className="border-0 bg-transparent py-12" />
+          ) : phase === "error" ? (
+            <div className="flex flex-col items-center gap-4 py-12 text-center">
+              <PageState
+                kind="error"
+                title="无法加载内容"
+                description="请确认登录状态后重试。"
+                className="border-0 bg-transparent p-0"
+              />
+              <Button variant="outline" size="sm" onClick={loadArticles}>
+                重新加载
+              </Button>
+            </div>
+          ) : visible.length === 0 ? (
+            <div className="py-12 text-center">
+              <p className="text-meta font-medium text-foreground">
+                {searching && tabbed.length > 0 ? "没有匹配的文章" : emptyTitle(tab)}
+              </p>
+              <p className="mt-1 text-caption text-muted-foreground">
+                {searching && tabbed.length > 0
+                  ? "换个关键词试试，或清空搜索查看全部内容。"
+                  : emptyHint(tab)}
+              </p>
+            </div>
+          ) : (
+            <TableFrame caption="内容列表">
+              <thead>
+                <tr>
+                  <th scope="col" className="min-w-48">
+                    标题
+                  </th>
+                  <th scope="col" className="w-[1%] whitespace-nowrap">
+                    状态
+                  </th>
+                  <th scope="col" className="w-[1%] whitespace-nowrap">
+                    更新时间
+                  </th>
+                  <th scope="col" className="w-[1%] whitespace-nowrap">
+                    操作
+                  </th>
+                </tr>
+              </thead>
+              <tbody data-testid="content-rows">
+                {visible.map((article) => (
+                  <tr key={article.id} className="hover:bg-surface-sunken/60">
+                    <td className="min-w-48">
+                      <Link
+                        to={`/studio/content/${encodeURIComponent(article.id)}`}
+                        className="focus-ring rounded-sm text-meta font-medium text-foreground hover:text-accent-strong"
+                      >
+                        {articleListTitle(article)}
+                      </Link>
+                    </td>
+                    <td className="whitespace-nowrap">
+                      <StatusPill status={article.status} />
+                    </td>
+                    <td className="whitespace-nowrap text-meta tabular-nums text-muted-foreground">
+                      {formatTimeCell(article.updatedAt)}
+                    </td>
+                    <td className="whitespace-nowrap">
+                      <div className="flex items-center justify-end gap-3">
+                        <Link
+                          to={`/studio/content/${encodeURIComponent(article.id)}`}
+                          className="focus-ring rounded-sm text-meta text-accent-strong hover:underline"
+                        >
+                          编辑
+                        </Link>
+                        <Link
+                          to={`/studio/content/${encodeURIComponent(article.id)}/versions`}
+                          className="focus-ring rounded-sm text-meta text-accent-strong hover:underline"
+                        >
+                          版本历史
+                        </Link>
+                        {canTrash(article) ? (
+                          <button
+                            type="button"
+                            disabled={busyId === article.id}
+                            onClick={() => void moveToTrash(article)}
+                            className="focus-ring rounded-sm text-meta text-destructive transition-opacity hover:opacity-80 disabled:opacity-50"
+                          >
+                            {busyId === article.id ? "移入中…" : "移入回收站"}
+                          </button>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </TableFrame>
+          )}
+        </section>
       )}
-    </ArchetypeFrame>
+    </div>
   );
 }
 
 function Counter({ value, label }: { value: number; label: string }) {
   return (
-    <li className="bg-card px-4 py-3">
-      <p className="text-meta text-muted-foreground">{label}</p>
-      <p className="mt-1 text-h2 tabular-nums text-primary">{value}</p>
+    <li className="bg-card px-5 py-3.5">
+      <p className="text-caption text-muted-foreground">{label}</p>
+      <p className="mt-1 text-h2 font-semibold tabular-nums text-primary">{value}</p>
     </li>
+  );
+}
+
+/*
+ * 动态分支（2026-12-08）：发布即公开（POST /moments 直接置 PUBLISHED），没有
+ * 草稿/审核状态机 —— 状态 Tab 在这里会撒谎，所以这条分支没有状态行。计数带
+ * 单格（total 是全量事实）；搜索搜正文；操作 = 查看 + 移入回收站。
+ *
+ * 回收站承诺要说清楚：被回收的动态会出现在回收站页的只读「其他类型」区
+ * （splitTrash），那里只提供文章恢复 —— 面板里这句话是提前把边界说破，而不是
+ * 事后让用户在回收站里发现按钮不存在。
+ */
+function MomentPanel({
+  phase,
+  total,
+  moments,
+  query,
+  onQuery,
+  busyId,
+  onTrash,
+  onReload,
+}: {
+  phase: LoadPhase;
+  /** 全量条数——计数带的事实，不受搜索影响。 */
+  total: number;
+  /** 搜索过滤后的可见行。 */
+  moments: MomentView[];
+  query: string;
+  onQuery: (next: string) => void;
+  busyId: string | null;
+  onTrash: (moment: MomentView) => void;
+  onReload: () => void;
+}) {
+  if (phase === "loading") {
+    return <PageState kind="loading" className="border-0 bg-transparent py-12" />;
+  }
+  if (phase === "error") {
+    return (
+      <div className="flex flex-col items-center gap-4 py-12 text-center">
+        <PageState
+          kind="error"
+          title="无法加载此刻"
+          description="请确认登录状态后重试。"
+          className="border-0 bg-transparent p-0"
+        />
+        <Button variant="outline" size="sm" onClick={onReload}>
+          重新加载
+        </Button>
+      </div>
+    );
+  }
+
+  const searching = query.trim().length > 0;
+
+  return (
+    <section className="flex flex-col gap-4 rounded-card border border-border/70 bg-card p-5 sm:p-6">
+      {total > 0 ? (
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <div className="flex w-full min-w-0 items-center gap-2 sm:w-64">
+            <label className="relative block w-full min-w-0">
+              <span className="sr-only">搜索此刻</span>
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden
+              />
+              <input
+                type="search"
+                value={query}
+                onChange={(event) => onQuery(event.target.value)}
+                placeholder="搜索正文"
+                className="focus-ring h-9 w-full rounded-control border border-input bg-surface-sunken/60 pl-9 pr-3 text-meta text-foreground transition-colors placeholder:text-muted-foreground focus-visible:border-accent focus-visible:bg-card"
+              />
+            </label>
+            {searching ? (
+              <button
+                type="button"
+                onClick={() => onQuery("")}
+                className="focus-ring shrink-0 rounded-sm text-caption text-muted-foreground transition-colors hover:text-accent-strong"
+              >
+                清除搜索
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {moments.length === 0 ? (
+        <div className="py-12 text-center">
+          <p className="text-meta font-medium text-foreground">
+            {searching && total > 0 ? "没有匹配的此刻" : "还没有此刻"}
+          </p>
+          <p className="mt-1 text-caption text-muted-foreground">
+            {searching && total > 0
+              ? "换个关键词试试，或清空搜索查看全部此刻。"
+              : "点「新建此刻」去发布第一条。"}
+          </p>
+        </div>
+      ) : (
+        <TableFrame caption="此刻列表">
+        <thead>
+          <tr>
+            <th scope="col" className="min-w-48">
+              内容
+            </th>
+            <th scope="col" className="w-[1%] whitespace-nowrap">
+              发布时间
+            </th>
+            <th scope="col" className="w-[1%] whitespace-nowrap">
+              操作
+            </th>
+          </tr>
+        </thead>
+        <tbody data-testid="content-rows">
+          {moments.map((moment) => (
+            <tr key={moment.id} className="hover:bg-surface-sunken/60">
+              <td className="min-w-48">
+                <Link
+                  to={`/moments/${encodeURIComponent(moment.id)}`}
+                  className="focus-ring rounded-sm text-meta font-medium text-foreground hover:text-accent-strong"
+                >
+                  <span className="block truncate">
+                    {moment.body?.trim() || "（无内容）"}
+                  </span>
+                </Link>
+              </td>
+              <td className="whitespace-nowrap text-meta tabular-nums text-muted-foreground">
+                {formatTimeCell(moment.createdAt)}
+              </td>
+              <td className="whitespace-nowrap">
+                <div className="flex items-center justify-end gap-3">
+                  <Link
+                    to={`/moments/${encodeURIComponent(moment.id)}`}
+                    className="focus-ring rounded-sm text-meta text-accent-strong hover:underline"
+                  >
+                    查看
+                  </Link>
+                  <button
+                    type="button"
+                    disabled={busyId === moment.id}
+                    onClick={() => onTrash(moment)}
+                    className="focus-ring rounded-sm text-meta text-destructive transition-opacity hover:opacity-80 disabled:opacity-50"
+                  >
+                    {busyId === moment.id ? "移入中…" : "移入回收站"}
+                  </button>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </TableFrame>
+      )}
+    </section>
   );
 }
 
@@ -420,12 +665,19 @@ function TrashPanel({
   onRestore: (articleId: string) => void;
   onReload: () => void;
 }) {
-  if (phase === "loading") return <PageState kind="loading" />;
+  if (phase === "loading") {
+    return <PageState kind="loading" className="border-0 bg-transparent py-12" />;
+  }
   if (phase === "error") {
     return (
-      <div className="flex flex-col items-start gap-3">
-        <PageState kind="error" title="无法加载回收站" description="请稍后重试。" />
-        <Button variant="outline" onClick={onReload}>
+      <div className="flex flex-col items-center gap-4 py-12 text-center">
+        <PageState
+          kind="error"
+          title="无法加载回收站"
+          description="请稍后重试。"
+          className="border-0 bg-transparent p-0"
+        />
+        <Button variant="outline" size="sm" onClick={onReload}>
           重新加载
         </Button>
       </div>
@@ -437,21 +689,13 @@ function TrashPanel({
         kind="empty"
         title="回收站是空的"
         description="移入回收站的文章会出现在这里，可以恢复。"
+        className="border-0 bg-transparent py-12"
       />
     );
   }
 
   return (
     <div className="flex flex-col gap-3">
-      {/*
-        Stated up front because the API offers no way to do it: there is no
-        DELETE-from-trash endpoint, so "移入回收站" is the end of the line in this
-        UI. Promising otherwise would be a lie the backend cannot back.
-      */}
-      <p className="text-meta text-muted-foreground" data-testid="trash-note">
-        回收站中的文章可以恢复；当前版本不提供彻底删除。
-      </p>
-
       <TableFrame caption="回收站">
         <thead>
           <tr>
@@ -469,7 +713,7 @@ function TrashPanel({
             <tr key={item.objectId} className="hover:bg-surface-sunken/60">
               <td className="text-meta font-medium text-foreground">{trashItemTitle(item)}</td>
               <td className="whitespace-nowrap text-meta tabular-nums text-muted-foreground">
-                {formatArticleTime(item.trashedAt)}
+                {formatTimeCell(item.trashedAt)}
               </td>
               <td className="whitespace-nowrap">
                 <div className="flex items-center justify-end">
@@ -497,9 +741,6 @@ function TrashPanel({
           data-testid="trash-others"
         >
           <p className="text-meta font-medium text-foreground">其他类型的已删除内容</p>
-          <p className="mt-1 text-meta text-muted-foreground">
-            以下内容来自同一回收站，但当前页面只能恢复文章，暂不提供操作。
-          </p>
           <ul className="mt-2 grid gap-1">
             {others.map((item) => (
               <li

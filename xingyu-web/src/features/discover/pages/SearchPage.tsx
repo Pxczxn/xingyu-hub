@@ -47,7 +47,7 @@ function UserSearchResult({ item }: { item: ContentSummary }) {
           </AvatarFallback>
         </Avatar>
         <div className="min-w-0 flex-1">
-          <span className="mb-1 inline-block text-caption text-accent-strong">用户</span>
+          <span className="mb-1 inline-block text-caption text-accent-strong">星友</span>
           <Link
             to={`/u/${encodeURIComponent(username)}`}
             className="focus-ring block truncate text-h3 text-primary hover:text-accent-strong"
@@ -147,7 +147,7 @@ export function SearchPage() {
         <PageMasthead
           eyebrow="SEARCH"
           title="搜索"
-          description="按关键词查找公开的文章、系列、动态与用户。"
+          description="按关键词查找公开的文章、星册、此刻与星友。"
         />
       }
     >
@@ -155,7 +155,7 @@ export function SearchPage() {
         <Input
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder="搜索文章、系列、动态、用户"
+          placeholder="搜索文章、星册、此刻、星友"
           aria-label="搜索关键词"
         />
         <Button type="submit">搜索</Button>
@@ -183,8 +183,8 @@ export function SearchPage() {
         </div>
         <p className="text-meta text-muted-foreground">
           {sort === "latest"
-            ? "可搜索文章、系列、动态与用户，结果按更新时间排列。"
-            : "可搜索文章、系列、动态与用户，结果按热门程度排列。"}
+            ? "可搜索文章、星册、此刻与星友，结果按更新时间排列。"
+            : "可搜索文章、星册、此刻与星友，结果按热门程度排列。"}
         </p>
       </div>
 

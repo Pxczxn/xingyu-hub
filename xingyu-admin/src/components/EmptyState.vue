@@ -53,7 +53,7 @@ const illustrationPath = computed(() =>
 const routeLabel = computed(() => {
   const labels: Array<[string, string]> = [
     ['/community/operations/galaxies', '星系内容库'],
-    ['/community/operations/events', '活动运营'],
+    ['/community/operations/events', '活动'],
     ['/community/operations/guides', '社区指南'],
     ['/community/operations/announcements', '公告中心'],
     ['/community/operations/groups', '群聊治理'],

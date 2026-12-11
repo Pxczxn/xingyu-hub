@@ -44,11 +44,12 @@ describe("apiTokensApi", () => {
   it("creates a token via POST and opts out of session-token persistence", async () => {
     mockedRequest.mockResolvedValue({ id: "t-1", name: "CI", token: "xy_secret", scopes: [] });
 
-    await apiTokensApi.create("CI");
+    await apiTokensApi.create("CI", "ra-1");
 
     expect(mockedRequest).toHaveBeenCalledWith("/api/v1/me/api-tokens", {
       method: "POST",
       body: { name: "CI" },
+      headers: { "X-Recent-Auth": "ra-1" },
       persistToken: false,
     });
   });
@@ -56,7 +57,7 @@ describe("apiTokensApi", () => {
   it("sends no scopes so the backend applies its default set", async () => {
     mockedRequest.mockResolvedValue({ id: "t-1", name: "CI", token: "xy_secret", scopes: [] });
 
-    await apiTokensApi.create("CI");
+    await apiTokensApi.create("CI", "ra-1");
 
     const [, options] = mockedRequest.mock.calls[0] as [string, { body: Record<string, unknown> }];
     expect(options.body).toEqual({ name: "CI" });
@@ -66,16 +67,22 @@ describe("apiTokensApi", () => {
   it("revokes a token via DELETE", async () => {
     mockedRequest.mockResolvedValue(undefined);
 
-    await apiTokensApi.revoke("t-1");
+    await apiTokensApi.revoke("t-1", "ra-1");
 
-    expect(mockedRequest).toHaveBeenCalledWith("/api/v1/me/api-tokens/t-1", { method: "DELETE" });
+    expect(mockedRequest).toHaveBeenCalledWith("/api/v1/me/api-tokens/t-1", {
+      method: "DELETE",
+      headers: { "X-Recent-Auth": "ra-1" },
+    });
   });
 
   it("encodes the token id in the path", async () => {
     mockedRequest.mockResolvedValue(undefined);
 
-    await apiTokensApi.revoke("a/b");
+    await apiTokensApi.revoke("a/b", "ra-1");
 
-    expect(mockedRequest).toHaveBeenCalledWith("/api/v1/me/api-tokens/a%2Fb", { method: "DELETE" });
+    expect(mockedRequest).toHaveBeenCalledWith("/api/v1/me/api-tokens/a%2Fb", {
+      method: "DELETE",
+      headers: { "X-Recent-Auth": "ra-1" },
+    });
   });
 });

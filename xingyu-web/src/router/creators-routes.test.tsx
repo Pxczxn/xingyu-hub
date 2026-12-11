@@ -135,11 +135,11 @@ describe("phase 2K-1 route resolution", () => {
     expect(screen.queryByRole("heading", { name: "登录星语" })).not.toBeInTheDocument();
   });
 
-  it("keeps /topics and /topics/:slug working alongside it", async () => {
-    // Regression guard: inserting /creators next to the topics routes must not
+  it("keeps /rank and /topics/:slug working alongside it", async () => {
+    // Regression guard: inserting /creators next to the discover routes must not
     // shadow them.
-    renderAt("/topics", true);
-    expect(await screen.findByRole("heading", { name: /话题广场/ })).toBeInTheDocument();
+    renderAt("/rank", true);
+    expect(await screen.findByRole("heading", { name: /榜单/ })).toBeInTheDocument();
   });
 });
 

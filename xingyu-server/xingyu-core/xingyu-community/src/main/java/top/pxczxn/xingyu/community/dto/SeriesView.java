@@ -13,6 +13,8 @@ public class SeriesView {
     String title;
     String slug;
     String description;
+    String category;
+    String coverUrl;
     String status;
     long lockVersion;
     List<SeriesChapterView> chapters;

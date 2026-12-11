@@ -76,10 +76,10 @@ describe("MyLikesPage", () => {
 
   it("links a MOMENT like to the moment route", async () => {
     mockedList.mockResolvedValue([
-      like({ objectType: "MOMENT", objectId: "m1", title: "一条动态" }),
+      like({ objectType: "MOMENT", objectId: "m1", title: "一条此刻" }),
     ]);
     renderPage();
-    const link = await screen.findByRole("link", { name: "一条动态" });
+    const link = await screen.findByRole("link", { name: "一条此刻" });
     expect(link).toHaveAttribute("href", "/moments/m1");
   });
 

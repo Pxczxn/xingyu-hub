@@ -1,18 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Plus } from "lucide-react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, PenLine, Plus } from "lucide-react";
 import { articlesApi } from "@/api/articles/articles.api";
 import type { MyArticleSummary } from "@/api/articles/articles.types";
 import { seriesApi } from "@/api/series/series.api";
 import type { SeriesDetail, SeriesStatus } from "@/api/series/series.types";
-import { ArchetypeFrame } from "@/components/layout";
+import { SeriesEditorHeader } from "../components/SeriesEditorHeader";
 import { PageState } from "@/components/shared/PageState";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { ArticlePickerPanel } from "../components/ArticlePickerPanel";
 import { ChapterOrderList } from "../components/ChapterOrderList";
 import { SeriesLeaveGuard } from "../components/SeriesLeaveGuard";
-import { SeriesStatusBadge } from "../components/SeriesStatusBadge";
 import {
   apiErrorDetail,
   articleDisplayTitle,
@@ -85,10 +84,12 @@ type ConflictReloadState = "idle" | "confirm" | "loading";
  */
 export function SeriesArticlesPage() {
   const { id = "" } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [loadedId, setLoadedId] = useState<string | null>(null);
   const [seriesTitle, setSeriesTitle] = useState("");
   const [seriesStatus, setSeriesStatus] = useState<SeriesStatus>("ACTIVE");
+  const [collaborationRole, setCollaborationRole] = useState<"OWNER" | "EDITOR">("OWNER");
   const [lockVersion, setLockVersion] = useState(0);
   const [chapters, setChapters] = useState<ChapterEntry[]>([]);
   const [baselineIds, setBaselineIds] = useState<string[]>([]);
@@ -97,6 +98,8 @@ export function SeriesArticlesPage() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [conflictReload, setConflictReload] = useState<ConflictReloadState>("idle");
+  const [creatingChapter, setCreatingChapter] = useState(false);
+  const [pendingNavigateArticleId, setPendingNavigateArticleId] = useState<string | null>(null);
   const [lastRemoved, setLastRemoved] = useState<{ entry: ChapterEntry; index: number } | null>(
     null,
   );
@@ -121,6 +124,7 @@ export function SeriesArticlesPage() {
     const entries = toChapterEntries(detail.chapters);
     setSeriesTitle(detail.title);
     setSeriesStatus(detail.status);
+    setCollaborationRole(detail.collaborationRole === "EDITOR" ? "EDITOR" : "OWNER");
     setLockVersion(detail.lockVersion);
     setChapters(entries);
     setBaselineIds(chapterIds(entries));
@@ -174,6 +178,13 @@ export function SeriesArticlesPage() {
       sessionRef.current += 1;
     };
   }, [id, reloadKey, applyDetail]);
+
+  useEffect(() => {
+    if (!pendingNavigateArticleId || !id) return;
+    navigate(
+      `/studio/content/${encodeURIComponent(pendingNavigateArticleId)}?seriesId=${encodeURIComponent(id)}`,
+    );
+  }, [pendingNavigateArticleId, id, navigate]);
 
   const articleById = useMemo(
     () => new Map(articles.map((article) => [article.id, article])),
@@ -311,7 +322,7 @@ export function SeriesArticlesPage() {
       } else if (!verified) {
         setSaveMessage("已保存。未能重新读取校验，当前显示的是保存响应。");
       } else if (authoritative.lockVersion !== updated.lockVersion) {
-        setSaveMessage("已保存，但系列随后又被其他编辑更新；当前显示最新服务端内容。");
+        setSaveMessage("已保存，但星册随后又被其他编辑更新；当前显示最新服务端内容。");
       } else {
         setSaveMessage("已保存。");
       }
@@ -320,6 +331,43 @@ export function SeriesArticlesPage() {
          the new version so the next save is based on the persisted state. */
       setSaveState("idle");
       setSaveMessage("已保存上一版编排；保存期间的修改尚未提交。");
+    }
+  }
+
+  async function onCreateNewChapter() {
+    if (!id || creatingChapter || savingRef.current || saveState === "conflict") return;
+    const requestSeriesId = id;
+    const session = sessionRef.current;
+    setCreatingChapter(true);
+    savingRef.current = true;
+    setSaveError(null);
+    setSaveMessage(null);
+    setConflictReload("idle");
+    try {
+      const created = await articlesApi.createDraft();
+      if (idRef.current !== requestSeriesId || sessionRef.current !== session) return;
+      const nextIds = [...chapterIds(chapters), created.articleId];
+      const updated = await seriesApi.update(requestSeriesId, {
+        chapterArticleIds: nextIds,
+        lockVersion,
+      });
+      if (idRef.current !== requestSeriesId || sessionRef.current !== session) return;
+      const serverEntries = toChapterEntries(updated.chapters);
+      setLockVersion(updated.lockVersion);
+      setChapters(serverEntries);
+      setBaselineIds(chapterIds(serverEntries));
+      setCreatingChapter(false);
+      savingRef.current = false;
+      setPendingNavigateArticleId(created.articleId);
+    } catch (error) {
+      if (idRef.current !== requestSeriesId || sessionRef.current !== session) return;
+      setCreatingChapter(false);
+      savingRef.current = false;
+      if (isConflictError(error)) {
+        setSaveState("conflict");
+      } else {
+        setSaveError(apiErrorDetail(error, "创建新章节失败，请稍后重试。"));
+      }
     }
   }
 
@@ -353,7 +401,7 @@ export function SeriesArticlesPage() {
   if (loadState === "error") {
     return (
       <div className="section-gap">
-        <PageState kind="error" description="系列编排加载失败，请稍后重试。" />
+        <PageState kind="error" description="星册编排加载失败，请稍后重试。" />
         <div className="text-center">
           <Button variant="outline" onClick={() => setReloadKey((key) => key + 1)}>
             重新加载
@@ -368,7 +416,7 @@ export function SeriesArticlesPage() {
   if (loadState === "notfound" || loadedId !== id) {
     return (
       <div className="section-gap">
-        <PageState kind="empty" title="系列不存在或无权编辑" />
+        <PageState kind="empty" title="星册不存在或无权编辑" />
         <BackLink />
       </div>
     );
@@ -396,241 +444,220 @@ export function SeriesArticlesPage() {
   return (
     <>
       <SeriesLeaveGuard
-        when={dirty}
+        when={dirty && !pendingNavigateArticleId}
         title="有未保存的章节编排"
         description="离开当前页面会丢失尚未保存的添加、移除和排序，确定要离开吗？"
       />
-      <ArchetypeFrame
-        skeleton="SK3"
-        header="shell"
-        density="dense"
-        railLabel="添加文章"
-        rail={
-          narrow ? null : (
-            <ArticlePickerPanel
-              articles={articles}
-              selectedIds={selectedIds}
-              open={pickerOpen}
-              onAdd={addArticle}
-              onClose={() => setPickerOpen(false)}
-            />
-          )
-        }
-      >
-        {/* B 类壳：恰好 1 个 h1，视觉隐藏；首块仍是内容。系列名是 h2。 */}
-        <h1 className="sr-only">系列章节编排</h1>
+      <div className="flex flex-col gap-5">
+        <SeriesEditorHeader
+          id={id}
+          title={seriesTitle || "章节编排"}
+          status={seriesStatus}
+          activeTab="articles"
+          meta={`${chapters.length} 章 · 拖动或上下移调整顺序`}
+        />
 
-        {/* 量化带：两个可复核的数字。 */}
-        <div className="overflow-hidden rounded-card border border-border/70 bg-border/60">
-          <ul aria-label="编排概况" className="grid grid-cols-2 gap-px">
-            <li className="bg-card px-4 py-3">
-              <p className="text-meta text-muted-foreground">已收录章节</p>
-              <p className="mt-1 flex items-baseline gap-1">
-                <span className="text-h2 tabular-nums text-primary">{chapters.length}</span>
-                <span className="text-caption text-muted-foreground">章</span>
-              </p>
-            </li>
-            <li className="bg-card px-4 py-3">
-              <p className="text-meta text-muted-foreground">可编排文章</p>
-              <p className="mt-1 flex items-baseline gap-1">
-                <span className="text-h2 tabular-nums text-primary">{articles.length}</span>
-                <span className="text-caption text-muted-foreground">篇</span>
-              </p>
-            </li>
-          </ul>
-        </div>
-
-        <header className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="break-words text-h2 text-primary">{seriesTitle}</h2>
-                <SeriesStatusBadge status={seriesStatus} />
-              </div>
-              <p className="mt-1 text-meta text-muted-foreground">
-                {`${chapters.length} 章 · 拖动章节或使用上移 / 下移调整顺序`}
-              </p>
-              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta">
-                <Link
-                  to={`/studio/series/${encodeURIComponent(id)}/edit`}
-                  className="focus-ring rounded-sm text-accent-strong hover:underline"
-                >
-                  编辑系列信息
-                </Link>
-                {seriesStatus === "ACTIVE" ? (
-                  <Link
-                    to={`/series/${encodeURIComponent(id)}`}
-                    className="focus-ring rounded-sm text-muted-foreground hover:text-accent-strong"
-                  >
-                    查看公开页
-                  </Link>
-                ) : (
-                  <span className="text-muted-foreground">已归档，公开页暂不可访问</span>
-                )}
-              </div>
-            </div>
-
-            <div className="flex shrink-0 flex-col items-end gap-1">
-              <span role="status" aria-live="polite" className={cn("text-meta", statusTone)}>
-                {statusText}
-              </span>
-              <Button
-                type="button"
-                onClick={() => void onSave()}
-                disabled={!dirty || saveState === "saving" || saveState === "conflict"}
-              >
-                {saveState === "saving" ? "保存中…" : "保存"}
-              </Button>
-            </div>
-          </div>
-        </header>
-
-        <section aria-labelledby="series-chapters-heading" className="min-w-0">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h3 id="series-chapters-heading" className="section-heading">
-              已收录章节
-            </h3>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="lg:hidden"
-              onClick={() => setPickerOpen((open) => !open)}
-            >
-              <Plus className="h-4 w-4" aria-hidden />
-              {pickerOpen ? "收起选文" : "添加文章"}
-            </Button>
-          </div>
-
-          {narrow ? (
-            <ArticlePickerPanel
-              articles={articles}
-              selectedIds={selectedIds}
-              open={pickerOpen}
-              onAdd={addArticle}
-              onClose={() => setPickerOpen(false)}
-            />
-          ) : null}
-
-          {lastRemoved ? (
-            <div
-              role="status"
-              className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-control border border-border-strong/40 bg-muted px-3 py-2 text-caption text-foreground"
-            >
-              <span>
-                {`已从编排中移除《${articleDisplayTitle(lastRemoved.entry.title)}》。只解除关联，文章没有被删除。`}
-              </span>
-              <Button
-                type="button"
-                variant="link"
-                size="sm"
-                className="h-7 px-1"
-                onClick={undoRemove}
-              >
-                撤销
-              </Button>
-            </div>
-          ) : null}
-
-          {chapters.length === 0 ? (
-            <div className="flex flex-col items-center gap-2 rounded-card border border-dashed border-border bg-card px-4 py-8 text-center">
-              <p className="text-meta font-medium text-foreground">还没有收录章节</p>
-              <p className="mx-auto max-w-md text-meta leading-6 text-muted-foreground">
-                从你的文章中选择章节加入。草稿也可以先编排，文章公开后读者才能阅读。
-              </p>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="mt-1"
-                onClick={() => setPickerOpen(true)}
-              >
-                添加文章
-              </Button>
-            </div>
-          ) : (
-            <ChapterOrderList
-              chapters={chapters}
-              articleById={articleById}
-              onMove={moveChapter}
-              onRemove={removeChapter}
-              onReorder={reorderChapters}
-            />
+        <div
+          className={cn(
+            "grid grid-cols-1 gap-5",
+            !narrow && "xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start",
           )}
-
-          <p className="mt-3 text-caption leading-5 text-muted-foreground">
-            移除只解除系列关联，不会删除文章；添加、移除和排序需保存后生效。已发布章节仍受文章可见性与访问权限限制。
-          </p>
-
-          {saveState === "conflict" ? (
-            <div
-              role="alert"
-              className="mt-3 rounded-card border border-destructive/30 bg-card p-3"
-            >
-              <p className="text-meta font-medium text-destructive">
-                版本冲突：服务端存在其他编辑的更新，请先处理冲突后再保存。
-              </p>
-              <p className="mt-1 text-caption leading-5 text-muted-foreground">
-                {`你当前的 ${chapters.length} 章编排仍保留在本页。载入服务端版本会丢弃这些未保存的修改，因此需要你确认。`}
-              </p>
-              {conflictReload === "confirm" || conflictReload === "loading" ? (
-                <div
-                  role="group"
-                  aria-label="确认载入服务端版本"
-                  className="mt-2 rounded-control border border-border bg-card p-3"
+        >
+          <section
+            aria-labelledby="series-chapters-heading"
+            className="flex min-w-0 flex-col gap-4 rounded-card border border-border/70 bg-card p-5 sm:p-6"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 id="series-chapters-heading" className="text-h2 font-semibold text-primary">
+                已收录章节
+              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                {collaborationRole === "OWNER" ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={creatingChapter || saveState === "saving" || saveState === "conflict"}
+                    onClick={() => void onCreateNewChapter()}
+                  >
+                    <PenLine className="h-3.5 w-3.5" aria-hidden />
+                    {creatingChapter ? "创建中…" : "写新章节"}
+                  </Button>
+                ) : null}
+                {narrow ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPickerOpen((open) => !open)}
+                  >
+                    <Plus className="h-4 w-4" aria-hidden />
+                    {pickerOpen ? "收起选文" : "添加文章"}
+                  </Button>
+                ) : null}
+                <span role="status" aria-live="polite" className={cn("text-meta", statusTone)}>
+                  {statusText}
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => void onSave()}
+                  disabled={!dirty || saveState === "saving" || saveState === "conflict"}
                 >
-                  <p className="text-caption leading-5 text-foreground">
-                    载入会覆盖你当前未保存的章节顺序和移除操作。确定继续吗？
-                  </p>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      variant="destructive"
-                      size="sm"
-                      disabled={conflictReload === "loading"}
-                      onClick={() => void reloadServerAfterConflict()}
-                    >
-                      {conflictReload === "loading" ? "读取中…" : "确认载入"}
-                    </Button>
+                  {saveState === "saving" ? "保存中…" : "保存"}
+                </Button>
+              </div>
+            </div>
+
+            {narrow ? (
+              <ArticlePickerPanel
+                articles={articles}
+                selectedIds={selectedIds}
+                open={pickerOpen}
+                onAdd={addArticle}
+                onClose={() => setPickerOpen(false)}
+              />
+            ) : null}
+
+            {lastRemoved ? (
+              <div
+                role="status"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border-strong/40 bg-muted px-3 py-2 text-caption text-foreground"
+              >
+                <span>
+                  {`已从编排中移除《${articleDisplayTitle(lastRemoved.entry.title)}》。只解除关联，文章没有被删除。`}
+                </span>
+                <Button
+                  type="button"
+                  variant="link"
+                  size="sm"
+                  className="h-7 px-1"
+                  onClick={undoRemove}
+                >
+                  撤销
+                </Button>
+              </div>
+            ) : null}
+
+            {chapters.length === 0 ? (
+              <div className="flex flex-col items-center gap-2 rounded-card border border-dashed border-border bg-card px-4 py-8 text-center">
+                <p className="text-meta font-medium text-foreground">还没有收录章节</p>
+                <p className="mx-auto max-w-md text-meta leading-6 text-muted-foreground">
+                  从你的文章中选择章节加入。草稿也可以先编排，文章公开后读者才能阅读。
+                </p>
+                <div className="mt-1 flex flex-wrap justify-center gap-2">
+                  {collaborationRole === "OWNER" ? (
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
-                      disabled={conflictReload === "loading"}
-                      onClick={() => setConflictReload("idle")}
+                      disabled={creatingChapter || saveState === "saving" || saveState === "conflict"}
+                      onClick={() => void onCreateNewChapter()}
                     >
-                      取消
+                      <PenLine className="h-3.5 w-3.5" aria-hidden />
+                      {creatingChapter ? "创建中…" : "写新章节"}
                     </Button>
-                  </div>
+                  ) : null}
+                  {narrow ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setPickerOpen(true)}
+                    >
+                      添加文章
+                    </Button>
+                  ) : null}
                 </div>
-              ) : (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="mt-2"
-                  onClick={() => setConflictReload("confirm")}
-                >
-                  载入服务端最新编排
-                </Button>
-              )}
-            </div>
-          ) : null}
+              </div>
+            ) : (
+              <ChapterOrderList
+                chapters={chapters}
+                articleById={articleById}
+                onMove={moveChapter}
+                onRemove={removeChapter}
+                onReorder={reorderChapters}
+              />
+            )}
 
-          {saveError ? (
-            <p role="alert" className="mt-3 text-meta text-destructive">
-              {saveError}
-            </p>
-          ) : null}
-          {saveMessage ? (
-            <p role="status" aria-live="polite" className="mt-3 text-meta text-muted-foreground">
-              {saveMessage}
-            </p>
-          ) : null}
-        </section>
+            {saveState === "conflict" ? (
+              <div
+                role="alert"
+                className="rounded-card border border-destructive/30 bg-card p-4"
+              >
+                <p className="text-meta font-medium text-destructive">
+                  版本冲突：服务端存在其他编辑的更新，请先处理冲突后再保存。
+                </p>
+                <p className="mt-1 text-caption leading-5 text-muted-foreground">
+                  {`你当前的 ${chapters.length} 章编排仍保留在本页。载入服务端版本会丢弃这些未保存的修改，因此需要你确认。`}
+                </p>
+                {conflictReload === "confirm" || conflictReload === "loading" ? (
+                  <div
+                    role="group"
+                    aria-label="确认载入服务端版本"
+                    className="mt-2 rounded-control border border-border bg-card p-3"
+                  >
+                    <p className="text-caption leading-5 text-foreground">
+                      载入会覆盖你当前未保存的章节顺序和移除操作。确定继续吗？
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="sm"
+                        disabled={conflictReload === "loading"}
+                        onClick={() => void reloadServerAfterConflict()}
+                      >
+                        {conflictReload === "loading" ? "读取中…" : "确认载入"}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={conflictReload === "loading"}
+                        onClick={() => setConflictReload("idle")}
+                      >
+                        取消
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="mt-2"
+                    onClick={() => setConflictReload("confirm")}
+                  >
+                    载入服务端最新编排
+                  </Button>
+                )}
+              </div>
+            ) : null}
 
-        <BackLink />
-      </ArchetypeFrame>
+            {saveError ? (
+              <p role="alert" className="text-meta text-destructive">
+                {saveError}
+              </p>
+            ) : null}
+            {saveMessage ? (
+              <p role="status" aria-live="polite" className="text-meta text-muted-foreground">
+                {saveMessage}
+              </p>
+            ) : null}
+          </section>
+
+          {!narrow ? (
+            <ArticlePickerPanel
+              articles={articles}
+              selectedIds={selectedIds}
+              open={pickerOpen}
+              onAdd={addArticle}
+              onClose={() => setPickerOpen(false)}
+            />
+          ) : null}
+        </div>
+      </div>
     </>
   );
 }
@@ -642,7 +669,7 @@ function BackLink() {
       className="focus-ring inline-flex w-fit items-center gap-1 rounded-sm text-meta text-accent-strong hover:underline"
     >
       <ArrowLeft className="h-4 w-4" aria-hidden />
-      返回系列管理
+      返回星册管理
     </Link>
   );
 }

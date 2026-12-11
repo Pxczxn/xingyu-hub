@@ -1,44 +1,33 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
+import { discoverApi } from "@/api/discover/discover.api";
 import { topicsApi } from "@/api/topics/topics.api";
-import { setStoredToken } from "@/lib/storage";
+import type { ContentSummary } from "@/api/common.types";
 import { AuthProvider } from "@/features/auth/auth.store";
 import { TopicsPage } from "./pages/TopicsPage";
 
 /*
- * Topics plaza tests.
+ * 榜单页测试（2026-12-08 P0 数据架构定稿）。
  *
- * 2026-10-13 (批次 04) — the "does NOT expose a follow control" test is gone.
- *
- * It asserted that no 关注 button may exist, on the stated grounds that the
- * backend had no working follow endpoint (404). That premise was fixed
- * backend-side on 2026-10-10 — SocialService hard-coded status=ENABLED while
- * topics are ACTIVE, so every follow 404'd — and `TopicFollowIntegrationTest`
- * now pins the whole follow / unfollow / idempotency / disabled-topic loop.
- * `CommunityAuthInterceptor` also runs optional auth across `/api/v1/topics`, so
- * the list endpoint carries the viewer's `following` flag.
- *
- * The control is therefore back, and it is asserted in both directions below: a
- * guest gets no button (their list has no state to show), a signed-in reader gets
- * one that follows, flips, and rolls back when the request fails.
- *
- * The follow contract itself is still verified at the API layer in
- * topics.api.ts.
+ * 三榜各自独立取数（type=ARTICLE/MOMENT/SERIES 各一发），封顶 Top 20、
+ * 无加载更多、口径收敛为 最热|最新。发现流 feed 形态的细节由 discover-page.test
+ * 与 discover-filters.test 覆盖，这里钉住榜单页自身的事实：
+ *   1. 页面身份是「榜单」，三组榜同名渲染；
+ *   2. 三榜独立请求契约（含话题只传文章榜）；
+ *   3. 名次组内起算、Top 3 强调、热度证据各报各的（赞 / 赞 / 订阅）；
+ *   4. 组级失败互不拖垮、重试独立；空态说明 + 出口；
+ *   5. 口径子集 + URL 语义与发现页一致。
  */
 
-vi.mock("@/api/topics/topics.api", () => ({
-  topicsApi: {
-    getTopics: vi.fn(),
-    getTopic: vi.fn(),
-    getTopicContent: vi.fn(),
-    getTopicCreators: vi.fn(),
-    followTopic: vi.fn(),
-    unfollowTopic: vi.fn(),
-  },
+vi.mock("@/api/discover/discover.api", () => ({ discoverApi: { getDiscover: vi.fn() } }));
+vi.mock("@/api/topics/topics.api", () => ({ topicsApi: { getTopics: vi.fn() } }));
+vi.mock("@/api/moments/moments.api", () => ({ momentsApi: { getById: vi.fn() } }));
+vi.mock("@/api/articles/articles.api", () => ({ articlesApi: { getArticle: vi.fn() } }));
+vi.mock("@/api/interactions/interactions.api", () => ({
+  interactionsApi: { getComments: vi.fn(), getCommentPreview: vi.fn() },
 }));
-
 vi.mock("@/api/auth/auth.api", () => ({
   authApi: {
     getMe: vi.fn(async () => ({ email: "a@b.c", emailVerified: false })),
@@ -56,11 +45,23 @@ vi.mock("@/api/auth/auth.api", () => ({
   },
 }));
 
-const mocked = vi.mocked(topicsApi);
+const discover = vi.mocked(discoverApi.getDiscover);
+const topics = vi.mocked(topicsApi.getTopics);
 
-function renderPage() {
+function content(id: string, title: string, extra: Partial<ContentSummary> = {}) {
+  return {
+    id,
+    title,
+    objectType: "ARTICLE" as const,
+    authorName: "林深",
+    likeCount: 42,
+    ...extra,
+  };
+}
+
+function renderPage(url = "/topics") {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[url]}>
       <AuthProvider>
         <TopicsPage />
       </AuthProvider>
@@ -68,292 +69,208 @@ function renderPage() {
   );
 }
 
-/**
- * 搜索框常态收成一个放大镜按钮，点击才展开 —— 这里把「展开并拿到输入框」这一步
- * 封装起来，避免每个测试重复点一次。
- */
-/**
- * 搜索框现在常驻在「全部话题」标题行，不再收起 —— 直接取输入框即可。
- */
-function searchField() {
-  return screen.getByRole("textbox", { name: "搜索话题" });
-}
-
 beforeEach(() => {
-  localStorage.clear();
   vi.clearAllMocks();
-  mocked.getTopics.mockResolvedValue([
-    { id: "t1", slug: "ai", name: "AI", followerCount: 3, contentCount: 1, following: false },
+  topics.mockResolvedValue([
+    { id: "t1", slug: "ai", name: "AI", followerCount: 3, contentCount: 1 },
+    { id: "t2", slug: "design", name: "设计", followerCount: 5, contentCount: 10 },
   ]);
+  discover.mockImplementation(async (input) => {
+    if (input?.type === "SERIES") {
+      return {
+        items: [
+          content("s1", "一个星册", { objectType: "SERIES", subscriberCount: 12 }),
+        ],
+        nextCursor: null,
+      };
+    }
+    if (input?.type === "MOMENT") {
+      return { items: [content("m1", "一条此刻", { objectType: "MOMENT", authorName: undefined })], nextCursor: null };
+    }
+    return { items: [content("a1", "收音机里有人在念信")], nextCursor: null };
+  });
 });
 
-describe("topics page", () => {
-  it("renders the topic list", async () => {
+describe("topics page — 三榜独立取数", () => {
+  it("keeps the ranking page identity in the shared discover shell", async () => {
     renderPage();
-    const heading = screen.getByRole("heading", { name: "话题广场", level: 1 });
-    expect(heading.closest("header")?.className).toContain("pb-6");
-    const nav = screen.getByRole("navigation", { name: "发现" });
-    expect(heading.closest(".max-w-\\[1200px\\]")).toContainElement(nav);
-    expect(nav.closest("[class*='grid-cols']")).toBeNull();
-    const list = await screen.findByTestId("topic-list");
-    expect(within(list).getByRole("link", { name: /AI/ })).toBeInTheDocument();
+    const heading = screen.getByRole("heading", { name: "榜单", level: 1 });
+    /* 与发现页同构：标题只在 sr-only 里，视觉页首是吸顶 Tab 栏。 */
+    expect(heading.closest("header")).toBeNull();
+    expect(heading.closest(".sr-only")).not.toBeNull();
+    expect(screen.getByRole("navigation", { name: "发现" })).toBeInTheDocument();
+    /* 三榜照常渲染。 */
+    expect(await screen.findByText("收音机里有人在念信")).toBeInTheDocument();
+    expect(await screen.findByText("一条此刻")).toBeInTheDocument();
+    expect(await screen.findByText("一个星册")).toBeInTheDocument();
   });
 
-  it("ranks hot topics by real contentCount and excludes zero-count topics", async () => {
-    mocked.getTopics.mockResolvedValue([
-      { id: "t1", slug: "ai", name: "AI", contentCount: 2 },
-      { id: "t2", slug: "design", name: "设计", contentCount: 8 },
-      { id: "t3", slug: "empty", name: "空话题", contentCount: 0 },
-    ]);
-
+  it("issues one request per board — no shared mixed feed", async () => {
     renderPage();
-
-    const hot = await screen.findByRole("region", { name: "热门话题" });
-    const links = within(hot).getAllByRole("link");
-    expect(links[0]).toHaveTextContent("设计");
-    expect(links[1]).toHaveTextContent("AI");
-    // 内容数为 0 的话题没有热度可言，不进热门。
-    expect(within(hot).queryByText("空话题")).not.toBeInTheDocument();
+    await screen.findByRole("list", { name: "星册榜" });
+    /* 三榜各一发：type 切分是数据架构，不再靠客户端 filter 挤占同一条流。 */
+    expect(discover).toHaveBeenCalledWith({ type: "ARTICLE", limit: 20 });
+    expect(discover).toHaveBeenCalledWith({ type: "MOMENT", limit: 20 });
+    expect(discover).toHaveBeenCalledWith({ type: "SERIES", limit: 20 });
+    /* 混合流请求不复存在。 */
+    expect(discover).not.toHaveBeenCalledWith({ limit: 20 });
   });
 
-  it("ranks recent topics by the real publication time the API reports", async () => {
-    const now = Date.now();
-    mocked.getTopics.mockResolvedValue([
-      {
-        id: "t1",
-        slug: "ai",
-        name: "AI",
-        contentCount: 1,
-        lastPublishedAt: new Date(now - 5 * 24 * 60 * 60 * 1000).toISOString(),
-      },
-      {
-        id: "t2",
-        slug: "design",
-        name: "设计",
-        contentCount: 3,
-        // 内容数更少，但发布更近 —— 最近活跃按时间排，不按内容数排。
-        lastPublishedAt: new Date(now - 2 * 60 * 60 * 1000).toISOString(),
-      },
-    ]);
-
-    renderPage();
-
-    const recent = await screen.findByRole("region", { name: "最近活跃" });
-    const links = within(recent).getAllByRole("link");
-    expect(links[0]).toHaveTextContent("设计");
-    expect(links[1]).toHaveTextContent("AI");
-    // 展示的是真实相对时间，不是「刚刚更新」这类无依据文案。
-    expect(within(recent).getByText("2 小时前")).toBeInTheDocument();
+  it("narrows the topic filter to the article board only", async () => {
+    renderPage("/topics?topic=ai");
+    await screen.findByRole("list", { name: "星册榜" });
+    /* 话题只归类文章（后端硬编码 ARTICLE）——其它两榜带着 topic 只会得到空表。 */
+    expect(discover).toHaveBeenCalledWith({ type: "ARTICLE", limit: 20, topic: "ai" });
+    expect(discover).toHaveBeenCalledWith({ type: "MOMENT", limit: 20 });
+    expect(discover).toHaveBeenCalledWith({ type: "SERIES", limit: 20 });
   });
 
-  it("dedupes before truncating, so hot topics do not eat the recent slots", async () => {
-    const now = Date.now();
-    const hoursAgo = (h: number) => new Date(now - h * 60 * 60 * 1000).toISOString();
-    mocked.getTopics.mockResolvedValue([
-      { id: "t1", slug: "tech", name: "技术", contentCount: 5, lastPublishedAt: hoursAgo(1) },
-      { id: "t2", slug: "ai", name: "AI", contentCount: 4, lastPublishedAt: hoursAgo(2) },
-      { id: "t3", slug: "design", name: "设计", contentCount: 3, lastPublishedAt: hoursAgo(3) },
-      { id: "t4", slug: "life", name: "生活", contentCount: 2, lastPublishedAt: hoursAgo(4) },
-      { id: "t5", slug: "startup", name: "创业", contentCount: 1, lastPublishedAt: hoursAgo(5) },
-      { id: "t6", slug: "oss", name: "开源", contentCount: 1, lastPublishedAt: hoursAgo(6) },
-    ]);
-
+  it("caps boards at Top N — no load-more, cursor ignored", async () => {
+    discover.mockImplementation(async (input) =>
+      input?.type === "ARTICLE"
+        ? {
+            items: Array.from({ length: 20 }, (_, i) => content(`a${i}`, `第一页第${i + 1}条`)),
+            nextCursor: "next",
+          }
+        : { items: [], nextCursor: null },
+    );
     renderPage();
+    await screen.findByText("第一页第1条");
 
-    const hot = await screen.findByRole("region", { name: "热门话题" });
-    expect(within(hot).getAllByRole("link")).toHaveLength(4);
-
-    /*
-     * 前 4 条时间候选全都同时在热门里。若「先截 4 再去重」，这一栏会只剩 0 条；
-     * 正确顺序是「先去重再截 4」，于是剩下的 创业 / 开源 都能进来，且仍按时间排序。
-     */
-    const recent = await screen.findByRole("region", { name: "最近活跃" });
-    const links = within(recent).getAllByRole("link");
-    expect(links).toHaveLength(2);
-    expect(links[0]).toHaveTextContent("创业");
-    expect(links[1]).toHaveTextContent("开源");
+    const articles = screen.getByRole("list", { name: "文章榜" });
+    expect(within(articles).getAllByRole("button")).toHaveLength(20);
+    /* 榜单封顶：即使服务端给了游标，也没有"加载更多"——那是流，不是榜。 */
+    expect(screen.queryByText("加载更多")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("load-more-sentinel")).not.toBeInTheDocument();
   });
 
-  it("fills the recent module to four with older hot topics, keeping time order", async () => {
-    const now = Date.now();
-    const hoursAgo = (h: number) => new Date(now - h * 60 * 60 * 1000).toISOString();
-    mocked.getTopics.mockResolvedValue([
-      // 热门（按内容数）：A / B / C，再加 D 一起占满四个名额。
-      { id: "a", slug: "a", name: "甲", contentCount: 5, lastPublishedAt: hoursAgo(1) },
-      { id: "b", slug: "b", name: "乙", contentCount: 4, lastPublishedAt: hoursAgo(2) },
-      { id: "c", slug: "c", name: "丙", contentCount: 3, lastPublishedAt: hoursAgo(3) },
-      { id: "d", slug: "d", name: "丁", contentCount: 2, lastPublishedAt: hoursAgo(7) },
-      // 不在热门里的三条。
-      { id: "e", slug: "e", name: "戊", contentCount: 1, lastPublishedAt: hoursAgo(4) },
-      { id: "f", slug: "f", name: "己", contentCount: 1, lastPublishedAt: hoursAgo(5) },
-      { id: "g", slug: "g", name: "庚", contentCount: 1, lastPublishedAt: hoursAgo(6) },
-    ]);
-
+  it("narrows the sort control to 最热|最新 — 精选/兴趣 are not rankings", async () => {
     renderPage();
-
-    const recent = await screen.findByRole("region", { name: "最近活跃" });
-    const names = within(recent)
-      .getAllByRole("link")
-      .map((link) => link.textContent?.trim().split(/\d/)[0]);
-
-    /*
-     * 三条去重候选（戊 4h / 己 5h / 庚 6h）之后，用「比庚更旧」的丁（7h）补第 4 条。
-     * 补进来的那条本来就更旧，所以严格时间倒序保持不变 —— 不是为了凑数而乱序。
-     */
-    expect(names).toEqual(["戊", "己", "庚", "丁"]);
+    await screen.findByRole("list", { name: "星册榜" });
+    const group = screen.getByRole("radiogroup", { name: "排序" });
+    expect(within(group).getByRole("radio", { name: "最热" })).toBeInTheDocument();
+    expect(within(group).getByRole("radio", { name: "最新" })).toBeInTheDocument();
+    expect(within(group).queryByRole("radio", { name: "精选" })).not.toBeInTheDocument();
+    expect(within(group).queryByRole("radio", { name: "兴趣" })).not.toBeInTheDocument();
   });
 
-  it("keeps the recent module empty when the API does not report a publication time", async () => {
-    mocked.getTopics.mockResolvedValue([
-      { id: "t1", slug: "ai", name: "AI", contentCount: 4 },
-      { id: "t2", slug: "design", name: "设计", contentCount: 2 },
-    ]);
-
+  it("writes sort=hot into the URL and refetches every board with it", async () => {
+    const user = userEvent.setup();
     renderPage();
-    await screen.findByTestId("topic-list");
+    await screen.findByRole("list", { name: "星册榜" });
 
-    // 没有可靠时间就不启用这一栏：不推断、不补位、不显示空壳。
-    expect(screen.queryByRole("region", { name: "最近活跃" })).not.toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "热门话题" })).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "最热" }));
+    await waitFor(() => {
+      expect(discover).toHaveBeenLastCalledWith({ type: "SERIES", limit: 20, sort: "hot" });
+    });
+    expect(discover).toHaveBeenCalledWith({ type: "ARTICLE", limit: 20, sort: "hot" });
+    expect(discover).toHaveBeenCalledWith({ type: "MOMENT", limit: 20, sort: "hot" });
+    expect(screen.getByRole("radio", { name: "最热" })).toHaveAttribute("aria-checked", "true");
   });
 
-  it("hides the discovery area when there is nothing to rank", async () => {
-    mocked.getTopics.mockResolvedValue([
-      { id: "t1", slug: "empty", name: "空话题", contentCount: 0 },
-    ]);
-
-    renderPage();
-
-    await screen.findByTestId("topic-list");
-    expect(screen.queryByTestId("topic-discovery")).not.toBeInTheDocument();
+  it("reads the initial sort from the URL", async () => {
+    renderPage("/topics?sort=hot");
+    await screen.findByRole("list", { name: "星册榜" });
+    expect(discover).toHaveBeenCalledWith({ type: "ARTICLE", limit: 20, sort: "hot" });
+    expect(screen.getByRole("radio", { name: "最热" })).toHaveAttribute("aria-checked", "true");
   });
 
-  it("links each topic to its real slug", async () => {
+  it("renders boards — server order, podium emphasized, honest heat", async () => {
+    discover.mockImplementation(async (input) => {
+      if (input?.type === "SERIES") {
+        return {
+          items: [
+            content("s1", "星册第一名", { objectType: "SERIES", subscriberCount: 12 }),
+            content("s2", "星册第二名", { objectType: "SERIES", subscriberCount: undefined }),
+          ],
+          nextCursor: null,
+        };
+      }
+      if (input?.type === "MOMENT") {
+        return {
+          items: [
+            content("m1", "此刻第一名", { objectType: "MOMENT", authorName: undefined, likeCount: 7 }),
+            content("m2", "此刻第二名", { objectType: "MOMENT", authorName: undefined }),
+          ],
+          nextCursor: null,
+        };
+      }
+      return {
+        items: [
+          content("a1", "文章第一名", { likeCount: 99 }),
+          content("a2", "文章第二名", { likeCount: 3 }),
+          content("a3", "文章第三名", { likeCount: 1 }),
+          content("a4", "文章第四名", { likeCount: undefined }),
+        ],
+        nextCursor: null,
+      };
+    });
     renderPage();
 
-    const list = await screen.findByTestId("topic-list");
-    expect(within(list).getByRole("link", { name: /AI/ })).toHaveAttribute("href", "/topics/ai");
+    const articles = await screen.findByRole("list", { name: "文章榜" });
+    const moments = await screen.findByRole("list", { name: "此刻榜" });
+    const series = await screen.findByRole("list", { name: "星册榜" });
+    const articleRows = within(articles).getAllByRole("button");
+    const momentRows = within(moments).getAllByRole("button");
+    const seriesRows = within(series).getAllByRole("button");
+    expect(articleRows).toHaveLength(4);
+    expect(momentRows).toHaveLength(2);
+    expect(seriesRows).toHaveLength(2);
+
+    /* 名次就是服务端给的顺序，客户端从不重排。 */
+    expect(within(articleRows[0]).getByText("文章第一名")).toBeInTheDocument();
+    expect(within(momentRows[1]).getByText("此刻第二名")).toBeInTheDocument();
+
+    /* Top 3 上领奖台（data-stage 驱动视觉重做后的 accent 强调），第 4 名起无标记。 */
+    expect(within(articleRows[0]).getByText("1")).toHaveAttribute("data-stage", "true");
+    expect(within(articleRows[3]).getByText("4")).not.toHaveAttribute("data-stage");
+    /* 热度证据：文章显赞数（数字 + sr-only「赞」，被图标拆成两段），没上报的行不编数字。 */
+    expect(within(articleRows[0]).getByText("99")).toBeInTheDocument();
+    expect(within(articleRows[0]).getByText("赞")).toBeInTheDocument();
+    expect(within(articleRows[3]).queryByText(/赞/)).not.toBeInTheDocument();
+    /* 星册的热度证据是订阅数——它是星册的参与信号，赞数不同质不混用。 */
+    expect(within(seriesRows[0]).getByText("12 订阅")).toBeInTheDocument();
+    expect(within(seriesRows[0]).queryByText(/赞/)).not.toBeInTheDocument();
+    expect(within(seriesRows[1]).queryByText(/订阅/)).not.toBeInTheDocument();
   });
 
-  it("filters by keyword and hides the discovery area while searching", async () => {
-    mocked.getTopics.mockResolvedValue([
-      { id: "t1", slug: "ai", name: "AI", contentCount: 4 },
-      { id: "t2", slug: "design", name: "设计", description: "产品体验", contentCount: 1 },
-    ]);
-
+  it("keeps a failing board independent — retry refetches only through its key", async () => {
+    discover.mockImplementation(async (input) => {
+      if (input?.type === "SERIES") throw new Error("boom");
+      if (input?.type === "MOMENT") return { items: [], nextCursor: null };
+      return { items: [content("a1", "文章仍在")], nextCursor: null };
+    });
     renderPage();
-    await screen.findByTestId("topic-discovery");
-    fireEvent.change(searchField(), { target: { value: "设计" } });
 
-    const list = screen.getByTestId("topic-list");
-    expect(within(list).getByRole("link", { name: /设计/ })).toBeInTheDocument();
-    expect(within(list).queryByRole("link", { name: /AI/ })).not.toBeInTheDocument();
-    expect(screen.queryByTestId("topic-discovery")).not.toBeInTheDocument();
+    expect(await screen.findByText("星册榜暂时无法加载。")).toBeInTheDocument();
+    expect(await screen.findByText("文章仍在")).toBeInTheDocument();
+
+    discover.mockImplementation(async (input) => {
+      if (input?.type === "SERIES") {
+        return {
+          items: [content("s1", "重试成功", { objectType: "SERIES", subscriberCount: 3 })],
+          nextCursor: null,
+        };
+      }
+      if (input?.type === "MOMENT") return { items: [], nextCursor: null };
+      return { items: [content("a1", "文章仍在")], nextCursor: null };
+    });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "重试" }));
+    expect(await screen.findByText("重试成功")).toBeInTheDocument();
   });
 
-  it("puts the search field in the all-topics header, next to the count", async () => {
-    renderPage();
-    await screen.findByTestId("topic-list");
-
-    const list = screen.getByTestId("topic-list");
-    const section = list.closest("section")!;
-    const heading = within(section).getByRole("heading", { name: /全部话题/ });
-    const field = within(section).getByRole("textbox", { name: "搜索话题" });
-
-    // 搜索属于这一节，和标题同处一个 header，而不是页面顶部的一条独立筛选带。
-    expect(section).toContainElement(field);
-    expect(heading.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // 计数是这一节的事实，和标题同一行（默认数据里只有 1 个话题）。
-    expect(within(section).getByText("1")).toBeInTheDocument();
-  });
-
-  it("reports the real filtered count while searching", async () => {
-    mocked.getTopics.mockResolvedValue([
-      { id: "t1", slug: "ai", name: "AI", contentCount: 4 },
-      { id: "t2", slug: "design", name: "设计", contentCount: 1 },
-      { id: "t3", slug: "life", name: "生活", description: "设计与日常", contentCount: 1 },
-    ]);
-
-    renderPage();
-    await screen.findByTestId("topic-list");
-
-    fireEvent.change(searchField(), { target: { value: "设计" } });
-
-    const section = screen.getByTestId("topic-list").closest("section")!;
-    expect(within(section).getByRole("heading", { name: "搜索结果" })).toBeInTheDocument();
-    // 「设计」命中 design 的名称与 life 的简介，共 2 条。
-    expect(within(section).getByText("2")).toBeInTheDocument();
-    expect(within(section).getAllByTestId("topic-list")[0].children).toHaveLength(2);
-  });
-
-  it("shows a lightweight empty result for an unmatched search", async () => {
-    renderPage();
-    await screen.findByTestId("topic-list");
-
-    fireEvent.change(searchField(), { target: { value: "不存在" } });
-
-    expect(screen.getByRole("status")).toHaveTextContent("没有找到匹配的话题");
-  });
-
-  it("shows no follow control to a guest, who has no follow state to show", async () => {
-    renderPage();
-    await screen.findByTestId("topic-list");
-
-    /*
-     * Not "the feature is missing" — a guest's list carries no `following` value,
-     * and a button whose first click had to guess the current state would be a
-     * lie the server then corrects. Guests get the plain card and can sign in
-     * from the topic page itself.
-     */
-    expect(screen.queryByRole("button", { name: "关注" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "已关注" })).not.toBeInTheDocument();
-    expect(mocked.followTopic).not.toHaveBeenCalled();
-    expect(mocked.unfollowTopic).not.toHaveBeenCalled();
-  });
-
-  it("follows a topic from its plaza card, with the count moving too", async () => {
-    setStoredToken("tok");
-    mocked.followTopic.mockResolvedValue(undefined);
-
+  it("says so when a board is empty instead of rendering a shell", async () => {
+    discover.mockImplementation(async (input) => {
+      if (input?.type === "ARTICLE") return { items: [content("a1", "只有文章", { likeCount: 2 })], nextCursor: null };
+      return { items: [], nextCursor: null };
+    });
     renderPage();
 
-    const button = await screen.findByRole("button", { name: "关注" });
-    await userEvent.click(button);
-
-    await waitFor(() => expect(mocked.followTopic).toHaveBeenCalledWith("t1"));
-    expect(await screen.findByRole("button", { name: "已关注" })).toBeInTheDocument();
-    // The count is the card's own fact line (设计方案 §3.3: 名称与内容数是重点),
-    // so an optimistic update that moves the button but not the number is a bug.
-    expect(screen.getByText("4 关注")).toBeInTheDocument();
-  });
-
-  it("rolls the plaza follow state back when the request fails", async () => {
-    setStoredToken("tok");
-    mocked.followTopic.mockRejectedValue(new Error("500"));
-
-    renderPage();
-
-    const button = await screen.findByRole("button", { name: "关注" });
-    await userEvent.click(button);
-
-    await waitFor(() => expect(mocked.followTopic).toHaveBeenCalledWith("t1"));
-    expect(await screen.findByRole("button", { name: "关注" })).toBeInTheDocument();
-    expect(screen.getByText("3 关注")).toBeInTheDocument();
-  });
-
-  it("keeps loading, error and empty states", async () => {
-    mocked.getTopics.mockReturnValueOnce(new Promise(() => {}));
-    const { unmount } = renderPage();
-    expect(screen.getByTestId("page-state-loading")).toBeInTheDocument();
-    unmount();
-
-    mocked.getTopics.mockRejectedValueOnce(new Error("boom"));
-    const errorView = renderPage();
-    expect(await screen.findByTestId("page-state-error")).toBeInTheDocument();
-    errorView.unmount();
-
-    mocked.getTopics.mockResolvedValueOnce([]);
-    renderPage();
-    expect(await screen.findByTestId("page-state-empty")).toBeInTheDocument();
+    await screen.findByText("只有文章");
+    expect(screen.getByText("此刻榜还没有内容")).toBeInTheDocument();
+    expect(screen.getByText("星册榜还没有内容")).toBeInTheDocument();
+    /* 空态给出口，不给死胡同。 */
+    expect(screen.getByRole("link", { name: "去看看星册" })).toHaveAttribute("href", "/series");
   });
 });

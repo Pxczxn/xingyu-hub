@@ -1,18 +1,18 @@
 <template>
   <div class="system-workspace page-container">
     <header class="admin-page-heading">
-      <div><p class="admin-page-heading__kicker">ORGANIZATION</p><h1>部门管理</h1><span class="admin-page-heading__description">维护组织层级、部门资料和成员归属。</span></div>
+      <div><p class="admin-page-heading__kicker">ORGANIZATION</p><h1>组织架构</h1><span class="admin-page-heading__description">维护后台账号的组织层级和成员归属。</span></div>
     </header>
     <div class="dept-layout">
       <!-- 左侧部门树 -->
       <n-card class="dept-tree-card" size="small">
         <template #header>
           <div class="dept-tree-header">
-            <span>部门体系</span>
+            <span>组织层级</span>
           </div>
         </template>
         <div class="dept-search">
-          <n-input v-model:value="deptTreeSearch" placeholder="搜索部门" clearable size="small">
+          <n-input v-model:value="deptTreeSearch" placeholder="搜索组织" clearable size="small">
             <template #prefix>
               <n-icon>
                 <SearchOutline/>
@@ -43,7 +43,7 @@
                 <AddOutline/>
               </n-icon>
             </template>
-            新增顶级部门
+            新增根组织
           </n-button>
         </template>
       </n-card>
@@ -52,18 +52,18 @@
       <n-card class="user-list-card" size="small">
         <template #header>
           <div class="card-header">
-            <span>{{ selectedDeptName ? `【${selectedDeptName}】部门成员` : '所有用户' }}</span>
+            <span>{{ selectedDeptName ? `【${selectedDeptName}】成员` : '所有账号' }}</span>
             <n-space>
               <n-button v-if="selectedDeptId && hasPermission('sys:dept:edit')" size="small" @click="handleEditDept">
-                编辑部门
+                编辑组织
               </n-button>
               <n-button v-if="selectedDeptId && hasPermission('sys:dept:add')" type="primary" size="small"
                         @click="handleAdd(selectedDeptId)">
-                新增子部门
+                新增下级
               </n-button>
               <n-button v-if="selectedDeptId && hasPermission('sys:dept:delete')" type="error" size="small"
                         @click="handleDeleteDept">
-                删除部门
+                删除组织
               </n-button>
             </n-space>
           </div>
@@ -99,20 +99,20 @@
     <!-- 部门编辑弹窗 -->
     <n-modal v-model:show="modalVisible" :title="modalTitle" preset="card" style="width: 550px" :mask-closable="false">
       <n-form ref="formRef" :model="formData" :rules="rules" label-placement="left" label-width="90">
-        <n-form-item label="上级部门" path="parentId">
+        <n-form-item label="上级组织" path="parentId">
           <n-tree-select
               v-model:value="formData.parentId"
               :options="deptOptions"
               key-field="id"
               label-field="deptName"
               children-field="children"
-              placeholder="请选择上级部门"
+              placeholder="请选择上级组织"
               clearable
               default-expand-all
           />
         </n-form-item>
-        <n-form-item label="部门名称" path="deptName">
-          <n-input v-model:value="formData.deptName" placeholder="请输入部门名称"/>
+        <n-form-item label="组织名称" path="deptName">
+          <n-input v-model:value="formData.deptName" placeholder="请输入组织名称"/>
         </n-form-item>
         <n-form-item label="负责人" path="leader">
           <n-input v-model:value="formData.leader" placeholder="请输入负责人"/>
@@ -247,7 +247,7 @@ const userColumns: DataTableColumns<SysUser> = [
   {title: '用户名', key: 'username', ...colLayout('name')},
   {title: '昵称', key: 'nickname', ...colLayout('name')},
   {
-    title: '部门', key: 'deptName', ...colLayout('name'), render(row) {
+    title: '组织', key: 'deptName', ...colLayout('name'), render(row) {
       return row.deptName || '-'
     }
   },
@@ -347,11 +347,11 @@ const formData = reactive<SysDept>({
   status: 1
 })
 const rules: FormRules = {
-  deptName: [{required: true, message: '请输入部门名称', trigger: 'blur'}]
+  deptName: [{required: true, message: '请输入组织名称', trigger: 'blur'}]
 }
 
 function handleAdd(parentId: number = 0) {
-  modalTitle.value = '新增部门'
+  modalTitle.value = '新增组织'
   Object.assign(formData, {id: undefined, parentId, deptName: '', sort: 0, leader: '', phone: '', email: '', status: 1})
   modalVisible.value = true
 }
@@ -360,7 +360,7 @@ async function handleEditDept() {
   if (!selectedDeptId.value) return
   try {
     const dept = await deptApi.detail(selectedDeptId.value)
-    modalTitle.value = '编辑部门'
+    modalTitle.value = '编辑组织'
     Object.assign(formData, dept)
     modalVisible.value = true
   } catch (error) {
@@ -372,7 +372,7 @@ function handleDeleteDept() {
   if (!selectedDeptId.value) return
   dialog.warning({
     title: '提示',
-    content: `确定要删除部门"${selectedDeptName.value}"吗？`,
+    content: `确定要删除组织「${selectedDeptName.value}」吗？`,
     positiveText: '确定',
     negativeText: '取消',
     onPositiveClick: async () => {

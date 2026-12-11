@@ -19,6 +19,7 @@ vi.mock("@/api/account/account.api", () => ({
 vi.mock("@/api/auth/auth.api", () => ({
   authApi: {
     getMe: vi.fn(),
+    resendEmailVerification: vi.fn(),
   },
 }));
 
@@ -48,6 +49,10 @@ beforeEach(() => {
     email: "old@pxczxn.top",
     emailVerified: true,
   });
+  mockedAuth.resendEmailVerification.mockResolvedValue({
+    acknowledged: true,
+    mailPending: false,
+  });
 });
 
 describe("SettingsEmailPage", () => {
@@ -59,7 +64,55 @@ describe("SettingsEmailPage", () => {
   it("marks an unverified email", async () => {
     mockedAuth.getMe.mockResolvedValue({ email: "new@pxczxn.top", emailVerified: false });
     renderPage();
-    expect(await screen.findByTestId("email-current")).toHaveTextContent("尚未验证");
+    expect(await screen.findByTestId("email-current")).toHaveTextContent("new@pxczxn.top");
+    // 验证状态在独立的状态行表达，不重复挂在邮箱地址后面。
+    expect(screen.getByText("待验证")).toBeInTheDocument();
+    expect(screen.queryByText("尚未验证")).not.toBeInTheDocument();
+  });
+
+  it("keeps verify-current and change-email as two sections", async () => {
+    mockedAuth.getMe.mockResolvedValue({ email: "new@pxczxn.top", emailVerified: false });
+    renderPage();
+
+    expect(await screen.findByRole("heading", { name: "当前邮箱" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "更换邮箱" })).not.toBeInTheDocument();
+    expect(screen.queryByText("先用当前密码确认身份")).not.toBeInTheDocument();
+    expect(screen.queryByText("先验证你的当前邮箱")).not.toBeInTheDocument();
+
+    const current = screen.getByTestId("email-current-section");
+    const change = screen.getByTestId("email-change-section");
+    expect(current).not.toContainElement(change);
+    expect(current).toContainElement(screen.getByTestId("email-need-verify"));
+    // 未授权态：更换邮箱区块只显示 reauth 引导，表单/后果提示都不渲染。
+    expect(change).toContainElement(screen.getByTestId("email-need-reauth"));
+    expect(screen.queryByTestId("email-change-consequences")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("email-form")).not.toBeInTheDocument();
+    expect(current).not.toHaveTextContent("更换邮箱");
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+  });
+
+  it("lets an unverified mailbox resend the verification mail instead of starting re-auth", async () => {
+    mockedAuth.getMe.mockResolvedValue({ email: "new@pxczxn.top", emailVerified: false });
+    renderPage();
+
+    expect(await screen.findByTestId("email-need-verify")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "验证邮箱" })).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("email-resend"));
+    await waitFor(() =>
+      expect(mockedAuth.resendEmailVerification).toHaveBeenCalledWith("new@pxczxn.top"),
+    );
+    expect(await screen.findByTestId("email-resend-notice-success")).toHaveTextContent(
+      "已发出验证邮件",
+    );
+    expect(screen.queryByRole("link", { name: "去验证身份" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "更换邮箱" })).toBeInTheDocument();
+  });
+
+  it("does not offer a verification resend when the mailbox is already verified", async () => {
+    renderPage();
+    await screen.findByTestId("email-current");
+    expect(screen.queryByTestId("email-need-verify")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("email-resend")).not.toBeInTheDocument();
   });
 
   it("shows a re-auth prompt when no grant is stored", async () => {
@@ -74,13 +127,12 @@ describe("SettingsEmailPage", () => {
     expect(screen.queryByTestId("email-need-reauth")).not.toBeInTheDocument();
   });
 
-  it("refuses to submit without a grant and says why", async () => {
+  it("gates the form until re-authenticated — no form to submit without a grant", async () => {
     renderPage();
-    await screen.findByTestId("email-form");
-    fireEvent.change(screen.getByLabelText("新邮箱"), { target: { value: "new@pxczxn.top" } });
-    fireEvent.change(screen.getByLabelText("当前密码"), { target: { value: "pw" } });
-    fireEvent.submit(screen.getByTestId("email-form"));
-    expect(await screen.findByTestId("email-error")).toHaveTextContent("身份验证已过期");
+    // 未授权态：表单根本不渲染，读者不会先填完再撞「身份已过期」。
+    await screen.findByTestId("email-need-reauth");
+    expect(screen.queryByTestId("email-form")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("email-submit")).not.toBeInTheDocument();
     expect(mockedAccount.changeEmail).not.toHaveBeenCalled();
   });
 
@@ -193,13 +245,12 @@ describe("SettingsEmailPage", () => {
     expect(await screen.findByTestId("email-error")).toHaveTextContent("身份再认证已过期");
   });
 
-  it("links to the re-auth page with a returnTo back here", async () => {
+  it("opens a re-auth dialog instead of leaving the email page", async () => {
     renderPage();
-    const link = await screen.findByRole("link", { name: "去验证身份" });
-    expect(link).toHaveAttribute(
-      "href",
-      "/settings/security/re-authenticate?returnTo=/settings/security/email",
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "更换邮箱" }));
+    expect(screen.getByRole("alertdialog", { name: "身份再验证" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "取消" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "验证" })).toBeInTheDocument();
   });
 
   it("shows an error state when the account cannot be read", async () => {

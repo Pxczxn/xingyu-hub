@@ -24,7 +24,10 @@ export function DiscoverReadingPanel({ content }: DiscoverReadingPanelProps) {
   const [chapterState, setChapterState] = useState<ChapterState | null>(null);
   const [retryKey, setRetryKey] = useState(0);
   const [directoryOpen, setDirectoryOpen] = useState(false);
-  const [outlineExpanded, setOutlineExpanded] = useState(false);
+  const [outlineExpanded, setOutlineExpanded] = useState(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+    return window.matchMedia("(min-width: 1024px)").matches;
+  });
   const chapterId =
     chapters?.find((chapter) => chapter.articleId === selectedChapter)?.articleId ??
     chapters?.[0]?.articleId;
@@ -89,6 +92,20 @@ export function DiscoverReadingPanel({ content }: DiscoverReadingPanelProps) {
       ? "instant"
       : "smooth";
     const inset = parseFloat(getComputedStyle(viewport).paddingTop) || 16;
+    const sheetScroll = viewport.closest("[data-reading-scroll]");
+    if (sheetScroll instanceof HTMLElement) {
+      sheetScroll.scrollTo({
+        top: Math.max(
+          0,
+          sheetScroll.scrollTop +
+            heading.getBoundingClientRect().top -
+            sheetScroll.getBoundingClientRect().top -
+            inset,
+        ),
+        behavior,
+      });
+      return;
+    }
     if (window.matchMedia("(max-width: 1023px)").matches) {
       // On narrow screens the document owns scrolling; the body has no scroll box.
       const header = document.querySelector("header.sticky")?.getBoundingClientRect().bottom ?? 0;
@@ -123,12 +140,15 @@ export function DiscoverReadingPanel({ content }: DiscoverReadingPanelProps) {
     }
   };
 
+  const showDirectory = Boolean(chapters) || outline.length > 0;
+
   return (
     <div className="contents">
-      <nav
-        aria-label={chapters ? "章节目录" : "文章目录"}
-        className="discover-directory min-w-0 rounded-lg border border-border/60 bg-background/80 px-2 lg:p-2"
-      >
+      {showDirectory ? (
+        <nav
+          aria-label={chapters ? "章节目录" : "文章目录"}
+          className="discover-directory min-w-0 rounded-lg bg-muted/40 px-2 lg:rounded-none lg:bg-transparent lg:px-0"
+        >
         <button
           type="button"
           aria-expanded={directoryOpen}
@@ -180,7 +200,13 @@ export function DiscoverReadingPanel({ content }: DiscoverReadingPanelProps) {
                         value={chapterId}
                         onValueChange={(value) => {
                           setSelectedChapter(value);
-                          setOutlineExpanded(false);
+                          if (
+                            typeof window === "undefined" ||
+                            typeof window.matchMedia !== "function" ||
+                            !window.matchMedia("(min-width: 1024px)").matches
+                          ) {
+                            setOutlineExpanded(false);
+                          }
                         }}
                       >
                         {chapters.map((chapter, index) => (
@@ -213,16 +239,20 @@ export function DiscoverReadingPanel({ content }: DiscoverReadingPanelProps) {
              * the key a switch would repaint the links in place.
              */
             <div key={`outline-${chapterId ?? "article"}`} className="discover-content-in">
-              <ul className="space-y-1">
+              <h3 className="discover-toc-heading">
+                文章目录<span aria-hidden>· {outline.length}</span>
+              </h3>
+              <ul className="space-y-0.5">
                 {visibleOutline.map((heading) => (
                   <li key={heading.id}>
                     <a
                       href={`#${heading.id}`}
+                      data-level={heading.level}
                       onClick={(event) => {
                         event.preventDefault();
                         locateHeading(heading.id);
                       }}
-                      className="focus-ring block min-h-11 break-words rounded-md px-2 py-2 text-xs leading-5 text-muted-foreground hover:bg-muted/50 hover:text-accent-strong"
+                      className="discover-toc-item focus-ring block break-words"
                     >
                       {heading.text}
                     </a>
@@ -234,7 +264,7 @@ export function DiscoverReadingPanel({ content }: DiscoverReadingPanelProps) {
                   type="button"
                   aria-expanded={outlineExpanded}
                   onClick={() => setOutlineExpanded((open) => !open)}
-                  className="focus-ring min-h-11 rounded px-2 text-xs text-accent-strong"
+                  className="focus-ring min-h-11 rounded px-2 text-xs text-accent-strong lg:hidden"
                 >
                   {outlineExpanded ? "收起小节" : `显示全部 ${outline.length} 个小节`}
                 </button>
@@ -245,9 +275,10 @@ export function DiscoverReadingPanel({ content }: DiscoverReadingPanelProps) {
           )}
         </div>
       </nav>
+      ) : null}
       <section
         aria-label="正文预览"
-        className="discover-reading-body min-w-0 rounded-lg border border-border/60 bg-card"
+        className="discover-reading-body min-w-0"
       >
         {/* A native scroll viewport needs a tab stop so keyboard readers can scroll its full body. */}
         {/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- Keyboard access to the native scroll region. */}
@@ -257,7 +288,7 @@ export function DiscoverReadingPanel({ content }: DiscoverReadingPanelProps) {
           role="region"
           tabIndex={0}
           aria-label="阅读正文"
-          className="discover-reading-viewport focus-ring break-words rounded-lg p-3"
+          className="discover-reading-viewport focus-ring break-words"
           aria-busy={Boolean(chapterId && !article && !chapterError)}
         >
           {/*

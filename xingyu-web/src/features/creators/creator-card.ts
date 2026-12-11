@@ -102,3 +102,41 @@ export function filterCreators(
     return haystack.toLowerCase().includes(needle);
   });
 }
+
+/**
+ * 右轨作者榜的排序（2026-12-07）。
+ *
+ * 口径诚实：
+ *  - 最热：contentCount —— 每个 creator 都有，来自 topics/{slug}/creators。
+ *  - 最新：latestWork.publishedAt —— 只有被 enrich 的前 CREATOR_CARD_LIMIT 位才有，
+ *    没有作品/请求失败的是 null。这类排在末尾，不拿索引时间冒充发布时间。
+ * 两个口径都只作用于本页已收录的这批作者，不是全站榜。
+ */
+export function rankCreators(
+  creators: CreatorCard[],
+  by: "hot" | "latest",
+): CreatorCard[] {
+  const ranked = [...creators];
+  if (by === "hot") {
+    ranked.sort(
+      (a, b) =>
+        b.contentCount - a.contentCount ||
+        creatorDisplayName(a).localeCompare(creatorDisplayName(b)),
+    );
+  } else {
+    const published = (c: CreatorCard) => Date.parse(c.latestWork?.publishedAt ?? "");
+    ranked.sort(
+      (a, b) => {
+        const ta = published(a);
+        const tb = published(b);
+        const aValid = Number.isFinite(ta);
+        const bValid = Number.isFinite(tb);
+        if (aValid && bValid) return tb - ta;
+        if (aValid) return -1;
+        if (bValid) return 1;
+        return creatorDisplayName(a).localeCompare(creatorDisplayName(b));
+      },
+    );
+  }
+  return ranked;
+}

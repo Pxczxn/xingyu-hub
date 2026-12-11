@@ -7,7 +7,7 @@ import { UserMenu } from "@/components/shared/UserMenu";
 import { PageErrorBoundary } from "@/components/shared/RouteErrorPage";
 import { NotificationToaster } from "@/features/notifications/toast/NotificationToaster";
 import { useNotificationToasts } from "@/features/notifications/toast/notification-toast.context";
-import { Compass, Home, Menu, Orbit, PenLine, Search, X } from "lucide-react";
+import { Compass, Home, Menu, MessageSquare, Orbit, PenLine, Search, X } from "lucide-react";
 import { notificationsApi } from "@/api/notifications/notifications.api";
 import { usersApi } from "@/api/users/users.api";
 import type { ProfileDetail } from "@/api/users/users.types";
@@ -70,9 +70,12 @@ import { cn } from "@/lib/cn";
 
 /*
  * 一级导航只有三条：首页 / 发现 / 星系。
+ * 2026-12-08：发现的第一落点从裸 /discover（无高亮 Tab 的混合流，与文章 Tab
+ * 高度重复）改为 /topics 榜单页——内容门户的第一屏应该是榜。P1 二次收敛：
+ * 榜单正式路径是 /rank，/topics 还给话题目录页，「发现」随之指向 /rank。
  * 话题、系列、创作者从发现页的分类进入，仍保留各自路由。
  * 动态留在 /moments，指南在页脚和账户菜单。
- * 「发现」高亮覆盖它统领的列表：/discover、/topics、/series、/creators。
+ * 「发现」高亮覆盖它统领的列表：/discover、/rank、/topics、/series、/creators。
  */
 const NAV_ITEMS: {
   label: string;
@@ -82,18 +85,28 @@ const NAV_ITEMS: {
 }[] = [
   { label: "首页", to: "/", icon: Home, active: (pathname) => pathname === "/" },
   {
+    label: "此刻",
+    to: "/moments",
+    icon: MessageSquare,
+    active: (pathname) => pathname === "/moments" || pathname.startsWith("/moments/"),
+  },
+  {
     label: "发现",
-    to: "/discover",
+    to: "/discover?type=ARTICLE",
     icon: Compass,
     active: (pathname) =>
       pathname === "/discover" ||
       pathname.startsWith("/discover/") ||
+      pathname === "/rank" ||
+      pathname.startsWith("/rank/") ||
       pathname === "/topics" ||
       pathname.startsWith("/topics/") ||
       pathname === "/series" ||
       pathname.startsWith("/series/") ||
       pathname === "/creators" ||
-      pathname.startsWith("/creators/"),
+      pathname.startsWith("/creators/") ||
+      pathname === "/events" ||
+      pathname.startsWith("/events/"),
   },
   {
     label: "星系",
@@ -140,11 +153,11 @@ function SearchForm({
       <input
         type="search"
         name="q"
-        placeholder="搜索文章、系列、动态、用户"
+        placeholder="搜索文章、星册、此刻、星友"
         aria-label="搜索"
         className={cn(
           "w-full",
-          "h-10 rounded-lg border border-input/80 bg-surface-sunken/70 pl-9 pr-3 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus-visible:border-accent-line focus-visible:bg-card focus-visible:ring-2 focus-visible:ring-ring",
+          "h-10 rounded-lg border border-input bg-surface-sunken/80 pl-9 pr-3 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus-visible:border-accent-line focus-visible:bg-card focus-visible:ring-2 focus-visible:ring-ring",
           inputClassName,
         )}
       />
@@ -412,7 +425,7 @@ export function AppLayout() {
           </nav>
 
           {/* 搜索从 md（768px）起显示；更窄时放进汉堡菜单。 */}
-          <SearchForm className="mx-auto hidden min-w-0 w-[clamp(200px,30vw,400px)] max-w-[400px] flex-1 md:block" />
+          <SearchForm className="mx-auto hidden min-w-0 w-[clamp(240px,35vw,480px)] flex-1 md:block" />
 
           <div className="ml-auto flex items-center gap-3">
             <Button variant="accent" className="hidden h-10 px-3 sm:inline-flex" asChild>
@@ -537,7 +550,7 @@ export function AppLayout() {
                 className="top-[var(--shell-header-height)] z-drawer max-h-[calc(100dvh-var(--shell-header-height))] overflow-y-auto overscroll-contain border-b border-border/70 bg-card p-0 shadow-lg lg:hidden [&>button]:hidden"
               >
                 <SheetTitle className="sr-only">导航菜单</SheetTitle>
-                <div className="content-shell relative pb-6 pt-4">
+                <div className="content-shell relative pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-4">
                   <button
                     type="button"
                     aria-label="关闭导航"
@@ -648,7 +661,7 @@ export function AppLayout() {
               {/* Phase 2I-4: the events square is public and guest-readable, so its
                 entry point belongs in the footer rather than the seven-item main
                 nav (which MASTER.md fixes and 2H already stretched to include
-                动态). Without this, /events would have no entry point at all. */}
+                此刻). Without this, /events would have no entry point at all. */}
               <Link to="/events" className="transition-colors hover:text-accent-strong">
                 社区活动
               </Link>

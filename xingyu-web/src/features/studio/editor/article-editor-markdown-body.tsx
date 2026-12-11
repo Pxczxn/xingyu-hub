@@ -39,6 +39,7 @@ import { CommunityPrivateMediaImage } from "@/components/media/CommunityPrivateM
  */
 
 type ArticleEditorMarkdownBodyProps = {
+  articleId?: string;
   value: string;
   previewEnabled?: boolean;
   /** Phase 1C-3: IN_REVIEW drafts are not editable — the backend rejects saves. */
@@ -58,6 +59,7 @@ function readSnapshot(textarea: HTMLTextAreaElement): MarkdownEditorSnapshot {
 }
 
 export function ArticleEditorMarkdownBody({
+  articleId,
   value,
   previewEnabled = false,
   readOnly = false,
@@ -143,6 +145,16 @@ export function ArticleEditorMarkdownBody({
         return;
       }
 
+      if (action === "table") {
+        historyRef.current.recordBefore(snapshot);
+        const result = insertAtCursor(
+          snapshot,
+          "\n\n| 列 1 | 列 2 | 列 3 |\n| --- | --- | --- |\n| 内容 | 内容 | 内容 |\n| 内容 | 内容 | 内容 |\n\n",
+        );
+        applyChange(result.next, result.cursorStart, result.cursorEnd);
+        return;
+      }
+
       historyRef.current.recordBefore(snapshot);
       const result = applyMarkdownFormatAction(snapshot, action);
       if (result) applyChange(result.next, result.cursorStart, result.cursorEnd);
@@ -159,7 +171,7 @@ export function ArticleEditorMarkdownBody({
       setUploading(true);
       onUploadingChange?.(true);
       try {
-        const uploaded = await uploadEditorImage(file);
+        const uploaded = await uploadEditorImage(file, articleId);
         const alt = file.name.replace(/\.[^.]+$/, "");
         const snippet = `\n\n![${alt}](${uploaded.url})\n\n`;
         runAction((textarea) =>
@@ -180,7 +192,7 @@ export function ArticleEditorMarkdownBody({
         setDragging(false);
       }
     },
-    [onUploadError, onUploadingChange, runAction],
+    [articleId, onUploadError, onUploadingChange, runAction],
   );
 
   const readLinkDraft = useCallback(() => {
@@ -261,6 +273,20 @@ export function ArticleEditorMarkdownBody({
     if (file) void uploadAndInsert(file);
   }
 
+  function handlePaste(event: React.ClipboardEvent<HTMLTextAreaElement>) {
+    if (readOnly) return;
+    const items = Array.from(event.clipboardData?.items ?? []);
+    const imageItem = items.find((item) => item.kind === "file" && item.type.startsWith("image/"));
+    const file =
+      imageItem?.getAsFile() ??
+      Array.from(event.clipboardData?.files ?? []).find((candidate) =>
+        candidate.type.startsWith("image/"),
+      );
+    if (!file) return;
+    event.preventDefault();
+    void uploadAndInsert(file);
+  }
+
   return (
     <div
       className={cn(
@@ -308,6 +334,7 @@ export function ArticleEditorMarkdownBody({
 
           <textarea
             ref={textareaRef}
+            onPaste={handlePaste}
             data-editor-body-input
             className={cn(styles.bodySurface, styles.bodyInput)}
             value={value}

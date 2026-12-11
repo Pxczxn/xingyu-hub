@@ -73,7 +73,8 @@ class CommunityAccountPublicUrlMailTest {
                 mock(CaptchaService.class),
                 mock(SmsServiceFactory.class),
                 mock(StringRedisTemplate.class),
-                new ObjectMapper());
+                new ObjectMapper(),
+                mock(top.pxczxn.xingyu.community.identity.CommunityIdentityService.class));
 
         service.requestPasswordRecovery("reader@example.com");
         ArgumentCaptor<String> resetLink = ArgumentCaptor.forClass(String.class);
@@ -91,5 +92,53 @@ class CommunityAccountPublicUrlMailTest {
                 .startsWith("https://pxczxn.top/verify-email?token=")
                 .contains("&email=reader@example.com")
                 .doesNotContain("localhost");
+    }
+
+    @Test
+    void resendVerificationStillMailsWhenRegisterGateIsOff() {
+        SysConfigGroupService groups = mock(SysConfigGroupService.class);
+        SysConfigGroup system = new SysConfigGroup();
+        system.setConfigValue("{}");
+        SysConfigGroup register = new SysConfigGroup();
+        register.setConfigValue("{\"verifyEmail\":false}");
+        when(groups.getByGroupCode("system")).thenReturn(system);
+        when(groups.getByGroupCode("register")).thenReturn(register);
+        SystemConfigHelper configHelper = new SystemConfigHelper(groups, new ObjectMapper());
+        ReflectionTestUtils.setField(configHelper, "configuredPublicBaseUrl", "https://pxczxn.top/");
+
+        CommunityUserMapper userMapper = mock(CommunityUserMapper.class);
+        EmailVerificationTokenMapper tokenMapper = mock(EmailVerificationTokenMapper.class);
+        EmailService emailService = mock(EmailService.class);
+
+        CommunityUser user = new CommunityUser();
+        user.setId("user-1");
+        user.setEmail("reader@example.com");
+        user.setStatus("ACTIVE");
+        when(userMapper.findByEmail("reader@example.com")).thenReturn(user);
+        when(tokenMapper.consumePending(anyString(), anyString(), any())).thenReturn(1);
+        when(tokenMapper.insert(any())).thenReturn(1);
+
+        CommunityAccountService service = new CommunityAccountService(
+                userMapper,
+                mock(CommunityProfileMapper.class),
+                mock(CommunityCreationSpaceMapper.class),
+                tokenMapper,
+                mock(RegistrationIdempotencyMapper.class),
+                mock(CommunitySessionMapper.class),
+                mock(ReservedWordMapper.class),
+                mock(UsernameHistoryMapper.class),
+                emailService,
+                mock(AuthSecurityEventMapper.class),
+                mock(RecentAuthenticationService.class),
+                configHelper,
+                mock(CaptchaService.class),
+                mock(SmsServiceFactory.class),
+                mock(StringRedisTemplate.class),
+                new ObjectMapper(),
+                mock(top.pxczxn.xingyu.community.identity.CommunityIdentityService.class));
+
+        service.resendVerification("reader@example.com");
+        verify(emailService).sendEmailVerificationLink(
+                eq("reader@example.com"), anyString(), anyString());
     }
 }

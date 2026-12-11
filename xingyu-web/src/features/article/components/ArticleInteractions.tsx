@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Bookmark, Heart, Share2 } from "lucide-react";
 import { interactionsApi } from "@/api/interactions/interactions.api";
@@ -27,15 +27,22 @@ import { cn } from "@/lib/cn";
 export function ArticleInteractions({
   objectType = "ARTICLE",
   objectId,
+  afterLikeSlot,
+  compact = false,
+  onLikeChange,
 }: {
   objectType?: string;
   objectId: string;
+  afterLikeSlot?: ReactNode;
+  compact?: boolean;
+  onLikeChange?: (liked: boolean, count: number) => void;
 }) {
   const { isAuthenticated } = useAuth();
   const location = useLocation();
   const [liked, setLiked] = useState(false);
   const [count, setCount] = useState<number | null>(null);
   const [bookmarked, setBookmarked] = useState(false);
+  const [bookmarkCount, setBookmarkCount] = useState<number | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [shareNotice, setShareNotice] = useState<string | null>(null);
@@ -100,7 +107,11 @@ export function ArticleInteractions({
       .catch(() => undefined);
     interactionsApi
       .getBookmarkStatus(objectType, objectId)
-      .then((r) => active && setBookmarked(r.bookmarked))
+      .then((r) => {
+        if (!active) return;
+        setBookmarked(r.bookmarked);
+        if (typeof r.count === "number") setBookmarkCount(r.count);
+      })
       .catch(() => undefined);
     return () => {
       active = false;
@@ -123,8 +134,10 @@ export function ArticleInteractions({
       interleaving, including that one.
     */
     const snapshot = count;
+    const nextCount = count === null ? null : Math.max(0, count + (next ? 1 : -1));
     setLiked(next);
-    setCount(count === null ? null : Math.max(0, count + (next ? 1 : -1)));
+    setCount(nextCount);
+    if (nextCount !== null) onLikeChange?.(next, nextCount);
     setPending(true);
     try {
       if (next) await interactionsApi.like(objectType, objectId);
@@ -132,6 +145,7 @@ export function ArticleInteractions({
     } catch {
       setLiked(!next);
       setCount(snapshot);
+      if (snapshot !== null) onLikeChange?.(!next, snapshot);
       setError("操作失败，请稍后重试");
     } finally {
       setPending(false);
@@ -142,14 +156,19 @@ export function ArticleInteractions({
     if (pending) return; // duplicate-click guard
     setError(null);
     const next = !bookmarked;
+    const countSnapshot = bookmarkCount;
     // Optimistic update, rolled back if the request fails.
     setBookmarked(next);
+    setBookmarkCount(
+      bookmarkCount === null ? null : Math.max(0, bookmarkCount + (next ? 1 : -1)),
+    );
     setPending(true);
     try {
       if (next) await interactionsApi.addBookmark(objectType, objectId);
       else await interactionsApi.removeBookmark(objectType, objectId);
     } catch {
       setBookmarked(!next);
+      setBookmarkCount(countSnapshot);
       setError("操作失败，请稍后重试");
     } finally {
       setPending(false);
@@ -166,22 +185,44 @@ export function ArticleInteractions({
             size="sm"
             disabled={pending}
             aria-pressed={liked}
+            aria-label={liked ? "取消点赞" : "点赞"}
+            title={liked ? "已赞" : "点赞"}
             onClick={() => void toggleLike()}
+            className={cn(
+              compact && "min-w-[3.75rem] justify-center border",
+              compact && (liked ? "border-primary" : "border-input"),
+            )}
           >
-            <Heart className={cn("mr-1.5 h-4 w-4", liked && "fill-current")} aria-hidden />
-            {liked ? "已赞" : "点赞"}
-            {count !== null ? <span className="ml-1.5 tabular-nums">{count}</span> : null}
+            <Heart className={cn(!compact && "mr-1.5", "h-4 w-4", liked && "fill-current")} aria-hidden />
+            {!compact ? (liked ? "已赞" : "点赞") : null}
+            {compact ? (
+              <span className="ml-1.5 tabular-nums">{count ?? 0}</span>
+            ) : count !== null ? (
+              <span className="ml-1.5 tabular-nums">{count}</span>
+            ) : null}
           </Button>
+          {afterLikeSlot}
           <Button
             type="button"
             variant={bookmarked ? "default" : "outline"}
             size="sm"
             disabled={pending}
             aria-pressed={bookmarked}
+            aria-label={bookmarked ? "取消收藏" : "收藏"}
+            title={bookmarked ? "已收藏" : "收藏"}
             onClick={() => void toggleBookmark()}
+            className={cn(
+              compact && "min-w-[3.75rem] justify-center border",
+              compact && (bookmarked ? "border-primary" : "border-input"),
+            )}
           >
-            <Bookmark className={cn("mr-1.5 h-4 w-4", bookmarked && "fill-current")} aria-hidden />
-            {bookmarked ? "已收藏" : "收藏"}
+            <Bookmark className={cn(!compact && "mr-1.5", "h-4 w-4", bookmarked && "fill-current")} aria-hidden />
+            {!compact ? (bookmarked ? "已收藏" : "收藏") : null}
+            {compact ? (
+              <span className="ml-1.5 tabular-nums">{bookmarkCount ?? 0}</span>
+            ) : bookmarkCount !== null ? (
+              <span className="ml-1.5 tabular-nums">{bookmarkCount}</span>
+            ) : null}
           </Button>
         </>
       ) : (
@@ -197,9 +238,17 @@ export function ArticleInteractions({
         </span>
       )}
 
-      <Button type="button" variant="outline" size="sm" onClick={() => void shareArticle()}>
-        <Share2 className="mr-1.5 h-4 w-4" aria-hidden />
-        分享
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        aria-label="分享"
+        title="分享"
+        onClick={() => void shareArticle()}
+        className={cn(compact && "w-9 justify-center px-0")}
+      >
+        <Share2 className={cn(!compact && "mr-1.5", "h-4 w-4")} aria-hidden />
+        {!compact ? "分享" : null}
       </Button>
 
       {shareNotice ? (

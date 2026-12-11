@@ -16,11 +16,15 @@ import { StudioAnalyticsPage } from "./StudioAnalyticsPage";
 
 vi.mock("@/api/moments/moments.api", () => ({
   meInsightsApi: { get: vi.fn() },
-  momentsApi: { listMine: vi.fn() },
+  momentsApi: { listMine: vi.fn().mockResolvedValue([]) },
 }));
 
 vi.mock("@/api/articles/articles.api", () => ({
   articlesApi: { listMine: vi.fn() },
+}));
+
+vi.mock("@/features/auth/auth.store", () => ({
+  useAuth: () => ({ isAuthenticated: true, user: { username: "alice" } }),
 }));
 
 const mockedInsights = vi.mocked(meInsightsApi);
@@ -43,7 +47,7 @@ function renderPage() {
     <MemoryRouter initialEntries={["/studio/analytics"]}>
       <Routes>
         <Route path="/studio/analytics" element={<StudioAnalyticsPage />} />
-        <Route path="/studio" element={<p>创作中心</p>} />
+        <Route path="/studio" element={<p>星坊</p>} />
         <Route path="/studio/submissions" element={<p>投稿列表</p>} />
       </Routes>
     </MemoryRouter>,

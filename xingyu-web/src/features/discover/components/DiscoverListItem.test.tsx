@@ -37,10 +37,11 @@ beforeEach(() => {
   mocks.comments.mockRejectedValue(new Error("Unauthorized"));
   mocks.preview.mockResolvedValue(comments.slice(0, 3));
 });
-function Row({ item }: { item: ContentSummary }) {
+function Row({ item, showTypeBadge }: { item: ContentSummary; showTypeBadge?: boolean }) {
   return (
     <DiscoverListItem
       item={item}
+      showTypeBadge={showTypeBadge}
       onToggleExpand={() => {}}
     />
   );
@@ -48,10 +49,10 @@ function Row({ item }: { item: ContentSummary }) {
 function expand(summary?: string) {
   const view = render(
     <MemoryRouter>
-      <Row item={{ id: "s", title: "测试系列", objectType: "SERIES", commentCount: 4, summary }} />
+      <Row item={{ id: "s", title: "测试星册", objectType: "SERIES", commentCount: 4, summary }} />
     </MemoryRouter>,
   );
-  fireEvent.click(screen.getByText("测试系列"));
+  fireEvent.click(screen.getByText("测试星册"));
   return view;
 }
 
@@ -243,8 +244,8 @@ it("keeps a collapse control available beside long mobile content and returns fo
   const collapse = screen.getByRole("button", { name: "收起阅读" });
   collapse.focus();
   fireEvent.click(collapse);
-  expect(screen.getByRole("button", { name: /测试系列/ })).toHaveFocus();
-  expect(screen.getByRole("button", { name: /测试系列/ })).toHaveAttribute(
+  expect(screen.getByRole("button", { name: /测试星册/ })).toHaveFocus();
+  expect(screen.getByRole("button", { name: /测试星册/ })).toHaveAttribute(
     "aria-expanded",
     "false",
   );
@@ -334,14 +335,15 @@ it("mobile outline navigation uses the settled sticky toolbar height rather than
   }
 });
 
-it("header reports real zero and positive counts without inventing missing counts", () => {
+it("hides zero counts, keeps positive counts, and never invents missing ones", () => {
   const view = render(
     <MemoryRouter>
       <Row item={{ id: "a", title: "统计", likeCount: 0, commentCount: 0 }} />
     </MemoryRouter>,
   );
-  expect(screen.getByText("0 赞")).toBeInTheDocument();
-  expect(screen.getByText("0 评论")).toBeInTheDocument();
+  /* 0 不占位：发现页满屏「0 赞 · 0 评论」时，真正有互动的行反而找不到。 */
+  expect(screen.queryByText(/0 赞/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/0 评论/)).not.toBeInTheDocument();
   view.rerender(
     <MemoryRouter>
       <Row item={{ id: "a", title: "统计", likeCount: 12, commentCount: 5 }} />
@@ -356,6 +358,39 @@ it("header reports real zero and positive counts without inventing missing count
   );
   expect(screen.queryByText(/\d+ 赞/)).not.toBeInTheDocument();
   expect(screen.queryByText(/\d+ 评论/)).not.toBeInTheDocument();
+});
+
+it("shows the type badge by default and drops it on the all-articles page", () => {
+  const view = render(
+    <MemoryRouter>
+      <Row item={{ id: "a", title: "混合流", objectType: "MOMENT" }} />
+    </MemoryRouter>,
+  );
+  /* 混合流里「这是什么类型」是第一识别要素：徽章在元信息行首。 */
+  expect(screen.getByText("此刻")).toBeInTheDocument();
+  view.rerender(
+    <MemoryRouter>
+      <Row item={{ id: "a", title: "文章页", objectType: "ARTICLE" }} showTypeBadge={false} />
+    </MemoryRouter>,
+  );
+  /* 文章页整页都是文章，徽章只是每行重复一遍的噪音。 */
+  expect(screen.queryByText("文章")).not.toBeInTheDocument();
+});
+
+it("renders a coarse age with the exact instant kept as tooltip", () => {
+  vi.useFakeTimers({ now: Date.parse("2026-11-13T12:00:00Z") });
+  try {
+    render(
+      <MemoryRouter>
+        <Row item={{ id: "a", title: "时间", updatedAt: "2026-11-13T02:00:00Z" }} />
+      </MemoryRouter>,
+    );
+    const time = screen.getByText("10 小时前");
+    expect(time.closest("time")).toHaveAttribute("dateTime", "2026-11-13T02:00:00Z");
+    expect(time.closest("time")).toHaveAttribute("title", "2026/11/13 10:00");
+  } finally {
+    vi.useRealTimers();
+  }
 });
 it("chapter failure leaves the directory and comments usable", async () => {
   mocks.article.mockRejectedValue(new Error("offline"));
@@ -511,7 +546,7 @@ it("signing out replaces full comments with a preview", async () => {
   mocks.signedIn = false;
   view.rerender(
     <MemoryRouter>
-      <Row item={{ id: "s", title: "测试系列", objectType: "SERIES", commentCount: 4 }} />
+      <Row item={{ id: "s", title: "测试星册", objectType: "SERIES", commentCount: 4 }} />
     </MemoryRouter>,
   );
   await waitFor(() => expect(mocks.preview).toHaveBeenCalledWith("SERIES", "s"));

@@ -154,7 +154,7 @@ describe("settings routes — the two former dead redirects", () => {
     signIn();
     renderAt("/settings");
 
-    expect(await screen.findByRole("heading", { name: "资料" })).toBeInTheDocument();
+    expect(await screen.findByLabelText("昵称")).toBeInTheDocument();
     expect(screen.getByTestId("current-path")).toHaveTextContent("/settings/profile");
   });
 
@@ -162,7 +162,7 @@ describe("settings routes — the two former dead redirects", () => {
     signIn();
     renderAt("/me/profile");
 
-    expect(await screen.findByRole("heading", { name: "资料" })).toBeInTheDocument();
+    expect(await screen.findByLabelText("昵称")).toBeInTheDocument();
     expect(screen.getByTestId("current-path")).toHaveTextContent("/settings/profile");
   });
 });
@@ -176,7 +176,9 @@ describe("settings routes — authenticated", () => {
     // form only exists once the profile request resolves. Asserting the sync
     // element first and then reading the async one synchronously is a race.
     expect(await screen.findByLabelText("昵称")).toHaveValue("Alice");
-    expect(screen.getByRole("heading", { name: "设置" })).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "设置导航" });
+    expect(nav).toContainElement(screen.getByRole("heading", { name: "设置" }));
+    expect(screen.queryByText("管理你的资料、隐私与登录会话。")).not.toBeInTheDocument();
   });
 
   it("renders privacy at /settings/privacy", async () => {
@@ -199,9 +201,14 @@ describe("settings routes — authenticated", () => {
     renderAt("/settings/profile");
 
     const nav = await screen.findByRole("navigation", { name: "设置导航" });
+    expect(nav.className).toContain("lg:sticky");
+    expect(nav.className).toContain("top-[calc(var(--shell-header-height)+2rem)]");
+    expect(nav.className).toContain("lg:self-start");
     expect(nav).toHaveTextContent("资料");
     expect(nav).toHaveTextContent("隐私");
-    expect(nav).toHaveTextContent("登录会话");
+    // 2026-11-28: 会话并入「隐私」、阅读偏好并入「资料」，两者不再单占导航项。
+    expect(nav).not.toHaveTextContent("登录会话");
+    expect(nav).not.toHaveTextContent("阅读");
     // Phase 3H: 邮箱 WAS previously asserted absent here, because at the time the
     // nav comment wrongly claimed email change needed a human gate. The endpoint
     // is real (`POST /me/email/change`), so the entry now exists by design.

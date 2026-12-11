@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
+import { ApiError } from "@/api/client";
 import { discoverApi } from "@/api/discover/discover.api";
 import { topicsApi } from "@/api/topics/topics.api";
 import { momentsApi } from "@/api/moments/moments.api";
@@ -90,23 +91,28 @@ describe("discover page", () => {
     expect(topics).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("heading", { name: "发现", level: 1 })).toBeInTheDocument();
     const sections = screen.getByRole("navigation", { name: "发现" });
-    expect(within(sections).getByRole("link", { name: "推荐" })).toHaveAttribute(
+    /* 2026-12-07 IA：推荐 Tab 撤销。2026-12-08 P1：榜单落 /rank、此刻直指 /moments。 */
+    expect(within(sections).queryByRole("link", { name: "推荐" })).not.toBeInTheDocument();
+    expect(within(sections).getByRole("link", { name: "榜单" })).toHaveAttribute(
       "href",
-      "/discover",
+      "/rank",
     );
     expect(within(sections).getByRole("link", { name: "文章" })).toHaveAttribute(
       "href",
       "/discover?type=ARTICLE",
     );
-    expect(within(sections).getByRole("link", { name: "系列" })).toHaveAttribute("href", "/series");
-    expect(within(sections).getByRole("link", { name: "话题" })).toHaveAttribute("href", "/topics");
+    expect(within(sections).getByRole("link", { name: "星册" })).toHaveAttribute("href", "/series");
+    expect(within(sections).getByRole("link", { name: "此刻" })).toHaveAttribute(
+      "href",
+      "/moments",
+    );
     expect(within(sections).getByRole("link", { name: "创作者" })).toHaveAttribute(
       "href",
       "/creators",
     );
   });
 
-  it("renders every real topic as a filter button, including one with no content", async () => {
+  it("filters topics through the sort bar's 筛选 modal", async () => {
     topics.mockResolvedValue([
       { id: "t-design", slug: "design", name: "设计", contentCount: 3 },
       { id: "t-empty", slug: "zero", name: "空话题", contentCount: 0 },
@@ -116,24 +122,31 @@ describe("discover page", () => {
 
     renderPage();
 
-    const allTopics = screen.getByRole("button", { name: "全部话题" });
-    expect(allTopics).toHaveAttribute("aria-pressed", "true");
-    const emptyTopic = await screen.findByRole("button", { name: /空话题/ });
-    expect(emptyTopic).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getByRole("button", { name: /设计/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /AI/ })).toBeInTheDocument();
-    // Topics are filters now, not editorial navigation links, and they do not
-    // disappear because their content count is zero.
-    expect(screen.queryByRole("link", { name: /空话题/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
     expect(await screen.findByText("初始列表内容")).toBeInTheDocument();
+    /* 触发器显示当前话题名；没选时是「筛选」。 */
+    const trigger = screen.getByRole("button", { name: "按话题筛选" });
+    expect(trigger).toHaveTextContent("筛选");
 
-    discover.mockResolvedValue(feed(article("c2", "空话题内容")));
-    fireEvent.click(emptyTopic);
+    fireEvent.click(trigger);
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByRole("button", { name: "全部话题" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    /* 全部话题一次铺开：0 条的「空话题」也在，不再折叠；计数紧跟名字。 */
+    expect(within(dialog).getByRole("button", { name: "空话题" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: /设计/ })).toHaveTextContent("3");
 
-    await waitFor(() => expect(discover).toHaveBeenLastCalledWith({ limit: 20, topic: "zero" }));
-    expect(emptyTopic).toHaveAttribute("aria-pressed", "true");
-    expect(await screen.findByText("空话题内容")).toBeInTheDocument();
+    discover.mockResolvedValue(feed(article("c2", "设计文章")));
+    fireEvent.click(within(dialog).getByRole("button", { name: /设计/ }));
+
+    /* 点选即关；触发器第一现场显示话题名。 */
+    await waitFor(() =>
+      expect(discover).toHaveBeenLastCalledWith({ limit: 20, topic: "design" }),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(trigger).toHaveTextContent("设计");
+    expect(await screen.findByText("设计文章")).toBeInTheDocument();
   });
 
   it("keeps the server feed order and does not promote or regroup featured items", async () => {
@@ -191,34 +204,79 @@ describe("discover page", () => {
     expect(screen.queryByTestId("page-state-error")).not.toBeInTheDocument();
   });
 
-  it("keeps the feed visible and says so when topics fail", async () => {
+  /*
+   * 2026-11-26：两类"看起来一样空、实际原因不同"的状态要分开讲。
+   * 1) 话题 slug 失效 → 后端 404；过去掉进通用 error 分支，只有"重新加载"，
+   *    重试同一个坏 URL 永远失败，页面成死路。
+   * 2) 精选池为空 → 后端 200 + 0 条；过去与"筛选无结果"共用文案，用户越试越空。
+   */
+  it("explains a dead topic link and offers a way out", async () => {
+    discover.mockRejectedValueOnce(
+      new ApiError({
+        type: "about:blank",
+        status: 404,
+        title: "资源不存在",
+        detail: "资源不存在",
+        code: "NOT_FOUND",
+      }),
+    );
+
+    renderPage("/discover?topic=removed-topic");
+
+    expect(await screen.findByText("这个话题不存在或已下线")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "重新加载" })).not.toBeInTheDocument();
+
+    discover.mockResolvedValueOnce(feed(article("c1", "全部内容第一篇")));
+    fireEvent.click(screen.getByRole("button", { name: "回到全部话题" }));
+
+    await waitFor(() => expect(discover).toHaveBeenLastCalledWith({ limit: 20 }));
+    expect(await screen.findByText("全部内容第一篇")).toBeInTheDocument();
+  });
+
+  it("separates an empty featured pool from a genuinely empty filter", async () => {
+    renderPage("/discover?sort=featured");
+
+    expect(await screen.findByText("精选还在挑选中")).toBeInTheDocument();
+    expect(screen.queryByText("暂无符合筛选条件的内容")).not.toBeInTheDocument();
+
+    discover.mockResolvedValueOnce(feed(article("c1", "最新第一篇")));
+    fireEvent.click(screen.getByRole("button", { name: "看看最新" }));
+
+    await waitFor(() => expect(discover).toHaveBeenLastCalledWith({ limit: 20 }));
+    expect(await screen.findByText("最新第一篇")).toBeInTheDocument();
+  });
+
+  it("keeps the feed visible and says so inside the filter dialog when topics fail", async () => {
     topics.mockRejectedValue(new Error("offline"));
     discover.mockResolvedValue(feed(article("c1", "内容仍然可见")));
 
     renderPage();
 
     expect(await screen.findByText("内容仍然可见")).toBeInTheDocument();
-    expect(screen.getByText("话题暂时无法加载。")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "全部话题" })).toHaveAttribute(
+    /* 话题加载失败不再占页面版面；打开筛选弹窗才看到提示，复位行照常可用。 */
+    fireEvent.click(screen.getByRole("button", { name: "按话题筛选" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("话题暂时无法加载。")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "全部话题" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
   });
 
-  it("renders a MOMENT as 动态 and expands its own body and comment object type", async () => {
+  it("renders a MOMENT as 此刻 and expands its own body and comment object type", async () => {
     setStoredToken("tok");
     discover.mockResolvedValue(
       feed({
         id: "m1",
-        title: "一条动态",
+        title: "一条此刻",
         objectType: "MOMENT",
         authorName: "林深",
-        summary: "动态摘要",
+        summary: "此刻摘要",
       }),
     );
     getMoment.mockResolvedValue({
       id: "m1",
-      body: "这是动态正文。",
+      body: "这是此刻正文。",
       authorId: "u1",
       authorUsername: "lin",
       authorDisplayName: "林深",
@@ -230,18 +288,18 @@ describe("discover page", () => {
 
     renderPage();
 
-    const title = await screen.findByText("一条动态");
-    expect(within(title.closest("li")!).getByText("动态")).toBeInTheDocument();
+    const title = await screen.findByText("一条此刻");
+    expect(within(title.closest("li")!).getByText("此刻")).toBeInTheDocument();
 
     fireEvent.click(title);
 
-    expect(await screen.findByText("这是动态正文。")).toBeInTheDocument();
+    expect(await screen.findByText("这是此刻正文。")).toBeInTheDocument();
     await waitFor(() => expect(getMoment).toHaveBeenCalledWith("m1"));
     expect(getComments).toHaveBeenCalledWith("MOMENT", "m1");
     expect(getArticle).not.toHaveBeenCalled();
   });
 
-  it("lays the page out as a borderless reading list", async () => {
+  it("lays the page out as a single-column borderless reading list", async () => {
     discover.mockResolvedValue(
       feed(
         article("c1", "版式文章", {
@@ -253,55 +311,79 @@ describe("discover page", () => {
       ),
     );
 
-    renderPage();
+    renderPage("/discover?type=ARTICLE");
 
     expect(await screen.findByRole("heading", { name: "发现", level: 1 })).toBeInTheDocument();
     expect(screen.getByText("顺着话题，把下一篇想读完的文章找出来。")).toBeInTheDocument();
-    const page = document.querySelector(".bg-white");
-    expect(page?.className).toContain("bg-white");
+    const page = document.querySelector(".max-w-\\[1200px\\]");
     expect(page?.className).toContain("max-w-[1200px]");
-    expect(page?.className).toContain("text-slate-900");
+    /* 底色靠外壳（shell）给，页面自己不再写 `bg-white`；文字色走 `text-primary`。 */
+    expect(page?.className).toContain("text-primary");
+    expect(page?.className).not.toContain("bg-white");
+    expect(page?.className).not.toContain("text-slate-900");
+    /*
+     * 2026-11-26：发现页去掉可见标题区（身份已由外壳导航 + Tab 双重说明），
+     * h1 与导语收进 `sr-only`，页面直接从分类 Tab 开始。
+     */
+    expect(document.querySelector("header")).toBeNull();
     const nav = screen.getByRole("navigation", { name: "发现" });
-    expect(nav.parentElement?.className).toContain("mt-8");
-    expect(nav.closest("[class*='grid-cols']")).toBeNull();
-    const layout = document.querySelector(".discover-layout");
-    expect(layout?.contains(nav)).toBe(false);
-    expect(nav.compareDocumentPosition(layout!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(nav.parentElement?.className ?? "").not.toContain("pt-8");
+    expect(nav.parentElement?.className ?? "").not.toContain("mt-8");
     const heading = screen.getByRole("heading", { name: "发现", level: 1 });
-    expect(heading.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(layout?.className).toContain("md:grid-cols-12");
-    expect(layout?.className).toContain("gap-8");
-    expect(layout?.querySelector("aside")?.className).toContain("md:col-span-3");
-    expect(document.querySelector("[aria-label='发现内容']")?.className).toContain("md:col-span-9");
-    const hero = document.querySelector("header");
-    expect(hero?.className).toContain("pt-8");
-    expect(hero?.className).toContain("pb-6");
-    expect(hero?.className).not.toContain("from-sky");
-    expect(hero?.className).not.toContain("border-b");
-    expect(heading.className).toContain("text-3xl");
-    expect(heading.className).toContain("font-bold");
+    expect(heading.className).toBe("");
+    expect(heading.closest(".sr-only")).not.toBeNull();
+    /*
+     * 页首第一块就是 Tab 栏：语义标题块（`.sr-only`）的紧邻兄弟是吸顶栏。
+     */
+    const tabsBar = heading.closest(".sr-only")?.nextElementSibling;
+    expect(tabsBar?.className).toContain("discover-tabs-bar");
+    expect(tabsBar?.querySelector("nav")).toBe(nav);
+    /*
+     * 2026-12-07 IA 收敛：左轨（话题侧栏）撤销，内容单列全宽——
+     * 不再有 `.discover-layout` 网格，也没有 complementary 轨道。
+     */
+    expect(document.querySelector(".discover-layout")).toBeNull();
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+    const content = document.querySelector("[aria-label='发现内容']");
+    expect(content?.className).toContain("min-w-0");
+    expect(content?.className).not.toContain("col-span");
+    expect(nav.compareDocumentPosition(content!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-    const selectedTab = screen.getByRole("link", { name: "推荐" });
-    expect(selectedTab.className).toContain("bg-blue-50");
-    expect(selectedTab.className).toContain("text-blue-600");
-    expect(selectedTab.className).not.toContain("border-b-2");
-    expect(screen.getByRole("link", { name: "文章" }).className).not.toContain("bg-blue-50");
+    /* 2026-12-07：文章 Tab 高亮（/discover?type=ARTICLE），榜单 Tab 不带 aria-current。 */
+    const selectedTab = screen.getByRole("link", { name: "文章" });
+    expect(selectedTab.getAttribute("aria-current")).toBe("page");
+    expect(selectedTab.className).toContain("border-b-2");
+    expect(selectedTab.className).toContain("border-primary");
+    expect(selectedTab.className).not.toContain("bg-blue-50");
+    const rankingTab = screen.getByRole("link", { name: "榜单" });
+    expect(rankingTab.getAttribute("aria-current")).toBeNull();
+    expect(rankingTab.className).toContain("border-transparent");
 
-    const sidebar = screen.getByRole("complementary", { name: "探索筛选" });
-    expect(sidebar.className).toContain("overflow-visible");
-    expect(sidebar.className).not.toContain("overflow-y-auto");
-    expect(screen.getByRole("textbox", { name: "搜索话题" }).className).toContain("bg-slate-100");
-    expect(screen.getByRole("textbox", { name: "搜索话题" }).className).toContain("rounded-lg");
-    expect(screen.getByRole("button", { name: "全部话题" }).className).toContain("text-blue-600");
+    /* 排序是列表级筛选，选中只加粗变墨色，不再与分类 Tab 抢同一套胶囊外观。 */
+    const sortGroup = screen.getByRole("radiogroup", { name: "排序" });
+    expect(sortGroup.className).not.toContain("gap-1");
+    /* 全局排序条定稿顺序：精选 · 兴趣 · 最热 · 最新。 */
+    const sortLabels = ["精选", "兴趣", "最热", "最新"];
+    const sortButtons = sortLabels.map((label) => screen.getByRole("radio", { name: label }));
+    for (let index = 0; index < sortButtons.length - 1; index += 1) {
+      expect(
+        sortButtons[index].compareDocumentPosition(sortButtons[index + 1]) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(sortButtons[index].className).not.toContain("rounded-full");
+    }
+    expect(screen.getByRole("radio", { name: "最新" })).toHaveAttribute("aria-checked", "true");
+    /* 筛选入口在排序文字右侧：细分隔线 + 触发器。 */
+    expect(screen.getByRole("button", { name: "按话题筛选" })).toBeInTheDocument();
 
     const row = screen.getByRole("button", { name: /版式文章/ });
-    expect(row.className).toContain("hover:bg-slate-50");
+    expect(row.className).toContain("hover:bg-muted/40");
     expect(row.className).toContain("cursor-pointer");
     expect(row.className).not.toContain("border");
     const cover = row.querySelector("img");
     expect(cover?.className).toContain("w-[180px]");
     expect(cover?.className).toContain("h-[120px]");
-    expect(cover?.className).toContain("rounded-lg");
+    expect(cover?.className).toContain("rounded-control");
     expect(cover?.className).toContain("object-cover");
     expect(screen.queryByRole("link", { name: /阅读全文/ })).not.toBeInTheDocument();
     expect(within(row).getByText("3 赞")).toBeInTheDocument();

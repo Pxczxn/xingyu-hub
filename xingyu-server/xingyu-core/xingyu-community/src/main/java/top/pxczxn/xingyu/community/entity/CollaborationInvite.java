@@ -13,7 +13,10 @@ public class CollaborationInvite {
     private String id;
     private String inviterId;
     private String token;
+    private String targetType;
+    private String targetId;
     private String note;
     private Instant expiresAt;
+    private String status;
     private Instant createdAt;
 }

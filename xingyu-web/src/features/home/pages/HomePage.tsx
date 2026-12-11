@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { homeApi } from "@/api/home/home.api";
 import type { GuestHomeView, MeHomeView } from "@/api/home/home.types";
@@ -6,6 +6,8 @@ import { topicsApi } from "@/api/topics/topics.api";
 import type { TopicSummary } from "@/api/topics/topics.types";
 import { eventsApi } from "@/api/events/events.api";
 import type { EventView } from "@/api/events/events.types";
+import { galaxiesApi } from "@/api/galaxies/galaxies.api";
+import type { GalaxySummary } from "@/api/galaxies/galaxies.types";
 import type { AnnouncementSummary, ContentSummary } from "@/api/common.types";
 import { useAuth } from "@/features/auth/auth.store";
 import { type SectionStatus } from "@/components/shared/SectionState";
@@ -19,7 +21,6 @@ import { ContinueReadingStrip } from "@/features/home/components/ContinueReading
 import { HomeSidebar, hasSidebarContent } from "@/features/home/components/HomeSidebar";
 import { HomeNotice } from "@/features/home/components/HomeNotice";
 import { EVENT_LIMIT } from "@/features/home/components/CommunityEventsPanel";
-import { useRecommendedCreators } from "@/features/home/use-recommended-creators";
 import {
   HomeFeedSkeleton,
   HomeSidebarSkeleton,
@@ -103,9 +104,11 @@ export function HomePage() {
   const [myHome, setMyHome] = useState<MeHomeView | null>(null);
   const [homeStatus, setHomeStatus] = useState<SectionStatus>("loading");
   const [homeFatal, setHomeFatal] = useState(false);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+  const [isRevalidating, setIsRevalidating] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const tab: HomeFeedTab = searchParams.get("tab") === "following" ? "following" : "recommend";
-  const setTab = (next: HomeFeedTab) => {
+  const setTab = useCallback((next: HomeFeedTab) => {
     setSearchParams(
       (previous) => {
         const params = new URLSearchParams(previous);
@@ -115,7 +118,7 @@ export function HomePage() {
       },
       { replace: true },
     );
-  };
+  }, [setSearchParams]);
   /* Bumping the key replays the page's load effects — the retry mechanism for
      the error branch below. The effects keep their per-run `active` guards. */
   const [reloadKey, setReloadKey] = useState(0);
@@ -124,7 +127,13 @@ export function HomePage() {
   useEffect(() => {
     if (!ready) return;
     let active = true;
-    setHomeStatus("loading");
+    // 只在首次加载（没有数据）时显示 loading，后续刷新时保留旧数据
+    if (!hasLoadedOnce) {
+      setHomeStatus("loading");
+    } else {
+      // 后续刷新：数据保留，显示刷新指示器
+      setIsRevalidating(true);
+    }
     setHomeFatal(false);
     const loader = isAuthenticated ? homeApi.getMyHome() : homeApi.getGuestHome();
     loader
@@ -133,15 +142,19 @@ export function HomePage() {
         if (isAuthenticated) setMyHome(data as MeHomeView);
         else setGuestHome(data as GuestHomeView);
         setHomeStatus("ready");
+        setHasLoadedOnce(true);
+        setIsRevalidating(false);
       })
       .catch(() => {
         if (!active) return;
         setHomeStatus("error");
         setHomeFatal(true);
+        setIsRevalidating(false);
       });
     return () => {
       active = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, isAuthenticated, reloadKey]);
 
   // Non-critical rail modules, isolated so failures cannot blank the page.
@@ -157,47 +170,80 @@ export function HomePage() {
    * nothing to filter with, so a live event could be pushed out by ended ones.
    * The panel does the ended-demotion; this over-fetch is what makes it possible.
    */
-  const events = useSection<EventView[]>(() => eventsApi.list(EVENT_LIMIT + 4), [ready, reloadKey]);
-  const creators = useRecommendedCreators(ready, isAuthenticated, reloadKey);
+    const events = useSection<EventView[]>(() => eventsApi.list(EVENT_LIMIT + 4), [ready, reloadKey]);
+  const galaxies = useSection<GalaxySummary[]>(
+    () => (isAuthenticated ? galaxiesApi.listMine() : Promise.resolve([])),
+    [ready, isAuthenticated, reloadKey],
+  );
 
   /*
    * Both feed tabs read the SAME composition payload — there is no separate feed
    * endpoint and none is invented. Guest 推荐 reuses `discoveries`, which is the
    * guest-side recommendations list.
    */
-  const recommendations: ContentSummary[] | undefined = isAuthenticated
-    ? myHome?.recommendations
-    : guestHome?.discoveries;
-  const following: ContentSummary[] | undefined = isAuthenticated
-    ? myHome?.followUpdates
-    : guestHome?.followingUpdates;
+  const recommendations: ContentSummary[] | undefined = useMemo(
+    () => (isAuthenticated ? myHome?.recommendations : guestHome?.discoveries),
+    [isAuthenticated, myHome?.recommendations, guestHome?.discoveries],
+  );
+  
+  const following: ContentSummary[] | undefined = useMemo(
+    () => (isAuthenticated ? myHome?.followUpdates : guestHome?.followingUpdates),
+    [isAuthenticated, myHome?.followUpdates, guestHome?.followingUpdates],
+  );
 
   // 继续阅读 is a resume affordance: signed-in only, and only when rows exist.
-  const continueReading: ContentSummary[] | undefined = isAuthenticated
-    ? myHome?.continueReading
-    : undefined;
+  const continueReading: ContentSummary[] | undefined = useMemo(
+    () => (isAuthenticated ? myHome?.continueReading : undefined),
+    [isAuthenticated, myHome?.continueReading],
+  );
 
-  const feedItems = tab === "recommend" ? recommendations : following;
-  const feedStatus: SectionStatus =
-    homeStatus === "ready" ? (feedItems && feedItems.length > 0 ? "ready" : "empty") : homeStatus;
+  const feedItems = useMemo(
+    () => (tab === "recommend" ? recommendations : following),
+    [tab, recommendations, following],
+  );
+  
+  const feedStatus: SectionStatus = useMemo(
+    () => (homeStatus === "ready" ? (feedItems && feedItems.length > 0 ? "ready" : "empty") : homeStatus),
+    [homeStatus, feedItems],
+  );
 
   // 空状态变体：根据 tab 和登录状态决定
-  const emptyVariant =
-    tab === "recommend" ? "recommend" : isAuthenticated ? "following-empty" : "following-guest";
+  const emptyVariant = useMemo(
+    () => (tab === "recommend" ? "recommend" : isAuthenticated ? "following-empty" : "following-guest"),
+    [tab, isAuthenticated],
+  );
 
-  const announcementSection = {
-    status: contentStatus(announcements, announcements.data ?? undefined),
-    items: announcements.data ?? [],
-  };
-  const topicSection = {
-    status: contentStatus(topics, topics.data ?? undefined),
-    items: topics.data ?? [],
-  };
-  const eventSection = {
-    status: contentStatus(events, events.data ?? undefined),
-    items: events.data ?? [],
-  };
-  const creatorSection = { status: creators.status, items: creators.creators };
+  const announcementSection = useMemo(
+    () => ({
+      status: contentStatus(announcements, announcements.data ?? undefined),
+      items: announcements.data ?? [],
+    }),
+    [announcements],
+  );
+  
+  const topicSection = useMemo(
+    () => ({
+      status: contentStatus(topics, topics.data ?? undefined),
+      items: topics.data ?? [],
+    }),
+    [topics],
+  );
+  
+  const eventSection = useMemo(
+    () => ({
+      status: contentStatus(events, events.data ?? undefined),
+      items: events.data ?? [],
+    }),
+    [events],
+  );
+  
+  const galaxySection = useMemo(
+    () => ({
+      status: contentStatus(galaxies, galaxies.data ?? undefined),
+      items: galaxies.data ?? [],
+    }),
+    [galaxies],
+  );
 
   /*
    * 公告：最新一条
@@ -205,19 +251,29 @@ export function HomePage() {
    * 时效性信息，放在 masthead 和内容区之间。
    * 移动端也可见（侧边栏会堆到下方）。
    */
-  const notice =
-    announcementSection.status === "ready" && announcementSection.items[0]
+  const notice = useMemo(
+    () => (announcementSection.status === "ready" && announcementSection.items[0]
       ? announcementSection.items[0]
-      : null;
+      : null),
+    [announcementSection.status, announcementSection.items],
+  );
 
-  const showSidebar = hasSidebarContent([topicSection, creatorSection, eventSection]);
+  const showSidebar = useMemo(
+    () => hasSidebarContent([topicSection, eventSection, galaxySection]),
+    [topicSection, eventSection, galaxySection],
+  );
+
+  // 优化的回调函数
+  const handleReload = useCallback(() => {
+    setReloadKey((key) => key + 1);
+  }, []);
 
   if (homeFatal) {
     return (
       <div className="section-gap">
         <PageState kind="error" />
         <div className="text-center">
-          <Button variant="outline" onClick={() => setReloadKey((key) => key + 1)}>
+          <Button variant="outline" onClick={handleReload}>
             重新加载
           </Button>
         </div>
@@ -268,12 +324,8 @@ export function HomePage() {
           ) : (
             <HomeSidebar
               topics={topicSection}
-              creators={creatorSection}
               events={eventSection}
-              signedIn={isAuthenticated}
-              followError={creators.followError}
-              pendingUsername={creators.pendingUsername}
-              onToggleFollow={(creator) => void creators.toggleFollow(creator)}
+              galaxies={galaxySection}
             />
           )
         ) : null
@@ -290,14 +342,43 @@ export function HomePage() {
         一个「区块间距」隔开。
       */}
       <div className="flex min-w-0 flex-col gap-5">
-        <HomeFeedTabs value={tab} onChange={setTab} />
-
-        {/* 继续阅读只属于「关注」。推荐流不夹这条进度。 */}
-        {tab === "following" && homeStatus === "loading" && isAuthenticated ? (
+        {/* 继续阅读：登录态有进度时直接置顶，一进首页即可续读。 */}
+        {homeStatus === "loading" && isAuthenticated ? (
           <ContinueReadingSkeleton />
-        ) : tab === "following" && continueReading && continueReading.length > 0 ? (
+        ) : continueReading && continueReading.length > 0 ? (
           <ContinueReadingStrip items={continueReading} />
         ) : null}
+
+        <HomeFeedTabs value={tab} onChange={setTab} />
+
+        {/* 后台刷新指示器 */}
+        {isRevalidating && (
+          <div className="animate-in fade-in slide-in-from-top-2 duration-200 -mt-2 mb-2">
+            <div className="flex items-center gap-2 rounded-md border border-border/50 bg-muted/50 px-3 py-2 text-sm text-foreground-soft">
+              <svg
+                className="h-4 w-4 animate-spin"
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 24 24"
+              >
+                <circle
+                  className="opacity-25"
+                  cx="12"
+                  cy="12"
+                  r="10"
+                  stroke="currentColor"
+                  strokeWidth="4"
+                />
+                <path
+                  className="opacity-75"
+                  fill="currentColor"
+                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                />
+              </svg>
+              <span>正在更新内容...</span>
+            </div>
+          </div>
+        )}
 
         {/* Feed 内容区 - 加载态/空状态/实际内容 */}
         <section

@@ -115,7 +115,7 @@ function WorkMetaRow({ work }: { work: SpaceWorkItem }) {
   if (!published && !likes && !bookmarks) return null;
 
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted-foreground">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-foreground-soft">
       {published ? <span className="tabular-nums">{published}</span> : null}
       {likes ? <WorkMetric icon={Heart} value={likes} label="点赞" /> : null}
       {bookmarks ? <WorkMetric icon={Bookmark} value={bookmarks} label="收藏" /> : null}
@@ -147,20 +147,25 @@ export function ProfileWorks({
   const pendingClass = cn("transition-opacity duration-150", pending && "opacity-60");
 
   return works.works.length === 0 ? (
-    <p
+    /* 与系列/动态空态同款：PageState 视觉语言，保留 testid 与筛选提示。 */
+    <div
       data-testid="works-empty"
+      role="status"
       aria-busy={pending || undefined}
       className={cn(
-        "rounded-card border border-border/70 bg-card p-6 text-center text-meta text-muted-foreground",
+        "flex flex-col items-center gap-2 rounded-card border border-border bg-card p-6 text-center",
         pendingClass,
       )}
     >
-      {!filterSlug
-        ? "还没有公开文章。"
-        : filterName
-          ? `「${filterName}」下还没有公开文章，可切回「全部」查看。`
-          : "这个分类下还没有公开文章，可切回「全部」查看。"}
-    </p>
+      <p className="text-meta text-foreground-soft">
+        {!filterSlug
+          ? "还没有公开文章。"
+          : filterName
+            ? `「${filterName}」下还没有公开文章，可切回「全部」查看。`
+            : "这个分类下还没有公开文章，可切回「全部」查看。"}
+      </p>
+      <p className="text-caption text-foreground-soft">写下来的东西，会留在这里。</p>
+    </div>
   ) : (
     <ul
       /* `key` 仍然按筛选重挂：它让切换分类时整片列表重建，而不是让 React 复用旧行
@@ -168,7 +173,7 @@ export function ProfileWorks({
       key={filterSlug ?? "all"}
       aria-busy={pending || undefined}
       data-testid="works-list"
-      className={cn("flex flex-col border-t border-border/60", pendingClass)}
+      className={cn("flex flex-col border-t border-border", pendingClass)}
     >
       {works.works.map((work) => {
         const categoryLabel = work.categorySlug

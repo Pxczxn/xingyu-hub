@@ -26,7 +26,7 @@ const routes: RouteRecordRaw[] = [
         path: 'dashboard',
         name: 'Dashboard',
         component: () => import('@/views/dashboard/index.vue'),
-        meta: { title: '运营概览', icon: 'AnalyticsOutline' }
+        meta: { title: '运营总览', icon: 'AnalyticsOutline' }
       },
       // 个人中心
       {
@@ -41,24 +41,36 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/community/events/index.vue'),
         meta: { title: '活动审核验收', requiresAuth: false }
       }] : []),
-      // 系统管理
+      // 系统运维
+      {
+        path: 'org/dept',
+        name: 'OrgDept',
+        component: () => import('@/views/org/dept/index.vue'),
+        meta: { title: '组织架构', icon: 'GitNetworkOutline' }
+      },
+      {
+        path: 'org/post',
+        name: 'OrgPost',
+        component: () => import('@/views/org/post/index.vue'),
+        meta: { title: '岗位', icon: 'IdCardOutline' }
+      },
       {
         path: 'system/user',
         name: 'SystemUser',
         component: () => import('@/views/system/user/index.vue'),
-        meta: { title: '用户管理', icon: 'PersonOutline' }
+        meta: { title: '平台账号', icon: 'PersonOutline' }
       },
       {
         path: 'system/role',
         name: 'SystemRole',
         component: () => import('@/views/system/role/index.vue'),
-        meta: { title: '角色管理', icon: 'KeyOutline' }
+        meta: { title: '角色权限', icon: 'KeyOutline' }
       },
       {
         path: 'system/menu',
         name: 'SystemMenu',
         component: () => import('@/views/system/menu/index.vue'),
-        meta: { title: '菜单管理', icon: 'MenuOutline' }
+        meta: { title: '菜单权限', icon: 'MenuOutline' }
       },
       {
         path: 'system/dict',
@@ -70,13 +82,13 @@ const routes: RouteRecordRaw[] = [
         path: 'system/config',
         name: 'SystemConfig',
         component: () => import('@/views/system/config/index.vue'),
-        meta: { title: '系统配置', icon: 'LockClosedOutline' }
+        meta: { title: '基础与安全', icon: 'LockClosedOutline' }
       },
       {
         path: 'system/file',
         name: 'SystemFile',
         component: () => import('@/views/system/file/index.vue'),
-        meta: { title: '文件列表', icon: 'FolderOpenOutline' }
+        meta: { title: '文件资源', icon: 'FolderOpenOutline' }
       },
       {
         path: 'system/file-config',
@@ -213,10 +225,16 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '申诉队列', icon: 'ChatboxEllipsesOutline' }
       },
       {
+        path: 'community/moderation/deactivation',
+        name: 'ModerationDeactivation',
+        component: () => import('@/views/community/deactivation/index.vue'),
+        meta: { title: '恢复队列', icon: 'LockOpenOutline' }
+      },
+      {
         path: 'community/operations/events',
         name: 'OperationEvents',
         component: () => import('@/views/community/events/index.vue'),
-        meta: { title: '活动运营', icon: 'PulseOutline' }
+        meta: { title: '活动', icon: 'PulseOutline' }
       },
       {
         path: 'community/operations/guides',

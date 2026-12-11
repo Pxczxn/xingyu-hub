@@ -1,397 +1,909 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { topicsApi } from "@/api/topics/topics.api";
-import type { TopicSummary } from "@/api/topics/topics.types";
+import { Link, useNavigate } from "react-router-dom";
+import { BookOpen, Flame, Hash, Star, UserCheck, X } from "lucide-react";
+import { creatorsApi } from "@/api/creators/creators.api";
+import type {
+  CreatorSort,
+  CreatorSummary,
+  CreatorTopicFacet,
+} from "@/api/creators/creators.types";
+import { clientSettingsApi } from "@/api/settings/client-settings.api";
+import { socialApi } from "@/api/social/social.api";
+import type { FollowUser } from "@/api/social/social.types";
 import { usersApi } from "@/api/users/users.api";
-import { ArchetypeFrame } from "@/components/layout";
+import { SectionRail } from "@/components/layout";
 import { PageState } from "@/components/shared/PageState";
+import { SearchField } from "@/components/shared/SearchField";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useAuth } from "@/features/auth/auth.store";
 import { DiscoverFrame } from "@/features/discover/components/DiscoverFrame";
-import { CreatorCardItem } from "../components/CreatorCardItem";
+import { cn } from "@/lib/cn";
+import { formatRelativeTime } from "@/lib/relative-time";
 import {
-  CREATOR_CARD_LIMIT,
-  CREATOR_PER_TOPIC_LIMIT,
-  filterCreators,
-  mergeCreatorRows,
-  type CreatorCard,
-} from "../creator-card";
+  CreatorRow,
+  creatorSummaryDisplayName,
+  creatorSummaryInitial,
+} from "../components/CreatorRow";
+import {
+  PINNED_TOPICS_KEY,
+  parsePinnedTopics,
+  readLocalPinnedTopics,
+  writeLocalPinnedTopics,
+} from "../pinned-topics";
 
-/*
- * /creators — 发现创作者 (Phase 2K-1)
- *
- * This is a PURE FRONT-END AGGREGATION page: there is no `/creators` backend
- * endpoint. Legacy built the same thing, and V2 reuses the already-migrated
- * topics/users APIs — so this phase adds zero backend surface.
- *
- * Fan-out shape (matching Legacy, with the failure rules made explicit):
- *   1. GET /topics                       → use the published topic list
- *   2. GET /topics/{slug}/creators       → per topic; a failing topic yields []
- *   3. GET /users/{username}             → decorative (avatar, following)
- *      GET /users/{username}/works       → decorative (latest public work)
- *
- * Honesty points:
- *  - Step 1 is REQUIRED: if it fails the page fails, because there is nothing
- *    to aggregate from. Steps 2-3 are best-effort.
- *  - The topic chips and the search box are CLIENT-SIDE over the creators we
- *    actually fanned out to. There is no server-side creator search, so the
- *    copy says "在本页收录的作者中搜索" rather than implying a global search.
- *  - Follow state changes ONLY after the request succeeds. Legacy flipped the
- *    button first and left it flipped on failure; V2 keeps the previous state
- *    and surfaces an error.
- */
+const SEARCH_DEBOUNCE_MS = 250;
+const PAGE_SIZE = 12;
+const VISIBLE_TOPIC_LIMIT = 10;
+
+const SORT_OPTIONS: ReadonlyArray<{ value: CreatorSort; label: string }> = [
+  { value: "hot", label: "综合最热" },
+  { value: "followers", label: "粉丝最多" },
+  { value: "latest", label: "近期活跃" },
+];
+
 export function CreatorsPage() {
-  const [topics, setTopics] = useState<TopicSummary[]>([]);
-  const [creators, setCreators] = useState<CreatorCard[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
-  const [activeTopic, setActiveTopic] = useState("ALL");
+  const { isAuthenticated } = useAuth();
+  const navigate = useNavigate();
+
+  const [topics, setTopics] = useState<CreatorTopicFacet[]>([]);
+  const [activeTopicSlug, setActiveTopicSlug] = useState("");
+  const [sort, setSort] = useState<CreatorSort>("hot");
+  const [keyword, setKeyword] = useState("");
   const [query, setQuery] = useState("");
+
+  const [items, setItems] = useState<CreatorSummary[]>([]);
+  const [total, setTotal] = useState(0);
+  const [allTotal, setAllTotal] = useState(0);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const [hotCreators, setHotCreators] = useState<CreatorSummary[]>([]);
+  const [seriesCreators, setSeriesCreators] = useState<CreatorSummary[]>([]);
+  const [myFollowing, setMyFollowing] = useState<FollowUser[]>([]);
+  const [activityByUsername, setActivityByUsername] = useState<Record<string, string | null>>({});
+
+  const [pinnedTopics, setPinnedTopics] = useState<string[]>(readLocalPinnedTopics);
+  const [topicsModalOpen, setTopicsModalOpen] = useState(false);
   const [followError, setFollowError] = useState<string | null>(null);
   const [pendingUsername, setPendingUsername] = useState<string | null>(null);
-  /* Bumping the key replays the load effect — the retry mechanism for the
-     error branch below. The effect keeps its per-run `active` guard. */
-  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setQuery(keyword.trim()), SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [keyword]);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setPinnedTopics(readLocalPinnedTopics());
+      return;
+    }
+    let active = true;
+    clientSettingsApi
+      .get()
+      .then((settings) => {
+        if (!active) return;
+        const remote = parsePinnedTopics(settings[PINNED_TOPICS_KEY]);
+        if (remote === null) {
+          const local = readLocalPinnedTopics();
+          if (local.length > 0) {
+            setPinnedTopics(local);
+            void clientSettingsApi.update({ [PINNED_TOPICS_KEY]: local }).catch(() => undefined);
+          }
+          return;
+        }
+        setPinnedTopics(remote);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated]);
+
+  const togglePinTopic = useCallback(
+    (topicName: string) => {
+      const next = pinnedTopics.includes(topicName)
+        ? pinnedTopics.filter((name) => name !== topicName)
+        : [...pinnedTopics, topicName];
+      const alive = next.filter((name) => topics.some((t) => t.name === name));
+      setPinnedTopics(alive);
+      writeLocalPinnedTopics(alive);
+      if (isAuthenticated) {
+        void clientSettingsApi.update({ [PINNED_TOPICS_KEY]: alive }).catch(() => undefined);
+      }
+    },
+    [isAuthenticated, pinnedTopics, topics],
+  );
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
+    creatorsApi
+      .listTopics()
+      .then((list) => {
+        if (active) setTopics(list ?? []);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const initialLoad = items.length === 0;
+    if (initialLoad) {
+      setLoading(true);
+    } else {
+      setIsRefreshing(true);
+    }
     setFailed(false);
 
-    topicsApi
-      .getTopics()
-      .then(async (allTopics) => {
+    creatorsApi
+      .list({
+        topic: activeTopicSlug || undefined,
+        q: query || undefined,
+        sort,
+        limit: PAGE_SIZE,
+      })
+      .then((page) => {
         if (!active) return;
-        const selected = allTopics;
-
-        // Per-topic failures degrade to an empty list rather than failing the page.
-        const perTopic = await Promise.all(
-          selected.map(async (topic) => ({
-            topic,
-            creators: await topicsApi
-              .getTopicCreators(topic.slug, CREATOR_PER_TOPIC_LIMIT)
-              .catch(() => []),
-          })),
-        );
-        if (!active) return;
-
-        const merged = mergeCreatorRows(perTopic).slice(0, CREATOR_CARD_LIMIT);
-
-        // Enrichment is decorative: a failure leaves profile null / work null.
-        const enriched = await Promise.all(
-          merged.map(async (creator): Promise<CreatorCard> => {
-            const [profile, works] = await Promise.all([
-              usersApi.getProfile(creator.username).catch(() => null),
-              usersApi
-                .getUserWorks(creator.username)
-                .then((data) => data.works)
-                .catch(() => []),
-            ]);
-            return { ...creator, profile, latestWork: works[0] ?? null };
-          }),
-        );
-        if (!active) return;
-
-        setTopics(selected);
-        setCreators(enriched);
+        const resolvedTotal = page.total ?? page.items?.length ?? 0;
+        setItems(page.items ?? []);
+        setTotal(resolvedTotal);
+        if (!activeTopicSlug && !query) {
+          setAllTotal(resolvedTotal);
+        }
+        setNextCursor(page.nextCursor ?? null);
         setLoading(false);
+        setIsRefreshing(false);
       })
       .catch(() => {
         if (!active) return;
         setFailed(true);
         setLoading(false);
+        setIsRefreshing(false);
       });
 
     return () => {
       active = false;
     };
-  }, [reloadKey]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTopicSlug, query, sort, reloadKey]);
 
-  const toggleFollow = useCallback(async (creator: CreatorCard) => {
-    const wasFollowing = creator.profile?.following === true;
-    setFollowError(null);
-    setPendingUsername(creator.username);
-    try {
-      if (wasFollowing) {
-        await usersApi.unfollowUser(creator.username);
-      } else {
-        await usersApi.followUser(creator.username);
-      }
-      // Only now flip the state — the request is what makes it true.
-      setCreators((rows) =>
-        rows.map((row) =>
-          row.username === creator.username && row.profile
-            ? { ...row, profile: { ...row.profile, following: !wasFollowing } }
-            : row,
-        ),
-      );
-    } catch {
-      setFollowError("关注操作未完成，请确认登录状态后重试。");
-    } finally {
-      setPendingUsername(null);
+  useEffect(() => {
+    let active = true;
+    const topicParam = activeTopicSlug || undefined;
+    creatorsApi
+      .list({ topic: topicParam, sort: "hot", limit: 50 })
+      .then((page) => {
+        if (!active) return;
+        const list = page.items ?? [];
+        setHotCreators(list.slice(0, 5));
+        setSeriesCreators(
+          list
+            .filter((c) => c.seriesCount > 0)
+            .sort((a, b) => b.seriesCount - a.seriesCount || b.followerCount - a.followerCount)
+            .slice(0, 5),
+        );
+        setActivityByUsername((prev) => {
+          const next = { ...prev };
+          for (const c of list) {
+            if (c.lastActiveAt) next[c.username] = c.lastActiveAt;
+          }
+          return next;
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [activeTopicSlug]);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setMyFollowing([]);
+      return;
     }
-  }, []);
+    let active = true;
+    socialApi
+      .listMyFollowing(5)
+      .then((list) => {
+        if (active) setMyFollowing(list ?? []);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated]);
 
-  const visible = useMemo(
-    () => filterCreators(creators, activeTopic, query),
-    [creators, activeTopic, query],
+  const loadMore = useCallback(() => {
+    if (!nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    creatorsApi
+      .list({
+        topic: activeTopicSlug || undefined,
+        q: query || undefined,
+        sort,
+        limit: PAGE_SIZE,
+        cursor: nextCursor,
+      })
+      .then((page) => {
+        setItems((prev) => [...prev, ...(page.items ?? [])]);
+        setNextCursor(page.nextCursor ?? null);
+        if (page.total != null) setTotal(page.total);
+      })
+      .catch(() => undefined)
+      .finally(() => setLoadingMore(false));
+  }, [activeTopicSlug, loadingMore, nextCursor, query, sort]);
+
+  const toggleFollow = useCallback(
+    async (creator: CreatorSummary) => {
+      if (!isAuthenticated) {
+        navigate("/login?returnTo=/creators");
+        return;
+      }
+      const wasFollowing = creator.following === true;
+      setFollowError(null);
+      setPendingUsername(creator.username);
+      try {
+        if (wasFollowing) {
+          await usersApi.unfollowUser(creator.username);
+        } else {
+          await usersApi.followUser(creator.username);
+        }
+        const applyFollow = (row: CreatorSummary) =>
+          row.username === creator.username
+            ? {
+                ...row,
+                following: !wasFollowing,
+                followerCount: Math.max(0, row.followerCount + (wasFollowing ? -1 : 1)),
+              }
+            : row;
+        setItems((rows) => rows.map(applyFollow));
+        setHotCreators((rows) => rows.map(applyFollow));
+        if (creator.lastActiveAt) {
+          setActivityByUsername((prev) => ({
+            ...prev,
+            [creator.username]: creator.lastActiveAt ?? null,
+          }));
+        }
+        setMyFollowing((prev) => {
+          if (wasFollowing) {
+            return prev.filter((item) => item.username !== creator.username);
+          }
+          const added: FollowUser = {
+            userId: "",
+            username: creator.username,
+            displayName: creator.displayName ?? null,
+            followedAt: new Date().toISOString(),
+          };
+          return [added, ...prev.filter((item) => item.username !== creator.username)].slice(0, 5);
+        });
+        if (wasFollowing) {
+          void socialApi
+            .listMyFollowing(5)
+            .then((list) => setMyFollowing(list ?? []))
+            .catch(() => undefined);
+        }
+      } catch {
+        setFollowError("关注操作未完成，请确认登录状态后重试。");
+      } finally {
+        setPendingUsername(null);
+      }
+    },
+    [isAuthenticated, navigate],
   );
 
-  const hasAnyTopic = topics.length > 0;
+  const visibleTopics = useMemo(() => {
+    const pinnedSet = new Set(pinnedTopics);
+    const pinnedList = topics.filter((t) => pinnedSet.has(t.name));
+    const unpinnedList = topics.filter((t) => !pinnedSet.has(t.name) && t.creatorCount > 0);
+    const combined = [...pinnedList, ...unpinnedList].slice(0, VISIBLE_TOPIC_LIMIT);
+    if (activeTopicSlug && !combined.some((t) => t.slug === activeTopicSlug)) {
+      const selected = topics.find((t) => t.slug === activeTopicSlug);
+      if (selected) combined.push(selected);
+    }
+    return combined;
+  }, [activeTopicSlug, pinnedTopics, topics]);
 
-  /*
-   * SK2 画廊 · H 幅 / D 松 / R 错（A §3 里 Creators 这一行）。
-   *
-   * 骨架、页头、密度、侧轨全部来自共享层，页面只声明自己的身份，不再手写栅格：
-   *
-   *   skeleton="SK2"   → 画廊原型：无卡面的发现带 + 等权卡格、卡即链接。传了 `rail`
-   *                      时是 `[1fr | 320]` 的主列 + 侧轨（这就是 R=错），没传就退回
-   *                      单列（见下方 rail 的三态门）。
-   *   header="banner"  → H=幅：`PageHero` 有面横幅，自带本页唯一的 h1（原来手写的
-   *                      `eyebrow + text-2xl` 两行标题收敛掉）。`motif-orbit` 是
-   *                      B §6 的几何母题，与 /announcements 同一处用法（一页 ≤1 种）。
-   *   density="loose"  → D=松：卡格间距与卡内 padding 都走 `--density-*` 变量，
-   *                      所以「松」只有一处定义。
-   *   R=错             → 右轨（下方 `CreatorsRail`）只放两类**由本页已有数据派生**的
-   *                      真实信息；本页是纯前端聚合（见文件顶部注释），右轨**不新增
-   *                      任何请求**。加载中 / 失败 / 一个专题都没有时不挂右轨 ——
-   *                      派生不出数字就留空，不硬编占位数据。
-   */
-  return (
-    <DiscoverFrame title="探索创作者" description="从社区专题中探索持续创作的人。">
-    <ArchetypeFrame
-      skeleton="SK2"
-      header="shell"
-      density="loose"
-      rail={
-        !loading && !failed && hasAnyTopic ? (
-          <CreatorsRail
-            topics={topics}
-            creators={creators}
-            visibleCount={visible.length}
-            activeTopic={activeTopic}
-            query={query}
-          />
-        ) : null
+  const activeTopicName = useMemo(() => {
+    if (!activeTopicSlug) return "全部创作者";
+    return topics.find((t) => t.slug === activeTopicSlug)?.name ?? "全部创作者";
+  }, [activeTopicSlug, topics]);
+
+  const handleSelectTopicByName = useCallback(
+    (topicName: string) => {
+      const match = topics.find((t) => t.name === topicName);
+      if (match) {
+        setActiveTopicSlug((prev) => (prev === match.slug ? "" : match.slug));
       }
-      railLabel="收录与筛选说明"
+    },
+    [topics],
+  );
+
+  const hasMoreTopics = topics.length > visibleTopics.length;
+
+  return (
+    <DiscoverFrame
+      title="探索创作者"
+      description="认识持续输出好内容的社区创作者。"
+      contentClassName="mt-5"
+      actions={
+        <SearchField
+          value={keyword}
+          onChange={setKeyword}
+          ariaLabel="搜索创作者"
+          placeholder="搜索创作者昵称、简介或话题"
+          className="w-full sm:w-72"
+        />
+      }
     >
-      {followError ? (
-        <p
-          role="alert"
-          className="rounded-control border border-destructive/40 bg-card p-3 text-meta text-destructive"
+      {/* Mobile / tablet horizontal topic chips */}
+      <div
+        role="tablist"
+        aria-label="创作者话题筛选"
+        className="mb-4 flex flex-wrap items-center gap-2 xl:hidden"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTopicSlug === ""}
+          onClick={() => setActiveTopicSlug("")}
+          className={cn(
+            "focus-ring shrink-0 rounded-chip px-3 py-1.5 text-caption font-medium transition-colors",
+            activeTopicSlug === ""
+              ? "bg-primary text-primary-foreground"
+              : "border border-border bg-card text-foreground-soft hover:border-foreground/25 hover:text-foreground",
+          )}
         >
-          {followError}
-        </p>
-      ) : null}
-
-      {loading ? <PageState kind="loading" /> : null}
-      {!loading && failed ? (
-        <>
-          <PageState kind="error" title="作者列表加载失败" description="请稍后重试。" />
-          <div className="text-center">
-            <Button variant="outline" onClick={() => setReloadKey((key) => key + 1)}>
-              重新加载
-            </Button>
-          </div>
-        </>
-      ) : null}
-
-      {!loading && !failed && !hasAnyTopic ? (
-        <PageState kind="empty" title="暂无专题" description="社区还没有可用于探索创作者的专题。" />
-      ) : null}
-
-      {!loading && !failed && hasAnyTopic ? (
-        <>
-          {/*
-            发现带：专题 chip 在左、关键词搜索在右，共用一条发丝线（B §7 R1 的分区边界）。
-            两者都是**纯客户端**的（见文件顶部 honesty points）。原来这段说明文字的
-            位置在卡格之上、筛选之下；它说的是「这个筛选管到哪儿」，属于筛选条的一部分，
-            所以搬进了右轨的「收录范围」块（同一句文案、同一个 `creators-scope-note`）。
-          */}
-          <nav
-            aria-label="按专题筛选作者"
-            className="flex flex-wrap items-center gap-2 border-b border-border/70 pb-4"
-          >
-            <Button
+          全部创作者
+        </button>
+        {visibleTopics.map((topic) => {
+          const selected = activeTopicSlug === topic.slug;
+          return (
+            <button
+              key={topic.slug}
               type="button"
-              size="sm"
-              variant={activeTopic === "ALL" ? "default" : "outline"}
-              onClick={() => setActiveTopic("ALL")}
+              role="tab"
+              aria-selected={selected}
+              onClick={() => setActiveTopicSlug(selected ? "" : topic.slug)}
+              className={cn(
+                "focus-ring inline-flex shrink-0 items-center gap-1.5 rounded-chip px-3 py-1.5 text-caption font-medium transition-colors",
+                selected
+                  ? "bg-primary text-primary-foreground"
+                  : "border border-border bg-card text-foreground-soft hover:border-foreground/25 hover:text-foreground",
+              )}
             >
-              全部
-            </Button>
-            {topics.map((topic) => (
-              <Button
-                key={topic.id}
-                type="button"
-                size="sm"
-                variant={activeTopic === topic.name ? "default" : "outline"}
-                onClick={() => setActiveTopic(topic.name)}
+              <span>{topic.name}</span>
+              <span
+                className={cn(
+                  "text-caption tabular-nums",
+                  selected ? "text-primary-foreground/80" : "text-muted-foreground",
+                )}
               >
-                {topic.name}
-              </Button>
-            ))}
-            <label className="ml-auto min-w-48">
-              <span className="sr-only">搜索作者</span>
-              <Input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="在本页收录的作者中搜索"
-              />
-            </label>
-          </nav>
+                {topic.creatorCount}
+              </span>
+            </button>
+          );
+        })}
+        {hasMoreTopics ? (
+          <button
+            type="button"
+            onClick={() => setTopicsModalOpen(true)}
+            className="focus-ring shrink-0 rounded-chip border border-border bg-card px-3 py-1.5 text-caption font-medium text-muted-foreground transition-colors hover:border-foreground/25 hover:text-primary"
+          >
+            更多话题 ({topics.length})
+          </button>
+        ) : null}
+      </div>
 
-          {visible.length === 0 ? (
-            /*
-             * Two very different empty states, deliberately not merged:
-             *
-             *  - `creators.length === 0` means NO topic produced any creator.
-             *    `listCreators` reads from `article_topic` joined to published
-             *    articles, so this is not a filter problem — the published topics
-             *    simply have no published articles yet.
-             *    Saying 「调整专题或关键词后再试」 here would be a lie.
-             *  - otherwise the user's own filter/search excluded everything.
-             */
-            creators.length === 0 ? (
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[188px_minmax(0,1fr)_280px]">
+        {/* Left Sticky Topic Navigation */}
+        <aside
+          aria-label="创作者话题导航"
+          className="hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden xl:sticky xl:top-[calc(var(--shell-header-height)+var(--discover-tabs-height,2.6875rem)+1.25rem)] xl:block xl:max-h-[calc(100vh-var(--shell-header-height)-var(--discover-tabs-height,2.6875rem)-2.5rem)] xl:overflow-y-auto"
+        >
+          <nav className="flex flex-col rounded-card border border-border/70 bg-card p-2 xl:min-h-[529px]">
+            <p className="flex items-center gap-1.5 px-2.5 pb-1.5 pt-1 text-caption font-medium tracking-[0.06em] text-muted-foreground">
+              <Hash className="h-3.5 w-3.5 text-accent-strong" aria-hidden />
+              话题
+            </p>
+            <ul className="space-y-0.5">
+              <li>
+                <button
+                  type="button"
+                  onClick={() => setActiveTopicSlug("")}
+                  className={cn(
+                    "focus-ring flex w-full items-center justify-between rounded-md px-2.5 py-[7px] text-left text-meta transition-colors",
+                    activeTopicSlug === ""
+                      ? "bg-primary font-medium text-primary-foreground"
+                      : "text-foreground-soft hover:bg-surface-sunken hover:text-foreground",
+                  )}
+                >
+                  <span>全部创作者</span>
+                  {allTotal > 0 ? (
+                    <span
+                      className={cn(
+                        "ml-2 shrink-0 text-caption tabular-nums",
+                        activeTopicSlug === ""
+                          ? "text-primary-foreground/80"
+                          : "text-muted-foreground",
+                      )}
+                    >
+                      {allTotal}
+                    </span>
+                  ) : null}
+                </button>
+              </li>
+              {visibleTopics.map((topic) => {
+                const selected = activeTopicSlug === topic.slug;
+                const isPinned = pinnedTopics.includes(topic.name);
+                return (
+                  <li key={topic.slug} className="group flex items-center gap-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTopicSlug(selected ? "" : topic.slug)}
+                      className={cn(
+                        "focus-ring flex min-w-0 flex-1 items-center justify-between rounded-md px-2.5 py-[7px] text-left text-meta transition-colors",
+                        selected
+                          ? "bg-primary font-medium text-primary-foreground"
+                          : "text-foreground-soft hover:bg-surface-sunken hover:text-foreground",
+                      )}
+                    >
+                      <span className="min-w-0 truncate">{topic.name}</span>
+                      <span className="ml-2 flex shrink-0 items-center gap-1.5">
+                        {isPinned ? (
+                          <Star
+                            className={cn(
+                              "h-3 w-3 shrink-0 fill-current",
+                              selected ? "text-primary-foreground/90" : "text-accent-strong",
+                            )}
+                            aria-hidden
+                          />
+                        ) : null}
+                        <span
+                          className={cn(
+                            "text-caption tabular-nums",
+                            selected ? "text-primary-foreground/80" : "text-muted-foreground",
+                          )}
+                        >
+                          {topic.creatorCount}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {hasMoreTopics ? (
+              <div className="mt-auto border-t border-border/60 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setTopicsModalOpen(true)}
+                  className="focus-ring flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-caption font-medium text-muted-foreground transition-colors hover:bg-surface-sunken hover:text-primary"
+                >
+                  <span>更多话题</span>
+                  <span className="tabular-nums">{topics.length}</span>
+                </button>
+              </div>
+            ) : null}
+          </nav>
+        </aside>
+
+        {/* Middle Main Content */}
+        <div className="min-w-0 min-h-[560px] rounded-card border border-border/70 bg-card p-5 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <h2 className="text-h3 font-semibold text-primary">{activeTopicName}</h2>
+              {!loading && !failed ? (
+                <span className="rounded-chip bg-surface-sunken px-2 py-0.5 text-caption tabular-nums text-muted-foreground">
+                  共 {total} 位
+                </span>
+              ) : null}
+            </div>
+
+            <div
+              role="group"
+              aria-label="创作者排序"
+              className="inline-flex items-center rounded-chip border border-border/80 bg-card p-0.5"
+            >
+              {SORT_OPTIONS.map((option) => {
+                const active = sort === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setSort(option.value)}
+                    className={cn(
+                      "focus-ring rounded-chip px-3 py-1 text-caption font-medium transition-colors",
+                      active
+                        ? "bg-surface-sunken text-primary"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {followError ? (
+            <p
+              role="alert"
+              className="rounded-control border border-destructive/40 bg-card p-3 text-meta text-destructive"
+            >
+              {followError}
+            </p>
+          ) : null}
+
+          {loading ? <PageState kind="loading" /> : null}
+
+          {!loading && failed ? (
+            <div className="space-y-3">
+              <PageState kind="error" title="创作者列表加载失败" description="请稍后重试。" />
+              <div className="text-center">
+                <Button variant="outline" onClick={() => setReloadKey((k) => k + 1)}>
+                  重新加载
+                </Button>
+              </div>
+            </div>
+          ) : null}
+
+          {!loading && !failed && items.length === 0 ? (
+            <div className="space-y-3">
               <PageState
                 kind="empty"
-                title="暂无可推荐的作者"
-                description="已收录的专题下暂时还没有已发布的内容，因此无法据此探索作者。"
+                title={query || activeTopicSlug ? "没有匹配的创作者" : "暂无创作者"}
+                description={
+                  query || activeTopicSlug
+                    ? "换个关键词或切换话题试试。"
+                    : "社区创作者正在陆续加入。"
+                }
               />
-            ) : (
-              <PageState kind="empty" title="暂无匹配作者" description="调整专题或关键词后再试。" />
-            )
-          ) : (
-            <ul
-              aria-label="创作者列表"
-              className="grid list-none grid-cols-1 gap-[var(--density-grid-gap)] p-0 sm:grid-cols-2 lg:grid-cols-3"
+              {query || activeTopicSlug ? (
+                <div className="text-center">
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setKeyword("");
+                      setQuery("");
+                      setActiveTopicSlug("");
+                    }}
+                  >
+                    重置筛选
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {!loading && !failed && items.length > 0 ? (
+            <div
+              className={cn(
+                "space-y-5 transition-opacity duration-150",
+                isRefreshing && "opacity-60",
+              )}
             >
-              {visible.map((creator) => (
-                <li key={creator.username} className="max-w-[360px]">
-                  <CreatorCardItem
-                    creator={creator}
-                    onToggleFollow={(target) => void toggleFollow(target)}
-                    followPending={pendingUsername === creator.username}
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
+              <ul
+                aria-label="创作者列表"
+                className="grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-2"
+              >
+                {items.map((creator) => (
+                  <li key={creator.username} className="min-w-0">
+                    <CreatorRow
+                      creator={creator}
+                      onToggleFollow={(target) => void toggleFollow(target)}
+                      onSelectTopic={handleSelectTopicByName}
+                      followPending={pendingUsername === creator.username}
+                    />
+                  </li>
+                ))}
+              </ul>
+
+              {nextCursor ? (
+                <div className="flex justify-center pt-1">
+                  <Button variant="outline" onClick={loadMore} disabled={loadingMore}>
+                    {loadingMore ? "加载中..." : "加载更多创作者"}
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+
+        {/* Right Sticky Rail: Unified Single Card with Two 5-Slot Leaderboards */}
+        <SectionRail
+          label="作者榜单"
+          className="lg:top-[calc(var(--shell-header-height)+var(--discover-tabs-height,2.6875rem)+1.25rem)] lg:max-h-[calc(100vh-var(--shell-header-height)-var(--discover-tabs-height,2.6875rem)-2.5rem)]"
+        >
+          <section className="overflow-hidden rounded-card border border-border/70 bg-card">
+            <div className="p-4">
+              <h2 className="flex items-center gap-1.5 text-caption font-medium tracking-[0.06em] text-muted-foreground">
+                <Flame className="h-3.5 w-3.5 text-accent-strong" aria-hidden />
+                人气作者榜
+              </h2>
+              <ol className="mt-2.5 divide-y divide-border/50">
+                {Array.from({ length: 5 }, (_, index) => {
+                  const creator = hotCreators[index];
+                  if (!creator) {
+                    return (
+                      <li key={`hot-empty-${index}`} className="flex items-center gap-2.5 py-2">
+                        <span className="w-4 shrink-0 text-caption font-semibold tabular-nums text-muted-foreground/40">
+                          {index + 1}
+                        </span>
+                        <span className="text-caption text-muted-foreground/50">虚位以待</span>
+                      </li>
+                    );
+                  }
+                  const metric =
+                    creator.followerCount > 0
+                      ? `${creator.followerCount} 粉丝`
+                      : `${creator.articleCount + creator.seriesCount} 作品`;
+                  return (
+                    <li key={creator.username} className="flex items-center gap-2.5 py-2">
+                      <span
+                        className={cn(
+                          "w-4 shrink-0 text-caption font-semibold tabular-nums",
+                          index < 3 ? "text-accent-strong" : "text-muted-foreground/70",
+                        )}
+                      >
+                        {index + 1}
+                      </span>
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-caption font-medium text-muted-foreground">
+                        {creator.avatar ? (
+                          <img src={creator.avatar} alt="" className="h-full w-full object-cover" />
+                        ) : (
+                          creatorSummaryInitial(creator)
+                        )}
+                      </span>
+                      <Link
+                        to={`/u/${encodeURIComponent(creator.username)}`}
+                        className="focus-ring min-w-0 flex-1 truncate text-meta text-foreground-soft transition-colors hover:text-accent-strong"
+                      >
+                        {creatorSummaryDisplayName(creator)}
+                      </Link>
+                      <span className="shrink-0 text-caption tabular-nums text-muted-foreground">
+                        {metric}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
+
+            <div className="border-t border-border-strong/35 p-4">
+              {isAuthenticated && myFollowing.length > 0 ? (
+                <>
+                  <h2 className="flex items-center gap-1.5 text-caption font-medium tracking-[0.06em] text-muted-foreground">
+                    <UserCheck className="h-3.5 w-3.5 text-accent-strong" aria-hidden />
+                    我的关注
+                  </h2>
+                  <ul className="mt-2.5 divide-y divide-border/50">
+                    {Array.from({ length: 5 }, (_, index) => {
+                      const item = myFollowing[index];
+                      if (!item) {
+                        return (
+                          <li key={`follow-empty-${index}`} className="flex items-center gap-2.5 py-2">
+                            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-dashed border-border text-caption text-muted-foreground/40">
+                              ·
+                            </span>
+                            <span className="text-caption text-muted-foreground/50">待关注</span>
+                          </li>
+                        );
+                      }
+                      const displayName = item.displayName?.trim() || item.username;
+                      const initial = displayName.slice(0, 1).toUpperCase();
+                      const updatedAt = activityByUsername[item.username];
+                      const timeLabel = formatRelativeTime(updatedAt) ?? "暂无更新";
+                      return (
+                        <li key={item.username} className="flex items-center gap-2.5 py-2">
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-caption font-medium text-muted-foreground">
+                            {initial}
+                          </span>
+                          <Link
+                            to={`/u/${encodeURIComponent(item.username)}`}
+                            className="focus-ring min-w-0 flex-1 truncate text-meta text-foreground-soft transition-colors hover:text-accent-strong"
+                          >
+                            {displayName}
+                          </Link>
+                          <span
+                            title={updatedAt ? "最近更新时间" : undefined}
+                            className="shrink-0 text-caption tabular-nums text-muted-foreground"
+                          >
+                            {timeLabel}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </>
+              ) : (
+                <>
+                  <h2 className="flex items-center gap-1.5 text-caption font-medium tracking-[0.06em] text-muted-foreground">
+                    <BookOpen className="h-3.5 w-3.5 text-accent-strong" aria-hidden />
+                    专栏作者
+                  </h2>
+                  <ol className="mt-2.5 divide-y divide-border/50">
+                    {Array.from({ length: 5 }, (_, index) => {
+                      const creator = seriesCreators[index];
+                      if (!creator) {
+                        return (
+                          <li key={`series-empty-${index}`} className="flex items-center gap-2.5 py-2">
+                            <span className="w-4 shrink-0 text-caption font-semibold tabular-nums text-muted-foreground/40">
+                              {index + 1}
+                            </span>
+                            <span className="text-caption text-muted-foreground/50">虚位以待</span>
+                          </li>
+                        );
+                      }
+                      return (
+                        <li key={creator.username} className="flex items-center gap-2.5 py-2">
+                          <span className="w-4 shrink-0 text-caption font-semibold tabular-nums text-muted-foreground/60">
+                            {index + 1}
+                          </span>
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-caption font-medium text-muted-foreground">
+                            {creator.avatar ? (
+                              <img src={creator.avatar} alt="" className="h-full w-full object-cover" />
+                            ) : (
+                              creatorSummaryInitial(creator)
+                            )}
+                          </span>
+                          <Link
+                            to={`/u/${encodeURIComponent(creator.username)}`}
+                            className="focus-ring min-w-0 flex-1 truncate text-meta text-foreground-soft transition-colors hover:text-accent-strong"
+                          >
+                            {creatorSummaryDisplayName(creator)}
+                          </Link>
+                          <span className="shrink-0 text-caption tabular-nums text-muted-foreground">
+                            {creator.seriesCount} 星册
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </>
+              )}
+            </div>
+          </section>
+        </SectionRail>
+      </div>
+
+      {topicsModalOpen ? (
+        <AllTopicsModal
+          topics={topics}
+          activeTopicSlug={activeTopicSlug}
+          pinnedTopics={pinnedTopics}
+          onSelectTopic={(slug) => {
+            setActiveTopicSlug(slug);
+            setTopicsModalOpen(false);
+          }}
+          onTogglePin={togglePinTopic}
+          onClose={() => setTopicsModalOpen(false)}
+        />
       ) : null}
-    </ArchetypeFrame>
     </DiscoverFrame>
   );
 }
 
-/*
- * 右轨（R=错）。两块信息全部由本页**已经取回**的 `topics` / `creators` 派生，
- * 没有任何新请求 —— 本页本来就没有 `/creators` 这种聚合端点（见文件顶部注释）。
- *
- * 为什么不放更多：创作者卡里已经有头像、专题、篇数、最新作品；右轨再复述一遍
- * 只会是同一份数据的第二个入口。这里只放卡片**放不下**的两件事：
- *   1. 收录范围 —— 「本页收录的是哪些专题下的作者、筛选不是全站搜索」这句限定，
- *      它必须一直可见（每加一个 chip 都在缩小范围）；
- *   2. 计数与分布 —— 当前筛选读作什么、收录了几位作者、各专题各收录几位。
- * 计数用的 `creator.topics` 已按 username 去重（`mergeCreatorRows`），所以同一位作者
- * 出现在两个专题下时，两个专题各 +1，但「收录作者」只算 1 —— 与卡格一致。
- */
-function CreatorsRail({
+function AllTopicsModal({
   topics,
-  creators,
-  visibleCount,
-  activeTopic,
-  query,
+  activeTopicSlug,
+  pinnedTopics,
+  onSelectTopic,
+  onTogglePin,
+  onClose,
 }: {
-  topics: TopicSummary[];
-  creators: CreatorCard[];
-  visibleCount: number;
-  activeTopic: string;
-  query: string;
+  topics: CreatorTopicFacet[];
+  activeTopicSlug: string;
+  pinnedTopics: string[];
+  onSelectTopic: (slug: string) => void;
+  onTogglePin: (name: string) => void;
+  onClose: () => void;
 }) {
-  const topicRows = countCreatorsByTopic(creators);
-  const keyword = query.trim();
+  const [filter, setFilter] = useState("");
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
+  const filtered = useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    if (!q) return topics;
+    return topics.filter(
+      (t) => t.name.toLowerCase().includes(q) || t.slug.toLowerCase().includes(q),
+    );
+  }, [filter, topics]);
 
   return (
-    <div className="flex flex-col gap-4">
-      <section
-        aria-labelledby="creators-rail-scope"
-        className="rounded-card border border-border/70 bg-card p-4"
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="all-topics-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/30 p-4 backdrop-blur-[1px]"
+      onClick={onClose}
+    >
+      <div
+        className="flex max-h-[80vh] w-full max-w-lg flex-col overflow-hidden rounded-card border border-border bg-card shadow-lg"
+        onClick={(e) => e.stopPropagation()}
       >
-        <h2 id="creators-rail-scope" className="text-h2 text-primary">
-          收录范围
-        </h2>
-        <p data-testid="creators-scope-note" className="mt-3 text-meta text-muted-foreground">
-          本页收录来自 {topics.length} 个专题的作者；筛选与搜索仅作用于已收录的作者， 不是全站搜索。
-        </p>
-      </section>
+        <div className="flex items-center justify-between border-b border-border/70 px-5 py-3.5">
+          <div>
+            <h2 id="all-topics-modal-title" className="text-h3 font-semibold text-primary">
+              全部话题
+            </h2>
+            <p className="mt-0.5 text-caption text-muted-foreground">
+              点击星标可将常用话题置顶到左侧栏
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="关闭"
+            className="focus-ring grid h-8 w-8 place-items-center rounded-md text-muted-foreground hover:bg-surface-sunken hover:text-primary"
+          >
+            <X className="h-4 w-4" aria-hidden />
+          </button>
+        </div>
 
-      <section
-        aria-labelledby="creators-rail-filter"
-        className="rounded-card border border-border/70 bg-card p-4"
-      >
-        <h2 id="creators-rail-filter" className="text-h2 text-primary">
-          当前筛选
-        </h2>
-        <dl className="mt-3 flex flex-col gap-2">
-          <div className="flex items-baseline justify-between gap-3">
-            <dt className="text-caption text-muted-foreground">专题</dt>
-            <dd className="min-w-0 truncate text-meta text-foreground-soft">
-              {activeTopic === "ALL" ? "全部" : activeTopic}
-            </dd>
-          </div>
-          <div className="flex items-baseline justify-between gap-3">
-            <dt className="text-caption text-muted-foreground">关键词</dt>
-            <dd className="min-w-0 truncate text-meta text-foreground-soft">
-              {keyword || "未使用"}
-            </dd>
-          </div>
-          <div className="flex items-baseline justify-between gap-3">
-            <dt className="text-caption text-muted-foreground">收录作者</dt>
-            <dd className="shrink-0 text-meta tabular-nums text-foreground-soft">
-              {creators.length}
-            </dd>
-          </div>
-          <div className="flex items-baseline justify-between gap-3">
-            <dt className="text-caption text-muted-foreground">当前显示</dt>
-            <dd className="shrink-0 text-meta tabular-nums text-foreground-soft">{visibleCount}</dd>
-          </div>
-        </dl>
-      </section>
+        <div className="border-b border-border/60 px-5 py-3">
+          <Input
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder="搜索话题名称..."
+            className="h-9 bg-surface-sunken text-meta shadow-none focus-visible:bg-card"
+            autoFocus
+          />
+        </div>
 
-      {topicRows.length > 0 ? (
-        <section
-          aria-labelledby="creators-rail-topics"
-          className="rounded-card border border-border/70 bg-card p-4"
-        >
-          <h2 id="creators-rail-topics" className="text-h2 text-primary">
-            各专题收录
-          </h2>
-          <ul className="mt-3 flex flex-col gap-2">
-            {topicRows.map(([name, count]) => (
-              <li key={name} className="flex items-baseline justify-between gap-3">
-                <span className="min-w-0 truncate text-meta text-foreground-soft">{name}</span>
-                <span className="shrink-0 text-caption tabular-nums text-muted-foreground">
-                  {count}
-                </span>
+        <ul className="flex-1 divide-y divide-border/50 overflow-y-auto px-3 py-2">
+          {filtered.map((topic) => {
+            const selected = activeTopicSlug === topic.slug;
+            const isPinned = pinnedTopics.includes(topic.name);
+            return (
+              <li key={topic.slug} className="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-surface-sunken">
+                <button
+                  type="button"
+                  onClick={() => onSelectTopic(selected ? "" : topic.slug)}
+                  className={cn(
+                    "focus-ring flex min-w-0 flex-1 items-center justify-between rounded-md py-1 text-left text-meta",
+                    selected ? "font-semibold text-accent-strong" : "text-foreground-soft",
+                  )}
+                >
+                  <span className="truncate">{topic.name}</span>
+                  <span className="ml-2 shrink-0 text-caption tabular-nums text-muted-foreground">
+                    {topic.creatorCount} 位作者
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onTogglePin(topic.name)}
+                  aria-pressed={isPinned}
+                  aria-label={`${isPinned ? "取消置顶" : "置顶"} ${topic.name}`}
+                  className="focus-ring grid h-7 w-7 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-card hover:text-primary"
+                >
+                  <Star
+                    className={cn("h-3.5 w-3.5", isPinned && "fill-current text-accent-strong")}
+                    aria-hidden
+                  />
+                </button>
               </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+            );
+          })}
+          {filtered.length === 0 ? (
+            <li className="py-8 text-center text-meta text-muted-foreground">没有找到匹配的话题</li>
+          ) : null}
+        </ul>
+      </div>
     </div>
-  );
-}
-
-/** 每个专题各收录了几位作者（多位在前，同数按名称定序，保证渲染顺序稳定）。 */
-function countCreatorsByTopic(creators: CreatorCard[]): Array<[string, number]> {
-  const counts = new Map<string, number>();
-  for (const creator of creators) {
-    for (const topic of creator.topics) {
-      counts.set(topic, (counts.get(topic) ?? 0) + 1);
-    }
-  }
-  return [...counts.entries()].sort(
-    (left, right) => right[1] - left[1] || left[0].localeCompare(right[0], "zh-CN"),
   );
 }

@@ -43,15 +43,16 @@ export const COMMUNITY_USER_STATUS_META: Record<string, StatusMeta> = {
   ACTIVE: { label: '正常', type: 'success' },
   REJECTED: { label: '审核拒绝', type: 'error' },
   SUSPENDED: { label: '已停用', type: 'default' },
+  BANNED: { label: '已封禁', type: 'error' },
   DELETED: { label: '已删除', type: 'default' }
 }
 
-/** 社区用户身份（后端默认注册角色为小写 user） */
+/** 社区用户身份（后端默认注册角色为小写 user；星友是品牌身份，不是 sys_role） */
 export const COMMUNITY_USER_ROLE_LABELS: Record<string, string> = {
-  user: '普通用户',
-  USER: '普通用户',
-  member: '普通成员',
-  MEMBER: '普通成员',
+  user: '星友',
+  USER: '星友',
+  member: '星友',
+  MEMBER: '星友',
   creator: '创作者',
   CREATOR: '创作者',
   admin: '管理员',
@@ -79,7 +80,7 @@ export function matchesCommunityUserRole(role: string | null | undefined, filter
 }
 
 export const COMMUNITY_USER_ROLE_FILTER_OPTIONS = [
-  { label: '普通用户', value: 'user' },
+  { label: '星友', value: 'user' },
   { label: '创作者', value: 'creator' },
   { label: '管理员', value: 'admin' }
 ] as const

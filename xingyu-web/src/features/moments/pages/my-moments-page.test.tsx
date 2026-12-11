@@ -113,31 +113,31 @@ describe("MyMomentsPage — loading and errors", () => {
         type: "about:blank",
         title: "服务异常",
         status: 500,
-        detail: "动态列表暂时不可用",
+        detail: "此刻列表暂时不可用",
         code: "INTERNAL_ERROR",
       }),
     );
     renderPage();
-    expect(await screen.findByText("动态列表暂时不可用")).toBeInTheDocument();
+    expect(await screen.findByText("此刻列表暂时不可用")).toBeInTheDocument();
   });
 
   it("still lists the moments when the profile read fails", async () => {
     // The header is decoration; its failure must not take the page down.
-    mockedMoments.listMine.mockResolvedValue([moment({ body: "一条动态" })]);
+    mockedMoments.listMine.mockResolvedValue([moment({ body: "一条此刻" })]);
     mockedUsers.getMyProfile.mockRejectedValue(new Error("network"));
     renderPage();
 
-    expect(await screen.findByText("一条动态")).toBeInTheDocument();
+    expect(await screen.findByText("一条此刻")).toBeInTheDocument();
     // Falls back to a neutral heading rather than inventing a name.
-    expect(screen.getByRole("heading", { name: "我的动态" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "我的此刻" })).toBeInTheDocument();
   });
 
   it("still lists the moments when the insights read fails", async () => {
-    mockedMoments.listMine.mockResolvedValue([moment({ body: "一条动态" })]);
+    mockedMoments.listMine.mockResolvedValue([moment({ body: "一条此刻" })]);
     mockedInsights.get.mockRejectedValue(new Error("network"));
     renderPage();
 
-    expect(await screen.findByText("一条动态")).toBeInTheDocument();
+    expect(await screen.findByText("一条此刻")).toBeInTheDocument();
   });
 });
 
@@ -146,7 +146,7 @@ describe("MyMomentsPage — the list", () => {
     mockedMoments.listMine.mockResolvedValue([moment({ id: "m-abc", body: "去看流星" })]);
     renderPage();
 
-    const list = await screen.findByLabelText("我的动态列表");
+    const list = await screen.findByLabelText("我的此刻列表");
     expect(within(list).getByRole("link", { name: "去看流星" })).toHaveAttribute(
       "href",
       "/moments/m-abc",
@@ -160,17 +160,17 @@ describe("MyMomentsPage — the list", () => {
     ]);
     renderPage();
 
-    const list = await screen.findByLabelText("我的动态列表");
+    const list = await screen.findByLabelText("我的此刻列表");
     const rows = within(list).getAllByRole("listitem");
     expect(within(rows[0]).getByText("最近发布")).toBeInTheDocument();
-    expect(within(rows[1]).getByText("发布动态")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("发布此刻")).toBeInTheDocument();
   });
 
   it("renders a placeholder for a moment with no body", async () => {
     mockedMoments.listMine.mockResolvedValue([moment({ body: "" })]);
     renderPage();
 
-    const list = await screen.findByLabelText("我的动态列表");
+    const list = await screen.findByLabelText("我的此刻列表");
     expect(within(list).getByText("（无内容）")).toBeInTheDocument();
   });
 
@@ -179,9 +179,9 @@ describe("MyMomentsPage — the list", () => {
     renderPage();
 
     expect(await screen.findByTestId("page-state-empty")).toBeInTheDocument();
-    expect(screen.getByText("还没有动态")).toBeInTheDocument();
+    expect(screen.getByText("还没有此刻")).toBeInTheDocument();
     // Publishing lives on the feed page, which owns the compose form.
-    const publish = screen.getAllByRole("link", { name: /发布动态/ });
+    const publish = screen.getAllByRole("link", { name: /发布此刻/ });
     expect(publish.some((link) => link.getAttribute("href") === "/moments")).toBe(true);
   });
 
@@ -226,7 +226,7 @@ describe("MyMomentsPage — counters", () => {
   it("counts the loaded moments, not the insights, for the moment total", async () => {
     mockedMoments.listMine.mockResolvedValue([moment({ id: "a" }), moment({ id: "b" })]);
     renderPage();
-    await screen.findByLabelText("我的动态列表");
+    await screen.findByLabelText("我的此刻列表");
 
     expect(screen.getByText("2 条")).toBeInTheDocument();
   });

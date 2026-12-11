@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties, MouseEventHandler, ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 /*
@@ -49,9 +49,12 @@ export type FeedRowProps = {
    */
   style?: CSSProperties;
   className?: string;
+  onClick?: MouseEventHandler<HTMLElement>;
+  /** DOM id attribute for scroll targeting or other references. */
+  id?: string;
 };
 
-export function FeedRow({ children, lead, meta, as = "li", style, className }: FeedRowProps) {
+export function FeedRow({ children, lead, meta, as = "li", style, className, onClick, id }: FeedRowProps) {
   const rowClassName = cn(
     "group relative flex flex-wrap items-start gap-x-4 gap-y-2 border-b border-border/60 px-1 py-4 last:border-b-0",
     className,
@@ -71,7 +74,7 @@ export function FeedRow({ children, lead, meta, as = "li", style, className }: F
 
   if (as === "article") {
     return (
-      <article className={rowClassName} style={style}>
+      <article id={id} className={rowClassName} style={style} onClick={onClick}>
         {body}
       </article>
     );
@@ -79,14 +82,14 @@ export function FeedRow({ children, lead, meta, as = "li", style, className }: F
 
   if (as === "div") {
     return (
-      <div className={rowClassName} style={style}>
+      <div id={id} className={rowClassName} style={style} onClick={onClick}>
         {body}
       </div>
     );
   }
 
   return (
-    <li className={rowClassName} style={style}>
+    <li id={id} className={rowClassName} style={style} onClick={onClick}>
       {body}
     </li>
   );

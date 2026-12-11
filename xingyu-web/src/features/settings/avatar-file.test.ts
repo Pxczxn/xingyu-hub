@@ -6,6 +6,7 @@ import {
   AVATAR_MAX_BYTES,
   fileExtension,
   resolveAvatarSrc,
+  storedAvatarUrl,
   validateAvatarFile,
 } from "./avatar-file";
 
@@ -43,8 +44,8 @@ describe("avatar-file — the offered formats match the backend", () => {
     expect(AVATAR_ACCEPT_ATTR).not.toContain("ico");
   });
 
-  it("uses the verified 100 MB limit", () => {
-    expect(AVATAR_MAX_BYTES).toBe(100 * 1024 * 1024);
+  it("caps avatars at 5 MB, below the 100 MB storage transport", () => {
+    expect(AVATAR_MAX_BYTES).toBe(5 * 1024 * 1024);
   });
 });
 
@@ -104,10 +105,10 @@ describe("avatar-file — validateAvatarFile", () => {
     expect(validateAvatarFile(file("a.png", "image/png", 0))).toBe("文件内容为空，请重新选择");
   });
 
-  it("accepts exactly 100 MB and rejects one byte more", () => {
+  it("accepts exactly 5 MB and rejects one byte more", () => {
     expect(validateAvatarFile(file("a.png", "image/png", AVATAR_MAX_BYTES))).toBeNull();
     expect(validateAvatarFile(file("a.png", "image/png", AVATAR_MAX_BYTES + 1))).toBe(
-      "图片不能超过 100 MB",
+      "图片不能超过 5 MB",
     );
   });
 
@@ -119,10 +120,25 @@ describe("avatar-file — validateAvatarFile", () => {
 });
 
 describe("avatar-file — resolveAvatarSrc", () => {
-  it("passes through the root-relative URL the backend returns", () => {
-    expect(resolveAvatarSrc("/api/v1/admin/files/community/messages/x.png")).toBe(
-      "/api/v1/admin/files/community/messages/x.png",
+  it("passes through the root-relative URL when the API is same-origin", () => {
+    expect(resolveAvatarSrc("/api/v1/media/public/42", "")).toBe("/api/v1/media/public/42");
+  });
+
+  it("prefixes VITE_API_BASE_URL so <img> hits the same host as fetch", () => {
+    expect(resolveAvatarSrc("/api/v1/media/public/42", "https://api.example.com")).toBe(
+      "https://api.example.com/api/v1/media/public/42",
     );
+  });
+
+  it("does not rewrite absolute or blob URLs", () => {
+    expect(resolveAvatarSrc("https://cdn.example.com/a.png", "https://api.example.com")).toBe(
+      "https://cdn.example.com/a.png",
+    );
+    expect(resolveAvatarSrc("blob:mock/1", "https://api.example.com")).toBe("blob:mock/1");
+  });
+
+  it("keeps the stored value unprefixed for writes", () => {
+    expect(storedAvatarUrl("/api/v1/media/public/42")).toBe("/api/v1/media/public/42");
   });
 
   it("treats empty, blank and non-string values as 'no avatar'", () => {

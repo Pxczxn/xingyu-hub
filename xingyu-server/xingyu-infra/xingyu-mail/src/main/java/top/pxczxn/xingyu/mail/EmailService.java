@@ -142,8 +142,7 @@ public class EmailService {
      */
     public void sendVerifyCode(String to, String code, int expire) {
         String template = configProvider.getEmailTemplateVerifyCode();
-        String content = template.replace("{code}", code)
-                .replace("{expire}", String.valueOf(expire));
+        String content = applyCodeAndExpire(template, code, expire);
         
         String siteName = configProvider.getSiteName();
         String subject = "【" + siteName + "】验证码";
@@ -160,8 +159,7 @@ public class EmailService {
      */
     public void sendResetPassword(String to, String code, int expire) {
         String template = configProvider.getEmailTemplateResetPassword();
-        String content = template.replace("{code}", code)
-                .replace("{expire}", String.valueOf(expire));
+        String content = applyCodeAndExpire(template, code, expire);
         
         String siteName = configProvider.getSiteName();
         String subject = "【" + siteName + "】重置密码";
@@ -175,7 +173,7 @@ public class EmailService {
     public void sendEmailVerificationLink(String to, String link, String subject) {
         String template = configProvider.getEmailTemplateVerifyEmailLink();
         String siteName = configProvider.getSiteName();
-        String content = template.replace("{link}", link).replace("{siteName}", siteName);
+        String content = applyAccountTokens(template, link, siteName, null, null);
         if (subject == null || subject.isBlank()) {
             subject = "【" + siteName + "】邮箱验证";
         }
@@ -183,13 +181,42 @@ public class EmailService {
     }
 
     /**
-     * 发送社区密码重置链接
+     * 发送社区密码重置链接（可选附带 6 位验证码）
      */
     public void sendPasswordResetLink(String to, String link) {
+        sendPasswordResetLink(to, link, null);
+    }
+
+    public void sendPasswordResetLink(String to, String link, String code) {
         String template = configProvider.getEmailTemplatePasswordResetLink();
         String siteName = configProvider.getSiteName();
-        String content = template.replace("{link}", link).replace("{siteName}", siteName);
+        String content = applyAccountTokens(template, link, siteName, null, null);
+        if (code != null && !code.isBlank()) {
+            content = content + "\n\n您也可以在找回密码页面输入以下 6 位验证码（15 分钟内有效）：" + code;
+        }
         String subject = "【" + siteName + "】重置密码";
+        sendSimpleMail(to, subject, content);
+    }
+
+    /**
+     * 发送邮箱换绑安全告警（发往旧邮箱）。
+     *
+     * <p>与验证链接的区别：这封邮件只告知「有人申请改绑」并给出报告异常的入口，
+     * 不证明收信权、也不提供任何改回邮箱的能力——报告入口只冻结本次申请。
+     */
+    public void sendAccountDeactivationCode(String to, String code, int expire) {
+        String template = configProvider.getEmailTemplateAccountDeactivation();
+        String content = applyCodeAndExpire(template, code, expire);
+        String siteName = configProvider.getSiteName();
+        String subject = "【" + siteName + "】账号停用验证码";
+        sendSimpleMail(to, subject, content);
+    }
+
+    public void sendEmailChangeAlert(String to, String newEmail, String link) {
+        String template = configProvider.getEmailTemplateEmailChangeAlert();
+        String siteName = configProvider.getSiteName();
+        String content = applyAccountTokens(template, link, siteName, newEmail, null);
+        String subject = "【" + siteName + "】登录邮箱变更提醒";
         sendSimpleMail(to, subject, content);
     }
 
@@ -202,11 +229,36 @@ public class EmailService {
         }
         String template = configProvider.getEmailTemplateWelcome();
         String siteName = configProvider.getSiteName();
-        String content = template
-                .replace("{siteName}", siteName)
-                .replace("{username}", username == null ? "" : username);
+        String content = applyAccountTokens(template, null, siteName, null, username);
         String subject = "欢迎加入" + siteName;
         sendSimpleMail(to, subject, content);
+    }
+
+    private static String applyCodeAndExpire(String template, String code, int expire) {
+        String value = code == null ? "" : code;
+        String minutes = String.valueOf(expire);
+        return template
+                .replace("{验证码}", value)
+                .replace("{code}", value)
+                .replace("{有效期}", minutes)
+                .replace("{expire}", minutes);
+    }
+
+    private static String applyAccountTokens(
+            String template, String link, String siteName, String newEmail, String username) {
+        String resolvedLink = link == null ? "" : link;
+        String resolvedSite = siteName == null ? "" : siteName;
+        String resolvedNewEmail = newEmail == null ? "" : newEmail;
+        String resolvedUsername = username == null ? "" : username;
+        return template
+                .replace("{链接}", resolvedLink)
+                .replace("{link}", resolvedLink)
+                .replace("{站点名称}", resolvedSite)
+                .replace("{siteName}", resolvedSite)
+                .replace("{新邮箱}", resolvedNewEmail)
+                .replace("{newEmail}", resolvedNewEmail)
+                .replace("{用户名}", resolvedUsername)
+                .replace("{username}", resolvedUsername);
     }
 
     /**

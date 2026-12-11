@@ -30,11 +30,11 @@ export function TopicCreatorsPanel({ creators }: { creators: TopicCreatorSummary
       aria-labelledby="topic-creators"
       className="animate-rise-in rounded-card border border-border/60 bg-card p-4"
     >
-      <h2 id="topic-creators" className="text-h2 text-primary">
+      <h2 id="topic-creators" className="text-caption font-medium tracking-[0.08em] text-muted-foreground">
         活跃创作者
       </h2>
       <ul className="mt-3 flex flex-col gap-2.5">
-        {creators.slice(0, 8).map((creator) => {
+        {creators.map((creator) => {
           const name = creator.displayName || creator.username;
           return (
             <li key={creator.username}>
@@ -49,9 +49,11 @@ export function TopicCreatorsPanel({ creators }: { creators: TopicCreatorSummary
                   <span className="block truncate text-sm font-medium text-primary group-hover:text-accent-strong">
                     {name}
                   </span>
-                  <span className="block text-xs text-muted-foreground">
-                    {creator.contentCount} 篇内容
-                  </span>
+                  {creator.contentCount > 0 ? (
+                    <span className="block text-xs text-muted-foreground">
+                      {creator.contentCount} 篇内容
+                    </span>
+                  ) : null}
                 </span>
               </Link>
             </li>

@@ -5,6 +5,7 @@ import top.pxczxn.xingyu.community.dto.AccountStatusView;
 import top.pxczxn.xingyu.community.dto.CollectionItemView;
 import top.pxczxn.xingyu.community.dto.CollectionSummaryView;
 import top.pxczxn.xingyu.community.dto.ContentCardView;
+import top.pxczxn.xingyu.community.dto.DeactivationAbandonResult;
 import top.pxczxn.xingyu.community.dto.MeView;
 import top.pxczxn.xingyu.community.dto.OnboardingView;
 import top.pxczxn.xingyu.community.dto.PageResultView;
@@ -49,6 +50,7 @@ import top.pxczxn.xingyu.community.dto.SavedMessageView;
 import top.pxczxn.xingyu.community.service.CollaborationService;
 import top.pxczxn.xingyu.community.service.CommunityApiTokenService;
 import top.pxczxn.xingyu.community.service.DataExportService;
+import top.pxczxn.xingyu.community.service.DeactivationRecoveryService;
 import top.pxczxn.xingyu.community.service.MeEngagementService;
 import top.pxczxn.xingyu.community.service.RecommendationFeedbackService;
 import top.pxczxn.xingyu.community.service.SavedMessageService;
@@ -87,6 +89,7 @@ public class CommunityMeController {
     private final DataExportService dataExportService;
     private final CollaborationService collaborationService;
     private final CommunityApiTokenService apiTokenService;
+    private final DeactivationRecoveryService deactivationRecoveryService;
 
     @GetMapping
     public MeView me() {
@@ -127,6 +130,16 @@ public class CommunityMeController {
     @PostMapping("/password/force-change")
     public ResponseEntity<Void> forceChangePassword(@RequestBody Map<String, String> body) {
         accountService.forceChangePassword(CommunityAuthContext.requireUser(), body.get("newPassword"));
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/password/change")
+    public ResponseEntity<Void> changePassword(@RequestBody Map<String, String> body) {
+        accountService.changePassword(
+                CommunityAuthContext.requireUser(),
+                CommunityAuthContext.requireSession(),
+                body.get("currentPassword"),
+                body.get("newPassword"));
         return ResponseEntity.noContent().build();
     }
 
@@ -322,6 +335,40 @@ public class CommunityMeController {
         return galaxyService.listMine(CommunityAuthContext.requireUser());
     }
 
+    @GetMapping("/galaxy-invites")
+    public List<top.pxczxn.xingyu.community.dto.GalaxyInviteView> myGalaxyInvites(
+            @RequestParam(value = "limit", defaultValue = "20") int limit) {
+        return galaxyService.listMyPendingInvites(CommunityAuthContext.requireUser(), limit);
+    }
+
+    @PostMapping("/galaxy-invites/{inviteId}/accept")
+    public GalaxyView acceptGalaxyInvite(@PathVariable String inviteId) {
+        return galaxyService.acceptInvite(CommunityAuthContext.requireUser(), inviteId);
+    }
+
+    @PostMapping("/galaxy-invites/{inviteId}/decline")
+    public ResponseEntity<Void> declineGalaxyInvite(@PathVariable String inviteId) {
+        galaxyService.declineInvite(CommunityAuthContext.requireUser(), inviteId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/galaxy-applications/eligibility")
+    public top.pxczxn.xingyu.community.dto.GalaxyCreationEligibilityView galaxyCreationEligibility() {
+        return galaxyService.getCreationEligibility(CommunityAuthContext.requireUser());
+    }
+
+    @GetMapping("/galaxy-applications")
+    public List<top.pxczxn.xingyu.community.dto.GalaxyCreationApplicationView> myGalaxyApplications(
+            @RequestParam(value = "limit", defaultValue = "20") int limit) {
+        return galaxyService.listMyCreationApplications(CommunityAuthContext.requireUser(), limit);
+    }
+
+    @PostMapping("/galaxy-applications")
+    public top.pxczxn.xingyu.community.dto.GalaxyCreationApplicationView submitGalaxyApplication(
+            @RequestBody(required = false) Map<String, Object> body) {
+        return galaxyService.submitCreationApplication(CommunityAuthContext.requireUser(), body);
+    }
+
     @GetMapping("/appeals")
     public List<AppealDetailView> myAppeals(
             @RequestParam(value = "limit", defaultValue = "20") int limit) {
@@ -417,12 +464,53 @@ public class CommunityMeController {
      * <p>只有登录态、没有（或用过）新鲜再认证凭证时必须被拒绝。
      */
     @PostMapping("/account/deletion-request")
-    public ResponseEntity<Void> requestAccountDeletion(
+    public ResponseEntity<?> requestAccountDeletion(
             @RequestHeader(value = "X-Recent-Auth", required = false) String recentAuthId) {
-        accountService.requestAccountDeletion(
+        var result = accountService.requestAccountDeletion(
                 CommunityAuthContext.requireUser(),
                 CommunityAuthContext.requireSession(),
                 recentAuthId);
+        if (result.pendingEmailConfirmation()) {
+            return ResponseEntity.accepted().body(Map.of(
+                    "status", "PENDING_EMAIL_CONFIRMATION",
+                    "mailPending", result.mailPending()));
+        }
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * 管理员输入邮箱验证码后才真正停用。必须登录，6 位码按当前用户查找。
+     */
+    @PostMapping("/account/deactivation/confirm")
+    public Map<String, String> confirmDeactivationCode(@RequestBody Map<String, String> body) {
+        return accountService.confirmAccountDeactivationCode(
+                CommunityAuthContext.requireUser(), body.get("code"));
+    }
+
+    /**
+     * 放弃未确认的管理员停用验证码。账号仍可用。
+     */
+    @PostMapping("/account/deactivation/abandon-code")
+    public DeactivationAbandonResult abandonDeactivationCode() {
+        return accountService.abandonAccountDeactivationCode(CommunityAuthContext.requireUser());
+    }
+
+    /**
+     * 重新发送停用验证码。不要求再认证 grant（签发时已消费）。
+     */
+    @PostMapping("/account/deactivation/resend-code")
+    public Map<String, Boolean> resendDeactivationCode() {
+        boolean mailPending = accountService.resendAccountDeactivationCode(
+                CommunityAuthContext.requireUser());
+        return Map.of("mailPending", mailPending);
+    }
+
+    /**
+     * 停用后 24 小时内，持有效会话立即取消停用。
+     */
+    @PostMapping("/account/deactivation/cancel")
+    public ResponseEntity<Void> cancelDeactivation() {
+        deactivationRecoveryService.cancelWithSession(CommunityAuthContext.requireUser());
         return ResponseEntity.noContent().build();
     }
 
@@ -472,11 +560,47 @@ public class CommunityMeController {
         return ResponseEntity.noContent().build();
     }
 
+    @GetMapping("/collaboration-invites")
+    public List<CollaborationInviteView> listCollaborationInvites() {
+        return collaborationService.listActiveInvites(CommunityAuthContext.requireUser());
+    }
+
+    @GetMapping("/collaboration-invites/current")
+    public ResponseEntity<CollaborationInviteView> currentCollaborationInvite() {
+        CollaborationInviteView view = collaborationService.getCurrentInvite(CommunityAuthContext.requireUser());
+        return view == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(view);
+    }
+
+    @PostMapping("/collaboration-invites/reset")
+    public CollaborationInviteView resetCollaborationInvite(@RequestBody(required = false) Map<String, String> body) {
+        return collaborationService.resetInvite(
+                CommunityAuthContext.requireUser(),
+                body == null ? null : body.get("note"));
+    }
+
+    @PostMapping("/collaboration-invites/{inviteId}/reset")
+    public CollaborationInviteView resetCollaborationInviteById(@PathVariable String inviteId) {
+        return collaborationService.resetInviteById(CommunityAuthContext.requireUser(), inviteId);
+    }
+
+    @DeleteMapping("/collaboration-invites/{inviteId}")
+    public ResponseEntity<Void> revokeCollaborationInvite(@PathVariable String inviteId) {
+        collaborationService.revokeInvite(CommunityAuthContext.requireUser(), inviteId);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/collaboration-invites")
-    public CollaborationInviteView createCollaborationInvite(@RequestBody Map<String, String> body) {
+    public CollaborationInviteView createCollaborationInvite(@RequestBody Map<String, Object> body) {
+        String targetType = body.get("targetType") == null ? null : String.valueOf(body.get("targetType"));
+        String targetId = body.get("targetId") == null ? null : String.valueOf(body.get("targetId"));
+        Integer expiresInDays = body.get("expiresInDays") instanceof Number n ? n.intValue() : null;
+        String note = body.get("note") == null ? null : String.valueOf(body.get("note"));
         return collaborationService.createInvite(
                 CommunityAuthContext.requireUser(),
-                body.get("note"));
+                targetType,
+                targetId,
+                expiresInDays,
+                note);
     }
 
     @GetMapping("/collaboration-members")
@@ -506,14 +630,36 @@ public class CommunityMeController {
         return apiTokenService.listMine(CommunityAuthContext.requireUser(), limit);
     }
 
+    /**
+     * 创建 API Token（2026-11-28 起要求身份再认证）。
+     *
+     * <p>铸造长期凭证是与「停用账号」同级的敏感操作：会话被劫持时若仅凭会话就能
+     * 创建新 token，攻击者就获得了绕过会话生命周期的持久访问权。因此这里和
+     * {@code /account/deletion-request} 一样要求 {@code X-Recent-Auth}。
+     *
+     * <p>用「只校验不消费」的 grant（15 分钟窗口），因为创建/撤销是有界的重复操作，
+     * 不像停用账号那样一次性不可逆——用户可以在验证一次后管理多个 token。
+     */
     @PostMapping("/api-tokens")
-    public ApiTokenCreatedView createApiToken(@RequestBody Map<String, Object> body) {
-        return apiTokenService.create(CommunityAuthContext.requireUser(), body);
+    public ApiTokenCreatedView createApiToken(
+            @RequestBody Map<String, Object> body,
+            @RequestHeader(value = "X-Recent-Auth", required = false) String recentAuthId) {
+        return apiTokenService.create(
+                CommunityAuthContext.requireUser(),
+                CommunityAuthContext.requireSession(),
+                recentAuthId,
+                body);
     }
 
     @DeleteMapping("/api-tokens/{tokenId}")
-    public ResponseEntity<Void> revokeApiToken(@PathVariable String tokenId) {
-        apiTokenService.revoke(CommunityAuthContext.requireUser(), tokenId);
+    public ResponseEntity<Void> revokeApiToken(
+            @PathVariable String tokenId,
+            @RequestHeader(value = "X-Recent-Auth", required = false) String recentAuthId) {
+        apiTokenService.revoke(
+                CommunityAuthContext.requireUser(),
+                CommunityAuthContext.requireSession(),
+                recentAuthId,
+                tokenId);
         return ResponseEntity.noContent().build();
     }
 }

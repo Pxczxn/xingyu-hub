@@ -62,6 +62,78 @@
     scrollbar-gutter: stable;
   }
 
+  /*
+   * 弹窗锁滚动的「双重计费」修正（2026-12-08，用户截图：点「筛选」整页向左
+   * 抽动 15px）。
+   *
+   * react-remove-scroll（Radix 弹窗的锁滚动实现）在锁定时注入：
+   *
+   *     body[data-scroll-locked] {
+   *       overflow: hidden !important;
+   *       margin-right: 15px !important;   ← 间隙补偿
+   *     }
+   *
+   * 它的假设是「锁滚动会释放滚动条的 15px 布局空间，我用 margin 补回来」。
+   * 但 html 上已有 `scrollbar-gutter: stable` 把那 15px 稳稳占住（锁定前后
+   * gutter 都在）——于是空间被收两次：内容盒 1280 − 15(gutter) − 15(margin)
+   * = 1250，`#main`（90% 宽、居中）实测 1138.31 → 1124.81，整页左移。
+   *
+   * 修法：把它的补偿归零，gutter 管占位、锁只管锁。选择器加 `html` 前缀抬
+   * 优先级（(0,1,2) > 它注入的 (0,1,1)，同为 !important 时按优先级决胜，
+   * 不依赖样式表先后）；`padding-right` 一并归零，防它换档（gapMode=padding）。
+   * 弹窗内部滚动条见下一条规则——那才是用户最初截图里真正碍眼的东西。
+   */
+  html body[data-scroll-locked] {
+    margin-right: 0 !important;
+    padding-right: 0 !important;
+  }
+
+  /*
+   * 弹窗内部滚动条统一为细条（2026-12-08，用户指正：截图里那根滚动条不是
+   * 页面主滚动条，而是「按话题筛选」弹窗内话题列表的原生滚动条——Windows
+   * 默认约 17px 宽、带箭头槽，塞进 384px 的弹窗里非常突兀）。
+   *
+   * 主滚动条保留原生：页面级滚动需要 15px gutter 的稳定语义（见上方
+   * scrollbar-gutter 注释）。弹窗内是局部列表，滚动区短、可视宽度窄，
+   * 用 8px 细条 + 胶囊拇指：
+   *
+   * - 拇指色 `--border-strong`（#878E96，白底 3.31:1）：比分隔线重一档，
+   *   不抢内容又找得到；hover 加深到 `--foreground-muted`。
+   * - `border: 2px solid transparent + background-clip: content-box` 造出
+   *   上下左右各 2px 的呼吸边，视觉上是一条 4px 的胶囊，不贴死容器边。
+   * - Firefox 走 `scrollbar-width/color` 标准属性，颜色同源——但**只给
+   *   Firefox**：Chromium 121+ 一旦看到非默认 `scrollbar-color` 就切换到
+   *   标准渲染管线，`::-webkit-scrollbar` 的胶囊会被顶掉（实测：ul 上
+   *   computed 出 `rgb(135,142,151)` 时 thumb 规则失效）。用
+   *   `@supports not selector(::-webkit-scrollbar)` 圈住，两套管线互不越界。
+   * - 作用域挂在 `[role="dialog"]` 上而不是逐个组件加 class：所有弹窗
+   *   （筛选、阅读浮层、确认框）自动一致，新增弹窗零成本。
+   */
+  [role="dialog"] ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  [role="dialog"] ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  [role="dialog"] ::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background-color: hsl(var(--border-strong));
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+  [role="dialog"] ::-webkit-scrollbar-thumb:hover {
+    background-color: hsl(var(--foreground-muted));
+    background-clip: content-box;
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    [role="dialog"],
+    [role="dialog"] * {
+      scrollbar-width: thin;
+      scrollbar-color: hsl(var(--border-strong)) transparent;
+    }
+  }
+
   body {
     @apply bg-background text-foreground font-sans antialiased;
     /*
@@ -163,6 +235,26 @@
    */
   .focus-ring {
     @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2;
+  }
+
+  /* Replace cliché blue + underline UI links with restrained ink + soft wash hover */
+  :not(.article-body) > a.text-accent-strong.hover\:underline,
+  a.text-accent-strong.hover\:underline,
+  button.text-accent-strong.hover\:underline {
+    color: hsl(var(--foreground-muted));
+    text-decoration: none;
+    border-radius: 6px;
+    padding: 0.125rem 0.375rem;
+    margin: -0.125rem -0.375rem;
+    transition:
+      color var(--dur-fast) var(--ease-standard),
+      background-color var(--dur-fast) var(--ease-standard);
+  }
+  a.text-accent-strong.hover\:underline:hover,
+  button.text-accent-strong.hover\:underline:hover {
+    color: hsl(var(--foreground));
+    background-color: hsl(var(--surface-sunken));
+    text-decoration: none;
   }
 
   /*
@@ -660,6 +752,9 @@
    * is added here. Guide quotes use this same rule (the old 4px guide-only
    * chrome was removed so both readers share one quote language).
    */
+  .article-body strong {
+    @apply font-semibold text-primary;
+  }
   .article-body blockquote {
     @apply my-6 border-l-[3px] border-accent bg-muted/30 px-4 py-3 text-muted-foreground;
   }
@@ -942,4 +1037,12 @@
   .section-gap-dense {
     @apply flex flex-col gap-6;
   }
+}
+
+/* Keep titles and UI links crisp ink on hover instead of flashing bright #2563EB blue */
+.hover\:text-accent-strong:hover,
+.group:hover .group-hover\:text-accent-strong,
+.rank-row__hit:hover .rank-row__title,
+.rank-lead:hover .rank-lead__title {
+  color: hsl(var(--foreground));
 }

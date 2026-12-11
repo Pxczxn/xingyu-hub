@@ -54,7 +54,8 @@ export const adminNavigation: NavigationNode[] = [
     children: [
       { label: '治理案件', key: '/community/moderation', icon: 'ShieldCheckmarkOutline' },
       { label: '举报队列', key: '/community/moderation/reports', icon: 'AlertCircleOutline' },
-      { label: '申诉队列', key: '/community/moderation/appeals', icon: 'SwapHorizontalOutline' }
+      { label: '申诉队列', key: '/community/moderation/appeals', icon: 'SwapHorizontalOutline' },
+      { label: '恢复队列', key: '/community/moderation/deactivation', icon: 'LockOpenOutline' }
     ]
   },
   {
@@ -76,6 +77,8 @@ export const adminNavigation: NavigationNode[] = [
     children: [
       { label: '平台账号', key: '/system/user', icon: 'PersonOutline' },
       { label: '角色权限', key: '/system/role', icon: 'KeyOutline' },
+      { label: '组织架构', key: '/org/dept', icon: 'GitNetworkOutline' },
+      { label: '岗位', key: '/org/post', icon: 'IdCardOutline' },
       { label: '菜单权限', key: '/system/menu', icon: 'MenuOutline' },
       { label: '字典管理', key: '/system/dict', icon: 'LibraryOutline' },
       { label: '定时任务', key: '/monitor/job', icon: 'TimerOutline' },
@@ -104,12 +107,15 @@ export const navigationLabels: Record<string, string> = {
   '/community/moderation': '治理案件',
   '/community/moderation/reports': '举报队列',
   '/community/moderation/appeals': '申诉队列',
+  '/community/moderation/deactivation': '恢复队列',
   '/system/config': '基础与安全',
   '/message/notice': '系统通知',
   '/system/file': '文件资源',
   '/system/file-config': '存储配置',
   '/system/user': '平台账号',
   '/system/role': '角色权限',
+  '/org/dept': '组织架构',
+  '/org/post': '岗位',
   '/system/menu': '菜单权限',
   '/system/dict': '字典管理',
   '/monitor/job': '定时任务',

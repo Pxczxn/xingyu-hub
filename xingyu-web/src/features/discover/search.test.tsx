@@ -100,8 +100,8 @@ describe("search page", () => {
     mocked.search.mockResolvedValue({
       items: [
         { id: "a1", title: "文章结果", objectType: "ARTICLE" },
-        { id: "s1", title: "系列结果", objectType: "SERIES" },
-        { id: "m1", title: "动态结果", objectType: "MOMENT" },
+        { id: "s1", title: "星册结果", objectType: "SERIES" },
+        { id: "m1", title: "此刻结果", objectType: "MOMENT" },
         { id: "xchen", title: "X Chen", summary: "公开简介", objectType: "USER" },
       ],
       total: 4,
@@ -111,7 +111,7 @@ describe("search page", () => {
 
     expect(await screen.findByRole("link", { name: "X Chen" })).toHaveAttribute("href", "/u/xchen");
     expect(screen.getByText("@xchen")).toBeInTheDocument();
-    for (const label of ["文章", "系列", "动态", "用户"]) {
+    for (const label of ["文章", "星册", "此刻", "用户"]) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
   });

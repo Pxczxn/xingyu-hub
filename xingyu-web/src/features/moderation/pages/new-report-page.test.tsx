@@ -26,7 +26,7 @@ function target(overrides: Partial<ReportTargetView> = {}): ReportTargetView {
     objectType: "MOMENT",
     objectId: "m1",
     title: null,
-    summary: "这是被举报的动态正文",
+    summary: "这是被举报的此刻正文",
     authorId: "u1",
     authorUsername: "alice",
     authorDisplayName: "Alice",

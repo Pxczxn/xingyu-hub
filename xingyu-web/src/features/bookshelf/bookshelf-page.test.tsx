@@ -35,7 +35,7 @@ describe("BookshelfPage", () => {
   it("shows the empty series-subscription copy", async () => {
     mocked.list.mockResolvedValue({ items: [], nextCursor: null, total: 0 });
     renderPage();
-    expect(await screen.findByText("暂时还没有订阅的系列")).toBeInTheDocument();
+    expect(await screen.findByText("暂时还没有订阅的星册")).toBeInTheDocument();
     expect(screen.queryByText("加入收藏夹后显示在这里")).not.toBeInTheDocument();
     expect(screen.queryByText("想读")).not.toBeInTheDocument();
     expect(screen.queryByText("在读")).not.toBeInTheDocument();
@@ -76,7 +76,7 @@ describe("BookshelfPage", () => {
     renderPage();
     expect(await screen.findByRole("heading", { name: "星语长篇" })).toBeInTheDocument();
     expect(screen.getByText("简介")).toBeInTheDocument();
-    expect(screen.getAllByText("系列").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("星册").length).toBeGreaterThan(0);
     expect(screen.queryByText("阅读时长")).not.toBeInTheDocument();
     expect(screen.queryByText("年度目标")).not.toBeInTheDocument();
   });
@@ -104,7 +104,7 @@ describe("BookshelfPage", () => {
       {
         id: "ser-2",
         objectType: "SERIES",
-        title: "旧系列",
+        title: "旧星册",
         summary: null,
         cover: null,
         authorName: null,
@@ -135,12 +135,12 @@ describe("BookshelfPage", () => {
     /* 块 1：概览（计数 + 最近更新），块 2：最近更新（前三条）。 */
     expect(within(rail).getByRole("heading", { name: "书架概览" })).toBeInTheDocument();
     expect(within(rail).getByRole("heading", { name: "最近更新" })).toBeInTheDocument();
-    expect(within(rail).getByText("在架系列")).toBeInTheDocument();
+    expect(within(rail).getByText("在架星册")).toBeInTheDocument();
     expect(within(rail).getByText("2")).toBeInTheDocument();
     /* 最近更新按 updatedAt 倒序：9 月的那条在前，8 月的在后。 */
     const latestTitles = within(rail)
       .getAllByRole("listitem")
       .map((item) => item.firstElementChild?.textContent);
-    expect(latestTitles).toEqual(["星语长篇", "旧系列"]);
+    expect(latestTitles).toEqual(["星语长篇", "旧星册"]);
   });
 });

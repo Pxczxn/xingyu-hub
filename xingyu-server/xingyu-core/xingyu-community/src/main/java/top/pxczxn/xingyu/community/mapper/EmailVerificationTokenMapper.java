@@ -19,6 +19,31 @@ public interface EmailVerificationTokenMapper extends BaseMapper<EmailVerificati
             """)
     EmailVerificationToken findByTokenHashAndPurpose(String tokenHash, String purpose);
 
+    @Select("""
+            SELECT * FROM email_verification_token
+            WHERE user_id = #{userId}
+              AND purpose = #{purpose}
+              AND token_hash = #{tokenHash}
+              AND consumed_at IS NULL
+            LIMIT 1
+            """)
+    EmailVerificationToken findPendingByUserPurposeAndHash(
+            @Param("userId") String userId,
+            @Param("purpose") String purpose,
+            @Param("tokenHash") String tokenHash);
+
+    @Select("""
+            SELECT COUNT(*) FROM email_verification_token
+            WHERE user_id = #{userId}
+              AND purpose = #{purpose}
+              AND consumed_at IS NULL
+              AND expires_at > #{now}
+            """)
+    int countPending(
+            @Param("userId") String userId,
+            @Param("purpose") String purpose,
+            @Param("now") Instant now);
+
     /**
      * 以「WHERE consumed_at IS NULL」为条件的原子消费（2026-10-08 新增）。
      *

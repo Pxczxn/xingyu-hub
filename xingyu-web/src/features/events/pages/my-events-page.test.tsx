@@ -213,7 +213,7 @@ describe("MyEventsPage — grouping", () => {
     fireEvent.click(screen.getByRole("button", { name: /^已通过/ }));
 
     const list = await screen.findByLabelText("投稿记录");
-    expect(within(list).getByText("系列作品")).toBeInTheDocument();
+    expect(within(list).getByText("星册作品")).toBeInTheDocument();
     expect(within(list).getByText("已通过")).toBeInTheDocument();
     expect(within(list).getByText("已审核")).toBeInTheDocument();
   });

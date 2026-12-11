@@ -6,6 +6,7 @@ import { ArchetypeFrame } from "@/components/layout";
 import { PageHero } from "@/components/shared/PageHero";
 import { PageState } from "@/components/shared/PageState";
 import { Button } from "@/components/ui/button";
+import { formatRelativeTime } from "@/lib/relative-time";
 import { cn } from "@/lib/cn";
 import { staggerDelay } from "@/lib/stagger";
 
@@ -107,7 +108,7 @@ export function AnnouncementsPage() {
             className="motif-orbit"
             actions={
               <Link to="/guide" className="focus-ring text-sm text-accent-strong hover:underline">
-                使用指南
+                星语指南
               </Link>
             }
           />
@@ -218,14 +219,7 @@ function announcementPreview(body?: string): string {
 }
 
 function formatPublishedAt(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString("zh-CN", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-    timeZone: "UTC",
-  });
+  return formatRelativeTime(value) ?? value;
 }
 
 /*

@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import type { UploadedFile } from "@/api/files/files.types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ApiError } from "@/api/client";
 import { filesApi } from "@/api/files/files.api";
@@ -47,7 +47,7 @@ const mockedUsers = vi.mocked(usersApi);
 const mockedFiles = vi.mocked(filesApi);
 const mockedSettings = vi.mocked(clientSettingsApi);
 
-const SAVED_AVATAR = "/api/v1/admin/files/community/messages/saved.png";
+const SAVED_AVATAR = "/api/v1/media/public/1";
 
 function profile(overrides: Partial<ProfileDetail> = {}): ProfileDetail {
   return {
@@ -76,6 +76,8 @@ let revokedUrls: string[] = [];
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockedFiles.uploadAvatar.mockReset();
+  mockedSettings.updateAvatar.mockReset();
   createdUrls = [];
   revokedUrls = [];
 
@@ -110,6 +112,10 @@ function fileInput(): HTMLInputElement {
   return screen.getByLabelText("选择头像图片") as HTMLInputElement;
 }
 
+async function openAvatarMenu() {
+  await userEvent.click(screen.getByTestId("avatar-trigger"));
+}
+
 async function renderPage() {
   const view = render(<SettingsProfilePage />);
   await screen.findByLabelText("昵称");
@@ -125,7 +131,15 @@ describe("avatar — picker and preview", () => {
     expect(fileInput().getAttribute("accept")).not.toContain("svg");
   });
 
-  it("shows a local preview for a valid file, labelled as not-yet-saved", async () => {
+  it("uploads as soon as a valid file is picked", async () => {
+    let resolveUpload: (value: UploadedFile) => void = () => {};
+    mockedFiles.uploadAvatar.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveUpload = resolve;
+        }),
+    );
+    mockedSettings.updateAvatar.mockResolvedValue({ avatar: SAVED_AVATAR });
     await renderPage();
 
     selectFile(fileInput(), pngFile());
@@ -133,9 +147,10 @@ describe("avatar — picker and preview", () => {
     const preview = await screen.findByTestId("avatar-image");
     expect(preview).toHaveAttribute("src", "blob:mock/1");
     expect(screen.getByTestId("avatar-preview-hint")).toHaveTextContent("预览（尚未保存）");
-    // Nothing has been sent anywhere yet.
-    expect(mockedFiles.uploadAvatar).not.toHaveBeenCalled();
-    expect(mockedSettings.updateAvatar).not.toHaveBeenCalled();
+    expect(mockedFiles.uploadAvatar).toHaveBeenCalledTimes(1);
+
+    resolveUpload({ url: SAVED_AVATAR, name: "avatar.png", mimeType: "image/png", fileId: 1 });
+    await screen.findByTestId("avatar-saved");
   });
 
   it("rejects an unsupported format before any request, keeping the saved avatar", async () => {
@@ -156,15 +171,16 @@ describe("avatar — picker and preview", () => {
 
     selectFile(fileInput(), pngFile("huge.png", AVATAR_MAX_BYTES + 1));
 
-    expect(await screen.findByTestId("avatar-error")).toHaveTextContent("图片不能超过 100 MB");
+    expect(await screen.findByTestId("avatar-error")).toHaveTextContent("图片不能超过 5 MB");
     expect(mockedFiles.uploadAvatar).not.toHaveBeenCalled();
   });
 
   it("revokes the previous object URL when another file is picked", async () => {
+    mockedFiles.uploadAvatar.mockRejectedValue(apiError(500, "系统繁忙，请稍后再试"));
     await renderPage();
 
     selectFile(fileInput(), pngFile("first.png"));
-    await screen.findByTestId("avatar-image");
+    await screen.findByTestId("avatar-error");
     selectFile(fileInput(), pngFile("second.png"));
 
     await waitFor(() => expect(revokedUrls).toContain("blob:mock/1"));
@@ -195,7 +211,6 @@ describe("avatar — picker and preview", () => {
 
     selectFile(fileInput(), pngFile());
     await screen.findByTestId("avatar-image");
-    await userEvent.click(screen.getByRole("button", { name: "上传头像" }));
 
     await screen.findByTestId("avatar-saved");
     await waitFor(() => expect(revokedUrls).toContain("blob:mock/1"));
@@ -206,34 +221,28 @@ describe("avatar — picker and preview", () => {
 describe("avatar — the two-phase upload", () => {
   it("uploads first, then writes the avatar, and adopts the server value", async () => {
     mockedFiles.uploadAvatar.mockResolvedValue({
-      url: "/api/v1/admin/files/community/messages/new.png",
+      url: "/api/v1/media/public/2",
       name: "avatar.png",
       mimeType: "image/png",
-      fileId: 1,
+      fileId: 2,
     });
     mockedSettings.updateAvatar.mockResolvedValue({
-      avatar: "/api/v1/admin/files/community/messages/new.png",
+      avatar: "/api/v1/media/public/2",
     });
 
     await renderPage();
     selectFile(fileInput(), pngFile());
-    await userEvent.click(screen.getByRole("button", { name: "上传头像" }));
 
     await screen.findByTestId("avatar-saved");
     expect(mockedFiles.uploadAvatar).toHaveBeenCalledTimes(1);
     expect(mockedSettings.updateAvatar).toHaveBeenCalledTimes(1);
-    expect(mockedSettings.updateAvatar).toHaveBeenCalledWith(
-      "/api/v1/admin/files/community/messages/new.png",
-    );
-    expect(screen.getByTestId("avatar-image")).toHaveAttribute(
-      "src",
-      "/api/v1/admin/files/community/messages/new.png",
-    );
+    expect(mockedSettings.updateAvatar).toHaveBeenCalledWith("/api/v1/media/public/2");
+    expect(screen.getByTestId("avatar-image")).toHaveAttribute("src", "/api/v1/media/public/2");
     // A successful save is no longer a preview.
     expect(screen.queryByTestId("avatar-preview-hint")).not.toBeInTheDocument();
   });
 
-  it("never sends the same upload twice when the button is clicked twice", async () => {
+  it("never starts a second upload while the first is in flight", async () => {
     let resolveUpload: (value: UploadedFile) => void = () => {};
     mockedFiles.uploadAvatar.mockImplementation(
       () =>
@@ -244,24 +253,13 @@ describe("avatar — the two-phase upload", () => {
     mockedSettings.updateAvatar.mockResolvedValue({ avatar: SAVED_AVATAR });
 
     await renderPage();
-    selectFile(fileInput(), pngFile());
+    selectFile(fileInput(), pngFile("first.png"));
+    selectFile(fileInput(), pngFile("second.png"));
 
-    const uploadButton = screen.getByRole("button", { name: "上传头像" });
-    /*
-     * Both clicks land inside one `act`, so React has not re-rendered (and the
-     * button is not yet disabled) when the second one arrives. That is the only
-     * way this proves the handler-level guard rather than the `disabled` prop —
-     * see the reverse-verification note in the phase report.
-     */
-    await act(async () => {
-      uploadButton.click();
-      uploadButton.click();
-    });
+    expect(mockedFiles.uploadAvatar).toHaveBeenCalledTimes(1);
 
     resolveUpload({ url: SAVED_AVATAR, name: "avatar.png", mimeType: "image/png", fileId: 1 });
-
     await screen.findByTestId("avatar-saved");
-    expect(mockedFiles.uploadAvatar).toHaveBeenCalledTimes(1);
     expect(mockedSettings.updateAvatar).toHaveBeenCalledTimes(1);
   });
 
@@ -271,7 +269,6 @@ describe("avatar — the two-phase upload", () => {
 
     await renderPage();
     selectFile(fileInput(), pngFile());
-    await userEvent.click(screen.getByRole("button", { name: "上传头像" }));
 
     const error = await screen.findByTestId("avatar-error");
     expect(error).toHaveTextContent("图片上传失败");
@@ -285,7 +282,7 @@ describe("avatar — the two-phase upload", () => {
   it("reports a failure and keeps the OLD avatar when the settings write fails", async () => {
     mockedUsers.getMyProfile.mockResolvedValue(profile({ avatar: SAVED_AVATAR }));
     mockedFiles.uploadAvatar.mockResolvedValue({
-      url: "/api/v1/admin/files/community/messages/new.png",
+      url: "/api/v1/media/public/2",
       name: "avatar.png",
       mimeType: "image/png",
       fileId: 1,
@@ -294,7 +291,6 @@ describe("avatar — the two-phase upload", () => {
 
     await renderPage();
     selectFile(fileInput(), pngFile());
-    await userEvent.click(screen.getByRole("button", { name: "上传头像" }));
 
     const error = await screen.findByTestId("avatar-error");
     expect(error).toHaveTextContent("头像保存失败");
@@ -308,27 +304,50 @@ describe("avatar — the two-phase upload", () => {
   it("retries only the settings write, never re-uploading the file", async () => {
     mockedUsers.getMyProfile.mockResolvedValue(profile({ avatar: SAVED_AVATAR }));
     mockedFiles.uploadAvatar.mockResolvedValue({
-      url: "/api/v1/admin/files/community/messages/new.png",
+      url: "/api/v1/media/public/2",
       name: "avatar.png",
       mimeType: "image/png",
       fileId: 1,
     });
     mockedSettings.updateAvatar.mockRejectedValueOnce(apiError(500, "系统繁忙，请稍后再试"));
     mockedSettings.updateAvatar.mockResolvedValueOnce({
-      avatar: "/api/v1/admin/files/community/messages/new.png",
+      avatar: "/api/v1/media/public/2",
     });
 
     await renderPage();
     selectFile(fileInput(), pngFile());
-    await userEvent.click(screen.getByRole("button", { name: "上传头像" }));
     await screen.findByTestId("avatar-error");
 
+    await openAvatarMenu();
     await userEvent.click(screen.getByRole("button", { name: "上传头像" }));
 
     await screen.findByTestId("avatar-saved");
     // The file is already stored; a second upload would only add an orphan.
     expect(mockedFiles.uploadAvatar).toHaveBeenCalledTimes(1);
     expect(mockedSettings.updateAvatar).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("avatar — click menu and lightbox", () => {
+  it("keeps the actions inside a menu opened from the avatar", async () => {
+    mockedUsers.getMyProfile.mockResolvedValue(profile({ avatar: SAVED_AVATAR }));
+    await renderPage();
+
+    expect(screen.queryByRole("button", { name: "上传头像" })).not.toBeInTheDocument();
+    await openAvatarMenu();
+    expect(screen.getByRole("button", { name: "上传头像" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "恢复默认头像" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "选择图片" })).not.toBeInTheDocument();
+  });
+
+  it("enlarges the avatar when the preview in the dialog is clicked", async () => {
+    mockedUsers.getMyProfile.mockResolvedValue(profile({ avatar: SAVED_AVATAR }));
+    await renderPage();
+
+    await openAvatarMenu();
+    expect(screen.queryByTestId("avatar-lightbox")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "放大头像" }));
+    expect(screen.getByTestId("avatar-lightbox")).toBeInTheDocument();
   });
 });
 
@@ -342,6 +361,18 @@ describe("avatar — existing value, fallback and reset", () => {
     expect(screen.queryByTestId("avatar-fallback")).not.toBeInTheDocument();
   });
 
+  it("falls back to the initial when the saved image fails to load", async () => {
+    mockedUsers.getMyProfile.mockResolvedValue(profile({ avatar: SAVED_AVATAR }));
+
+    await renderPage();
+    fireEvent.error(screen.getByTestId("avatar-image"));
+
+    expect(screen.queryByTestId("avatar-image")).not.toBeInTheDocument();
+    expect(screen.getByTestId("avatar-fallback")).toHaveTextContent("测");
+    await openAvatarMenu();
+    expect(screen.getByRole("button", { name: "恢复默认头像" })).toBeInTheDocument();
+  });
+
   it("falls back to the display-name initial when there is no avatar", async () => {
     mockedUsers.getMyProfile.mockResolvedValue(profile({ avatar: null }));
 
@@ -349,7 +380,7 @@ describe("avatar — existing value, fallback and reset", () => {
 
     expect(screen.queryByTestId("avatar-image")).not.toBeInTheDocument();
     expect(screen.getByTestId("avatar-fallback")).toHaveTextContent("测");
-    // Nothing to reset yet, so the control is absent rather than broken.
+    await openAvatarMenu();
     expect(screen.queryByRole("button", { name: "恢复默认头像" })).not.toBeInTheDocument();
   });
 
@@ -358,6 +389,7 @@ describe("avatar — existing value, fallback and reset", () => {
     mockedSettings.updateAvatar.mockResolvedValue({});
 
     await renderPage();
+    await openAvatarMenu();
     await userEvent.click(screen.getByRole("button", { name: "恢复默认头像" }));
 
     await screen.findByTestId("avatar-saved");
@@ -377,7 +409,6 @@ describe("avatar — existing value, fallback and reset", () => {
 
     const view = await renderPage();
     selectFile(fileInput(), pngFile());
-    await userEvent.click(screen.getByRole("button", { name: "上传头像" }));
     await screen.findByTestId("avatar-saved");
 
     view.unmount();
@@ -397,6 +428,7 @@ describe("avatar — existing value, fallback and reset", () => {
  */
 describe("avatar — preview survives StrictMode", () => {
   it("creates exactly one object URL per selection, releasing the replaced one", async () => {
+    mockedFiles.uploadAvatar.mockRejectedValue(apiError(500, "系统繁忙，请稍后再试"));
     render(
       <StrictMode>
         <SettingsProfilePage />
@@ -405,7 +437,7 @@ describe("avatar — preview survives StrictMode", () => {
     await screen.findByLabelText("昵称");
 
     selectFile(fileInput(), pngFile("a.png"));
-    await screen.findByTestId("avatar-image");
+    await screen.findByTestId("avatar-error");
     expect(createdUrls).toEqual(["blob:mock/1"]);
     expect(screen.getByTestId("avatar-image")).toHaveAttribute("src", "blob:mock/1");
 

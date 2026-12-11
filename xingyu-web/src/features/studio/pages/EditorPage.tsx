@@ -1,11 +1,12 @@
 import styles from "@/features/studio/editor/editor-workspace.module.css";
 import { cn } from "@/lib/cn";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Eye, Loader2, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { CanvasFrame } from "@/components/layout";
 import { PageState } from "@/components/shared/PageState";
+import { creationSpaceApi } from "@/api/creation-space/creation-space.api";
+import type { CreationSpaceCategory } from "@/api/creation-space/creation-space.types";
 import { ArticleEditorBody } from "@/features/studio/editor/article-editor-body";
 import { ArticleEditorOutline } from "@/features/studio/editor/article-editor-outline";
 import { ArticleEditorSettings } from "@/features/studio/editor/article-editor-settings";
@@ -109,6 +110,10 @@ function SaveStatusLabel({ status }: { status: SaveStatus }) {
 
 export function EditorPage() {
   const { articleId = "" } = useParams<{ articleId: string }>();
+  const [searchParams] = useSearchParams();
+  const seriesId = searchParams.get("seriesId")?.trim() || null;
+  const backTo = seriesId ? `/studio/series/${encodeURIComponent(seriesId)}/articles` : "/studio";
+  const backLabel = seriesId ? "返回章节编排" : "返回星坊";
   const navigate = useNavigate();
 
   const [loadState, setLoadState] = useState<LoadState>("loading");
@@ -117,13 +122,12 @@ export function EditorPage() {
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const [saveError, setSaveError] = useState<string | null>(null);
   const [topics, setTopics] = useState<TopicSummary[]>([]);
+  const [categories, setCategories] = useState<CreationSpaceCategory[]>([]);
   const [previewEnabled, setPreviewEnabled] = useState(false);
-  /**
-   * SK8 layout state only. Below `lg` the 320px inspector track is collapsed and
-   * the page owns that flag (`CanvasFrame` renders the track only when told to);
-   * it carries nothing about the document, so it is not part of the draft.
-   */
-  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [inspectorOpen, setInspectorOpen] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth >= 1024 : true,
+  );
+  const [inspectorTab, setInspectorTab] = useState<"settings" | "outline">("settings");
   const inspectorToggleRef = useRef<HTMLButtonElement>(null);
   const inspectorCloseRef = useRef<HTMLButtonElement>(null);
 
@@ -215,7 +219,7 @@ export function EditorPage() {
         title: null,
         summary: null,
         coverUrl: null,
-        bodyMode: "MARKDOWN",
+        bodyMode: "RICH_TEXT",
         body: null,
         slug: null,
         visibility: "PRIVATE",
@@ -285,7 +289,7 @@ export function EditorPage() {
     };
   }, [articleId, creating, reloadKey]);
 
-  // Topics feed the settings panel only; a failure must never block the editor.
+  // Topics and space categories feed the settings panel only; failures never block the editor.
   useEffect(() => {
     let active = true;
     topicsApi
@@ -295,6 +299,14 @@ export function EditorPage() {
       })
       .catch(() => {
         if (active) setTopics([]);
+      });
+    creationSpaceApi
+      .listCategories()
+      .then((list) => {
+        if (active) setCategories(list);
+      })
+      .catch(() => {
+        if (active) setCategories([]);
       });
     return () => {
       active = false;
@@ -323,8 +335,10 @@ export function EditorPage() {
   );
 
   const handleModeChange = useCallback(
-    (mode: ArticleBodyMode, nextBody: string) =>
-      updateFields({ bodyMode: mode, body: ensureCanonicalMarkdownBody(nextBody) }),
+    (mode: ArticleBodyMode, nextBody: string) => {
+      setUploadError(null);
+      updateFields({ bodyMode: mode, body: ensureCanonicalMarkdownBody(nextBody) });
+    },
     [updateFields],
   );
 
@@ -345,6 +359,11 @@ export function EditorPage() {
 
   const handleCoverUrlChange = useCallback(
     (url: string) => updateFields({ coverUrl: url }),
+    [updateFields],
+  );
+
+  const handleCategoryChange = useCallback(
+    (categoryId: string | null) => updateFields({ categoryId }),
     [updateFields],
   );
 
@@ -517,6 +536,7 @@ export function EditorPage() {
   const body = fields?.body ?? "";
   const bodyMode = fields?.bodyMode ?? "MARKDOWN";
   const visibility = fields?.visibility ?? "PRIVATE";
+  const categoryId = fields?.categoryId ?? null;
   const coverUrl = fields?.coverUrl ?? "";
   const topicIds = fields?.topicIds ?? [];
   const uploadArticleId = creating
@@ -582,6 +602,22 @@ export function EditorPage() {
     };
   }, [outline, bodyMode]);
 
+  // Ctrl+S / Cmd+S shortcut to save draft
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        if (!readOnly && saveStatus !== "saving" && !submitting) {
+          void handleSave();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handleSave, readOnly, saveStatus, submitting]);
+
+  const wordCount = useMemo(() => body.replace(/\s+/g, "").length, [body]);
+
   if (loadState === "loading") {
     return <PageState kind="loading" />;
   }
@@ -595,7 +631,7 @@ export function EditorPage() {
           description="它可能已被删除，或不属于当前账号。"
         />
         <Link to="/studio" className="text-sm text-accent-strong hover:underline">
-          返回创作中心
+          返回星坊
         </Link>
       </div>
     );
@@ -612,7 +648,7 @@ export function EditorPage() {
         </div>
         <p className="text-center">
           <Link to="/studio" className="text-sm text-accent-strong hover:underline">
-            返回创作中心
+            返回星坊
           </Link>
         </p>
       </div>
@@ -634,25 +670,63 @@ export function EditorPage() {
        * so editor content cannot paint over it either.
        */}
       <header className={cn(styles.toolbar)}>
-        <input
-          className={cn(styles.toolbarTitle)}
-          value={title}
-          readOnly={readOnly}
-          onChange={(event) => handleTitleChange(event.target.value)}
-          placeholder="输入文章标题"
-          aria-label="文章标题"
-        />
+        <div className="flex min-w-0 items-center gap-3">
+          <Link
+            to={backTo}
+            className="focus-ring inline-flex items-center gap-1.5 rounded-sm text-meta text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden />
+            <span>{backLabel}</span>
+          </Link>
+          <span className="text-caption tabular-nums text-muted-foreground">{wordCount} 字</span>
+        </div>
 
         <div className={cn(styles.toolbarActions)}>
-          <SaveStatusLabel status={saveStatus} />
-          {isDirty ? (
+          {saveStatus === "saving" || saveStatus === "error" ? (
+            <SaveStatusLabel status={saveStatus} />
+          ) : isDirty ? (
             <span className={cn(styles.toolbarStatus)} data-editor-dirty>
               有未保存的修改
             </span>
+          ) : saveStatus === "saved" ? (
+            <SaveStatusLabel status="saved" />
           ) : null}
+
+          <button
+            type="button"
+            className={cn(
+              styles.railButton,
+              "focus-ring",
+              previewEnabled && "bg-muted text-foreground",
+            )}
+            aria-pressed={previewEnabled}
+            aria-label={previewEnabled ? "关闭预览" : "预览"}
+            title={previewEnabled ? "关闭预览" : "预览"}
+            onClick={() => setPreviewEnabled((current) => !current)}
+          >
+            <Eye className="h-4 w-4" aria-hidden />
+          </button>
+
+          <button
+            ref={inspectorToggleRef}
+            type="button"
+            className={cn(
+              styles.railButton,
+              "focus-ring",
+              inspectorOpen && "bg-muted text-foreground",
+            )}
+            aria-expanded={inspectorOpen}
+            aria-label={inspectorOpen ? "收起侧栏" : "展开侧栏"}
+            title={inspectorOpen ? "收起侧栏" : "展开侧栏"}
+            onClick={() => setInspectorOpen((current) => !current)}
+          >
+            <SlidersHorizontal className="h-4 w-4" aria-hidden />
+          </button>
+
           <Button
             type="button"
             variant="outline"
+            size="sm"
             className="cursor-pointer"
             disabled={saveStatus === "saving" || submitting || readOnly}
             onClick={() => void handleSave()}
@@ -661,6 +735,7 @@ export function EditorPage() {
           </Button>
           <Button
             type="button"
+            size="sm"
             className="cursor-pointer"
             disabled={submitting || readOnly}
             data-editor-submit
@@ -672,186 +747,145 @@ export function EditorPage() {
       </header>
 
       <div className={cn(styles.workspace)}>
-        <CanvasFrame
-          /* `lg:h-full` replaces CanvasFrame's own `lg:h-[calc(100dvh-header)]`:
-             the height now has to subtract this page's action row as well, and it
-             is stated once, in `.workspace`. */
-          className="lg:h-full"
-          toolbarLabel="编辑器工具"
-          inspectorLabel="大纲与设置"
-          inspectorOpen={inspectorOpen}
-          overlayInspector
-          toolbar={
-            <>
-              <Link
-                to="/studio"
-                className={cn(styles.railButton, "focus-ring")}
-                aria-label="返回创作中心"
-                title="返回创作中心"
-              >
-                <ArrowLeft className="h-4 w-4" aria-hidden />
-              </Link>
-              <button
-                type="button"
-                className={cn(
-                  styles.railButton,
-                  "focus-ring",
-                  previewEnabled && "bg-muted text-foreground",
-                )}
-                aria-pressed={previewEnabled}
-                aria-label={previewEnabled ? "关闭预览" : "预览"}
-                title={previewEnabled ? "关闭预览" : "预览"}
-                onClick={() => setPreviewEnabled((current) => !current)}
-              >
-                <Eye className="h-4 w-4" aria-hidden />
-              </button>
-              {/* Below `lg` the inspector track is collapsed by CanvasFrame; the
-                  page owns that state, so the tool track owns the way in.
-                  Deliberately NOT named 「发布设置」: `scope guards` in the suite
-                  asserts that no control whose name matches /发布/ exists, because
-                  the backend has no creator-facing publish endpoint. This button
-                  toggles a track, it does not publish anything. */}
-              <button
-                ref={inspectorToggleRef}
-                type="button"
-                className={cn(styles.railButton, styles.inspectorToggle, "focus-ring")}
-                aria-expanded={inspectorOpen}
-                aria-label={inspectorOpen ? "收起检视栏" : "展开检视栏"}
-                title={inspectorOpen ? "收起检视栏" : "展开检视栏"}
-                onClick={() => setInspectorOpen((current) => !current)}
-              >
-                <SlidersHorizontal className="h-4 w-4" aria-hidden />
-              </button>
-            </>
-          }
-          inspector={
-            <>
-              <div className={styles.inspectorCloseBar}>
-                <p className={styles.inspectorCloseTitle}>大纲与设置</p>
+        <div className={cn(styles.main)}>
+          <h1 className="sr-only">{title.trim() || "编辑文章"}</h1>
+
+          {readOnly ? (
+            <p className={cn(styles.lifecycleNotice)} data-editor-lifecycle="IN_REVIEW">
+              已提交审核，等待审核处理。审核期间文章不可编辑。
+              {submissionId ? `（审核单号 ${submissionId}）` : ""}
+            </p>
+          ) : null}
+
+          {lifecycle === "PUBLISHED" ? (
+            <p
+              className={cn(styles.lifecycleNotice, styles.lifecycleNoticePublished)}
+              data-editor-lifecycle="PUBLISHED"
+            >
+              <strong>此文章已有公开版本。</strong>
+              当前修改只会保存到草稿，不会立即影响公开内容；完成修改后需要重新提交审核。
+            </p>
+          ) : null}
+
+          {statusUnavailable ? (
+            <p className={cn(styles.statusNotice)} data-editor-status-unknown>
+              未能获取文章状态，暂不显示发布状态提示。编辑与保存不受影响。
+            </p>
+          ) : null}
+
+          {saveError ? (
+            <p className={cn(styles.uploadAlert)} role="alert" data-editor-save-error>
+              {saveError}
+            </p>
+          ) : null}
+
+          {submitError ? (
+            <p className={cn(styles.uploadAlert)} role="alert" data-editor-submit-error>
+              {submitError}
+            </p>
+          ) : null}
+
+          {uploadError ? (
+            <p className={cn(styles.uploadAlert)} role="alert">
+              {uploadError}
+            </p>
+          ) : null}
+
+          <div className={cn(styles.canvas)}>
+            <ArticleEditorBody
+              articleId={uploadArticleId}
+              bodyMode={bodyMode}
+              title={title}
+              value={body}
+              readOnly={readOnly}
+              previewEnabled={previewEnabled}
+              onTitleChange={handleTitleChange}
+              onChange={handleBodyChange}
+              onModeChange={handleModeChange}
+              onControllerChange={(controller) => {
+                bodyControllerRef.current = controller;
+              }}
+              onUploadError={setUploadError}
+              onRichTextSettle={handleRichTextSettle}
+            />
+          </div>
+        </div>
+
+        {inspectorOpen ? (
+          <aside className={cn(styles.inspector)} aria-label="大纲与设置">
+            <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-3">
+              <div className="inline-flex rounded-pill border border-border bg-surface-sunken/70 p-0.5">
                 <button
-                  ref={inspectorCloseRef}
                   type="button"
-                  className={cn(styles.railButton, "focus-ring")}
-                  aria-label="收起检视栏"
-                  onClick={() => {
-                    setInspectorOpen(false);
-                    inspectorToggleRef.current?.focus({ preventScroll: true });
-                  }}
+                  onClick={() => setInspectorTab("settings")}
+                  className={cn(
+                    "focus-ring rounded-pill px-3 py-1 text-caption font-medium transition-colors",
+                    inspectorTab === "settings"
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
                 >
-                  <X className="h-4 w-4" aria-hidden />
+                  文章设置
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInspectorTab("outline")}
+                  className={cn(
+                    "focus-ring rounded-pill px-3 py-1 text-caption font-medium transition-colors",
+                    inspectorTab === "outline"
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  目录大纲
                 </button>
               </div>
-              <ArticleEditorOutline
-                items={outline}
-                activeIndex={activeOutline}
-                onSelect={(item, index) => {
-                  setActiveOutline(index);
-                  scrollToOutlineItem(item.lineIndex);
+              <button
+                ref={inspectorCloseRef}
+                type="button"
+                className={cn(styles.railButton, "focus-ring")}
+                aria-label="收起侧栏"
+                onClick={() => {
+                  setInspectorOpen(false);
+                  inspectorToggleRef.current?.focus({ preventScroll: true });
                 }}
-              />
-
-              <ArticleEditorSettings
-                topics={topics}
-                topicIds={topicIds}
-                visibility={visibility}
-                coverUrl={coverUrl}
-                articleId={uploadArticleId}
-                readOnly={readOnly}
-                onToggleTopic={handleToggleTopic}
-                onVisibilityChange={handleVisibilityChange}
-                onCoverUrlChange={handleCoverUrlChange}
-                onCoverUploadError={setUploadError}
-              />
-            </>
-          }
-        >
-          {/* Canvas track. The scroll container is CanvasFrame's middle track, so
-              this element only supplies the canvas gutters. It is a `<div>`, not a
-              `<main>`: the shell already owns the page's `<main id="main">`
-              (AppLayout.tsx:548) and the old nested `<main>` was invalid markup. */}
-          <div className={cn(styles.main)}>
-            {/*
-             * A §7 (B-class shell): no shell chrome renders a heading for this
-             * surface, so the page owns exactly ONE h1. The visible title lives in
-             * the action row above; this is its accessible copy, with a neutral
-             * fallback for a brand-new draft.
-             */}
-            <h1 className="sr-only">{title.trim() || "编辑文章"}</h1>
-
-            {readOnly ? (
-              <p className={cn(styles.lifecycleNotice)} data-editor-lifecycle="IN_REVIEW">
-                已提交审核，等待审核处理。审核期间文章不可编辑。
-                {submissionId ? `（审核单号 ${submissionId}）` : ""}
-              </p>
-            ) : null}
-
-            {/*
-             * PUBLISHED (Phase 1.6). The public article already exists as a frozen
-             * PublishedRevision; what the user edits now is a NEW draft. The wording
-             * must never suggest that saving updates the public article, that changes
-             * sync immediately, or that the creator can publish directly — because the
-             * backend does none of those (public reads serve the PublishedRevision, and
-             * publishing requires a fresh submit + admin approval).
-             */}
-            {lifecycle === "PUBLISHED" ? (
-              <p
-                className={cn(styles.lifecycleNotice, styles.lifecycleNoticePublished)}
-                data-editor-lifecycle="PUBLISHED"
               >
-                <strong>此文章已有公开版本。</strong>
-                当前修改只会保存到草稿，不会立即影响公开内容；完成修改后需要重新提交审核。
-              </p>
-            ) : null}
-
-            {/*
-             * Status unknown. Shown INSTEAD of a lifecycle claim, never alongside one:
-             * we do not guess whether the article is published.
-             */}
-            {statusUnavailable ? (
-              <p className={cn(styles.statusNotice)} data-editor-status-unknown>
-                未能获取文章状态，暂不显示发布状态提示。编辑与保存不受影响。
-              </p>
-            ) : null}
-
-            {saveError ? (
-              <p className={cn(styles.uploadAlert)} role="alert" data-editor-save-error>
-                {saveError}
-              </p>
-            ) : null}
-
-            {submitError ? (
-              <p className={cn(styles.uploadAlert)} role="alert" data-editor-submit-error>
-                {submitError}
-              </p>
-            ) : null}
-
-            {uploadError ? (
-              <p className={cn(styles.uploadAlert)} role="alert">
-                {uploadError}
-              </p>
-            ) : null}
-
-            <div className={cn(styles.canvas)}>
-              <ArticleEditorBody
-                bodyMode={bodyMode}
-                title={title}
-                summary={summary}
-                value={body}
-                readOnly={readOnly}
-                previewEnabled={previewEnabled}
-                onTitleChange={handleTitleChange}
-                onSummaryChange={handleSummaryChange}
-                onChange={handleBodyChange}
-                onModeChange={handleModeChange}
-                onControllerChange={(controller) => {
-                  bodyControllerRef.current = controller;
-                }}
-                onUploadError={setUploadError}
-                onRichTextSettle={handleRichTextSettle}
-              />
+                <X className="h-4 w-4" aria-hidden />
+              </button>
             </div>
-          </div>
-        </CanvasFrame>
+
+            <div className="pt-3">
+              {inspectorTab === "settings" ? (
+                <ArticleEditorSettings
+                  topics={topics}
+                  topicIds={topicIds}
+                  categories={categories}
+                  categoryId={categoryId}
+                  summary={summary}
+                  visibility={visibility}
+                  coverUrl={coverUrl}
+                  articleId={uploadArticleId}
+                  readOnly={readOnly}
+                  onToggleTopic={handleToggleTopic}
+                  onCategoryChange={handleCategoryChange}
+                  onSummaryChange={handleSummaryChange}
+                  onVisibilityChange={handleVisibilityChange}
+                  onCoverUrlChange={handleCoverUrlChange}
+                  onCoverUploadError={setUploadError}
+                />
+              ) : (
+                <ArticleEditorOutline
+                  items={outline}
+                  activeIndex={activeOutline}
+                  onSelect={(item, index) => {
+                    setActiveOutline(index);
+                    scrollToOutlineItem(item.lineIndex);
+                  }}
+                />
+              )}
+            </div>
+          </aside>
+        ) : null}
       </div>
 
       <EditorSubmitConfirm

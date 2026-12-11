@@ -52,11 +52,11 @@ describe("MyReportsPage", () => {
   });
 
   it("describes the subject in user language, never the raw enum", async () => {
-    mockedList.mockResolvedValue([report({ targetType: "MOMENT", targetTitle: "一条动态" })]);
+    mockedList.mockResolvedValue([report({ targetType: "MOMENT", targetTitle: "一条此刻" })]);
     renderPage();
     const list = await screen.findByLabelText("我的举报列表");
-    expect(list).toHaveTextContent("动态");
-    expect(list).toHaveTextContent("一条动态");
+    expect(list).toHaveTextContent("此刻");
+    expect(list).toHaveTextContent("一条此刻");
     // The raw enum must not leak into the UI.
     expect(list).not.toHaveTextContent("MOMENT");
   });

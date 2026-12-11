@@ -25,7 +25,13 @@ const DropdownMenuSubTrigger = React.forwardRef<
   <DropdownMenuPrimitive.SubTrigger
     ref={ref}
     className={cn(
-      "flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none focus:bg-accent data-[state=open]:bg-accent [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+      /*
+       * 2026-12-08: 鼠标与键盘同一套反馈 — Radix 用 data-highlighted 标记指针
+       * 悬停项，用 focus 标记键盘项；旧版只写了 focus:bg-accent，指针悬停几乎
+       * 没反馈，而 --accent 是近黑 #111827，展开子菜单时整行变黑底。现在两种
+       * 事件都落到 surface-sunken + ink 文字，与白底菜单同一语言。
+       */
+      "flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm text-foreground outline-none transition-colors data-[highlighted]:bg-surface-sunken data-[state=open]:bg-surface-sunken focus:bg-surface-sunken [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
       inset && "pl-8",
       className,
     )}
@@ -46,7 +52,8 @@ const DropdownMenuSubContent = React.forwardRef<
     className={cn(
       // `z-menu` (--z-menu: 40) — a submenu shares the menu layer; it is
       // portalled after the parent, so paint order still puts it on top.
-      "z-menu min-w-[8rem] overflow-hidden rounded-md border bg-popover p-1 text-popover-foreground shadow-lg data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 origin-[--radix-dropdown-menu-content-transform-origin]",
+      /* 子菜单与主菜单同材质：rounded-xl / p-1.5 / token 阴影。 */
+      "z-menu min-w-[8rem] overflow-hidden rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-floating data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 origin-[--radix-dropdown-menu-content-transform-origin]",
       className,
     )}
     {...props}

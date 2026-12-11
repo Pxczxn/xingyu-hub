@@ -35,13 +35,16 @@ export function ProfileMoments({
   loadMoreError?: string | null;
 }) {
   if (moments.length === 0) {
+    /* 与文章/系列空态同款：PageState 的视觉语言 + 一条能走的路。 */
     return (
-      <p
+      <div
         data-testid="profile-moments-empty"
-        className="rounded-card border border-border/70 bg-card p-6 text-center text-meta text-muted-foreground"
+        role="status"
+        className="flex flex-col items-center gap-2 rounded-card border border-border bg-card p-6 text-center"
       >
-        还没有公开动态。
-      </p>
+        <p className="text-meta text-foreground-soft">还没有公开此刻。</p>
+        <p className="text-caption text-foreground-soft">分享过的内容，会留在这里。</p>
+      </div>
     );
   }
 
@@ -58,7 +61,7 @@ export function ProfileMoments({
               to={`/moments/${moment.id}`}
               className="focus-ring block overflow-hidden rounded-card border border-border/70 bg-card p-4 transition-colors hover:bg-surface-sunken/30 sm:p-6"
             >
-              <span className="mb-2 flex flex-wrap items-center gap-x-2 text-meta text-muted-foreground">
+              <span className="mb-2 flex flex-wrap items-center gap-x-2 text-meta text-foreground-soft">
                 <time
                   dateTime={moment.createdAt}
                   title={formatDateTime(moment.createdAt) ?? undefined}
@@ -74,7 +77,7 @@ export function ProfileMoments({
               >
                 {moment.body}
               </p>
-              <span className="mt-3 flex flex-wrap items-center gap-4 border-t border-border/60 pt-2 text-meta text-muted-foreground">
+              <span className="mt-3 flex flex-wrap items-center gap-4 border-t border-border pt-2 text-meta text-foreground-soft">
                 <span
                   className="inline-flex items-center gap-1.5"
                   aria-label={`${moment.likeCount ?? 0} 次点赞`}
@@ -106,7 +109,7 @@ export function ProfileMoments({
       {onLoadMore ? (
         <div className="mt-4 flex justify-end">
           <Button variant="outline" disabled={loadingMore} onClick={onLoadMore}>
-            {loadingMore ? "正在加载…" : "加载更多动态"}
+            {loadingMore ? "正在加载…" : "加载更多此刻"}
           </Button>
         </div>
       ) : null}

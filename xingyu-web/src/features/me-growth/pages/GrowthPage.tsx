@@ -15,8 +15,10 @@ import {
   type ReadingHistoryItem,
 } from "@/api/reading-history/reading-history.api";
 import { ArchetypeFrame } from "@/components/layout";
+import { PageMasthead } from "@/components/shared/PageMasthead";
 import { contentHref } from "@/components/shared/ContentCard";
 import { buttonVariants } from "@/components/ui/button";
+import { formatRelativeTime } from "@/lib/relative-time";
 import { cn } from "@/lib/cn";
 import { badgeTitle, countEarned, sortForDisplay } from "../achievement-badges";
 import {
@@ -84,9 +86,15 @@ function isAuthError(err: unknown): boolean {
 
 function formatTime(value?: string): string {
   if (!value) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString("zh-CN");
+  return formatRelativeTime(value) ?? value;
+}
+
+function contentTypeLabel(type?: string | null): string {
+  const normalized = type?.toUpperCase();
+  if (normalized === "ARTICLE") return "文章";
+  if (normalized === "SERIES") return "星册";
+  if (normalized === "MOMENT") return "此刻";
+  return type ?? "";
 }
 
 export function GrowthPage() {
@@ -144,8 +152,15 @@ export function GrowthPage() {
   return (
     <ArchetypeFrame
       skeleton="SK3"
-      header="shell"
-      density="dense"
+      /*
+       * 2026-12-08：与同组其余页统一为 PageMasthead + compact。
+       * 此前首块是无标题的量化带 + sr-only h1，读者进页面看不到「这是哪」。
+       */
+      header="line"
+      density="compact"
+      headerSlot={
+        <PageMasthead title="成长记录" description="创作、阅读与互动留下的痕迹。" />
+      }
       rail={
         <GrowthRail
           badges={badges}
@@ -156,9 +171,6 @@ export function GrowthPage() {
       }
       railLabel="成长侧栏"
     >
-      {/* B 类壳：页内恰 1 个 h1，无视觉标题位（首块是量化带）时用 sr-only。 */}
-      <h1 className="sr-only">成长记录</h1>
-
       {sessionExpired ? (
         <p className="text-meta text-muted-foreground">
           部分数据因登录状态过期无法读取。
@@ -228,7 +240,7 @@ export function GrowthPage() {
                         ) : null}
                       </span>
                       <span className="mt-1 block text-caption">
-                        该入口在本站尚未开放，可到创作中心查看。
+                        该入口在本站尚未开放，可到星坊查看。
                       </span>
                     </div>
                   )}
@@ -313,7 +325,7 @@ export function GrowthPage() {
                   {item.title || item.id}
                 </Link>
                 <span className="hidden truncate text-caption text-muted-foreground sm:block">
-                  {item.objectType}
+                  {contentTypeLabel(item.objectType)}
                 </span>
                 <time className="shrink-0 text-caption tabular-nums text-muted-foreground">
                   {formatTime(item.updatedAt)}
@@ -326,10 +338,15 @@ export function GrowthPage() {
 
       {/* ---- 最近评论 ---- */}
       <section aria-label="最近评论" className="min-w-0">
-        <h2 className="flex items-center gap-2 border-b border-border/70 pb-2 text-h2 text-primary">
-          <MessageSquare className="h-4 w-4 text-muted-foreground" aria-hidden />
-          最近评论
-        </h2>
+        <div className="flex items-baseline justify-between gap-4 border-b border-border/70 pb-2">
+          <h2 className="flex items-center gap-2 text-h2 text-primary">
+            <MessageSquare className="h-4 w-4 text-muted-foreground" aria-hidden />
+            最近评论
+          </h2>
+          <Link to="/me/comments" className="focus-ring text-meta text-accent-strong hover:underline">
+            查看全部
+          </Link>
+        </div>
         {comments.kind === "loading" ? (
           <p className="mt-3 text-body text-muted-foreground">正在读取…</p>
         ) : comments.kind === "error" ? (
@@ -346,8 +363,15 @@ export function GrowthPage() {
                 className="border-b border-border/60 py-2.5 last:border-b-0"
               >
                 <p className="text-body text-foreground">{comment.body}</p>
-                <p className="mt-1 text-caption tabular-nums text-muted-foreground">
-                  {formatTime(comment.createdAt)}
+                <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-caption tabular-nums text-muted-foreground">
+                  <span>评论于</span>
+                  <Link
+                    to={contentHref({ id: comment.objectId, objectType: comment.objectType })}
+                    className="focus-ring text-accent-strong hover:underline"
+                  >
+                    {comment.objectTitle || comment.objectId}
+                  </Link>
+                  <span className="ml-auto">{formatTime(comment.createdAt)}</span>
                 </p>
               </li>
             ))}

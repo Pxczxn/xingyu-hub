@@ -33,8 +33,9 @@ import { buildLoginPath } from "@/features/auth/login-return-path";
  *  - 去掉 `border`/`bg-card`/`rounded-xl`，只留底部 `border-b border-border/60` 收口；
  *  - 名字改用 `font-display` 衬线，字号走 `text-h1`（与 `--text-display` 同为页面标题档）—— 和「欢迎来到星语」
  *    「探索」「后端工程入门」同一个标题家族；
- *  - 头像从灰底灰字改成淡金渐变 + 淡金描边环（与 CreatorCardItem 的圆形头像同款），
- *    它是身份锚点，不该是一块中性灰；
+ *  - 头像回退用 surface-sunken 底 + ink 字 + 细描边环（与 CreatorRow 同款），
+ *    它是身份锚点，不该是一块中性灰；2026-12-08 修掉了原先白字压近黑 20% 的
+ *    对比度缺陷（1.5:1 → 16:1）。
  *  - 计数（statsSlot）落在简介下方一行内联，不再占侧栏一列。
  *
  * 为什么不做面包屑：全站 `components/ui/breadcrumb.tsx` 零使用，只有系列详情页
@@ -131,7 +132,7 @@ export function ProfileHeader({
   const name = profile.displayName ?? profile.username;
 
   return (
-    <header className="border-b border-border/60 pb-6 sm:pb-7">
+    <header className="border-b border-border pb-6 sm:pb-7">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-5">
         {profile.avatar ? (
           <img
@@ -142,7 +143,13 @@ export function ProfileHeader({
         ) : (
           <span
             aria-hidden
-            className="grid h-20 w-20 shrink-0 place-items-center rounded-full bg-gradient-to-br from-accent/20 to-accent/10 text-[length:var(--type-h2)] font-semibold text-accent-foreground ring-2 ring-accent/10 sm:h-24 sm:w-24 sm:text-3xl"
+            /*
+             * 2026-12-08 可访问性修复：--accent 在 palette switch 后已是近黑
+             * #111827（不再是金色），白字压在 20% 近黑上只有约 1.5:1。改用
+             * surface-sunken 底 + ink 字（与 CreatorRow 的头像回退同款），
+             * 对比度回到 16:1 以上。上面的「淡金渐变」注释已过期。
+             */
+            className="grid h-20 w-20 shrink-0 place-items-center rounded-full bg-surface-sunken text-[length:var(--type-h2)] font-semibold text-primary ring-1 ring-accent/10 sm:h-24 sm:w-24 sm:text-3xl"
           >
             {name.slice(0, 1)}
           </span>
@@ -156,7 +163,7 @@ export function ProfileHeader({
               <h1 className="font-display text-h1 text-primary">
                 {name}
               </h1>
-              <p className="mt-1 text-meta text-muted-foreground">@{profile.username}</p>
+              <p className="mt-1 text-meta text-foreground-soft">@{profile.username}</p>
             </div>
 
             <div className="flex w-full shrink-0 flex-col items-start gap-2 sm:w-auto sm:pt-1">
@@ -164,7 +171,7 @@ export function ProfileHeader({
                 {profile.owner ? (
                   <span
                     data-testid="profile-owner-badge"
-                    className="inline-flex items-center gap-1.5 text-meta text-muted-foreground"
+                    className="inline-flex items-center gap-1.5 text-meta text-foreground-soft"
                   >
                     <Check aria-hidden className="h-3.5 w-3.5" strokeWidth={2} />
                     这是你的主页

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { ArrowRight, Compass } from "lucide-react";
 import type { ArticleDetail } from "@/api/articles/articles.types";
 import type { ContentSummary } from "@/api/common.types";
 import { seriesApi } from "@/api/series/series.api";
@@ -60,7 +61,13 @@ function chapterLabel(chapter: ChapterLink): string {
   return chapter.title?.trim() || `第 ${chapter.position} 章`;
 }
 
-export function ArticleContinueReading({ article }: { article: ArticleDetail }) {
+export function ArticleContinueReading({
+  article,
+  variant = "default",
+}: {
+  article: ArticleDetail;
+  variant?: "default" | "rail";
+}) {
   const seriesContext = article.seriesContexts?.[0] ?? null;
   const topicSlug = article.topicSlugs?.[0] ?? null;
   /* `null` = still resolving. The block renders nothing while it decides, so a
@@ -136,6 +143,95 @@ export function ArticleContinueReading({ article }: { article: ArticleDetail }) 
   const hasSeriesNav = Boolean(series && (series.prev || series.next));
   const hasRelated = state.related.length > 0;
 
+  if (variant === "rail") {
+    return (
+      <section aria-labelledby="article-continue-heading-rail">
+        <h2
+          id="article-continue-heading-rail"
+          className="flex items-center gap-1.5 text-caption font-medium tracking-[0.06em] text-muted-foreground"
+        >
+          <Compass className="h-3.5 w-3.5 text-accent-strong" aria-hidden />
+          <span>继续阅读</span>
+        </h2>
+
+        {hasSeriesNav && series ? (
+          <div className="mt-2.5">
+            <Link
+              to={`/series/${encodeURIComponent(series.id)}`}
+              className="focus-ring block truncate rounded-sm text-caption font-medium text-muted-foreground transition-colors hover:text-accent-strong"
+            >
+              {series.title}
+            </Link>
+            <ul className="mt-1.5 divide-y divide-border/50">
+              {series.prev ? (
+                <li className="py-2">
+                  <Link
+                    to={`/series/${encodeURIComponent(series.id)}/read?chapter=${encodeURIComponent(series.prev.articleId)}`}
+                    className="group focus-ring flex items-center justify-between gap-2 rounded-sm"
+                  >
+                    <span className="min-w-0">
+                      <span className="block text-[11px] text-muted-foreground">上一章</span>
+                      <span className="line-clamp-2 text-meta font-medium text-foreground-soft transition-colors group-hover:text-accent-strong">
+                        {chapterLabel(series.prev)}
+                      </span>
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-accent-strong" aria-hidden />
+                  </Link>
+                </li>
+              ) : null}
+              {series.next ? (
+                <li className="py-2">
+                  <Link
+                    to={`/series/${encodeURIComponent(series.id)}/read?chapter=${encodeURIComponent(series.next.articleId)}`}
+                    className="group focus-ring flex items-center justify-between gap-2 rounded-sm"
+                  >
+                    <span className="min-w-0">
+                      <span className="block text-[11px] text-muted-foreground">下一章</span>
+                      <span className="line-clamp-2 text-meta font-medium text-foreground-soft transition-colors group-hover:text-accent-strong">
+                        {chapterLabel(series.next)}
+                      </span>
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-accent-strong" aria-hidden />
+                  </Link>
+                </li>
+              ) : null}
+            </ul>
+          </div>
+        ) : null}
+
+        {hasRelated ? (
+          <ul className="mt-2 divide-y divide-border/50">
+            {state.related.map((item) => (
+              <li key={item.id} className="py-2 first:pt-1 last:pb-0">
+                <Link
+                  to={contentHref(item)}
+                  className="group focus-ring flex items-center justify-between gap-2 rounded-sm"
+                >
+                  <span className="line-clamp-2 text-meta font-medium text-foreground-soft transition-colors group-hover:text-accent-strong">
+                    {item.title}
+                  </span>
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-accent-strong" aria-hidden />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+
+        {!hasSeriesNav && !hasRelated ? (
+          <p className="mt-2.5 text-caption text-muted-foreground">
+            这篇之后，
+            <Link
+              to="/discover"
+              className="focus-ring rounded-sm font-medium text-accent-strong hover:underline"
+            >
+              去探索更多内容
+            </Link>
+          </p>
+        ) : null}
+      </section>
+    );
+  }
+
   return (
     <section aria-labelledby="article-continue-heading" className="flex flex-col gap-4">
       <h2 id="article-continue-heading" className="eyebrow">
@@ -150,7 +246,7 @@ export function ArticleContinueReading({ article }: { article: ArticleDetail }) 
       {hasSeriesNav && series ? (
         <div>
           <p className="text-meta text-muted-foreground">
-            本系列
+            本星册
             <Link
               to={`/series/${encodeURIComponent(series.id)}`}
               className="focus-ring ml-1.5 rounded-sm font-medium text-foreground transition-colors hover:text-accent-strong"

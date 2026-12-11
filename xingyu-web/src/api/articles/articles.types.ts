@@ -75,6 +75,7 @@ export type ArticleDraftSavePayload = {
   body: string;
   bodyMode: "MARKDOWN" | "RICH_TEXT";
   visibility: ArticleVisibility;
+  categoryId?: string | null;
   topicIds: string[];
   /** Optimistic-lock token from the last load/save. Backend sets expected + 1. */
   lockVersion: number;

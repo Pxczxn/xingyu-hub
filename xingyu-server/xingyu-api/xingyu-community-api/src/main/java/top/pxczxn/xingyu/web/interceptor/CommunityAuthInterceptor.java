@@ -110,6 +110,7 @@ public class CommunityAuthInterceptor implements HandlerInterceptor {
                 // 话题公开读取（列表/详情/内容聚合/创作者）。following 字段 viewer-dependent，
                 // 必须在有 token 时带上身份；游客照常放行（following=null）。
                 || uri.startsWith("/api/v1/topics")
+                || uri.startsWith("/api/v1/creators")
                 || uri.startsWith("/api/v1/series")
                 || uri.startsWith("/api/v1/galaxies")
                 || uri.startsWith("/api/v1/collaboration/invites/resolve");

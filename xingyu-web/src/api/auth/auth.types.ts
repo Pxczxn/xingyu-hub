@@ -8,6 +8,12 @@ export type MeAccount = {
   emailVerified: boolean;
   mustChangePassword?: boolean;
   username?: string;
+  /** SETTINGS_CANCEL / LOGIN_CANCEL / APPLY_ONLY；未停用为 undefined */
+  deactivationPhase?: string | null;
+  /** 管理员停用已发验证码、账号仍可用 */
+  deactivationCodePending?: boolean;
+  deactivationCooldownUntil?: string | null;
+  deactivationAbandonCount?: number;
 };
 
 export type LoginPayload = {
@@ -90,10 +96,19 @@ export type VerifyEmailResult = {
   status: "VERIFIED" | "EMAIL_CHANGED" | string;
   email?: string;
 };
+/**
+ * `POST /api/v1/auth/email/change/report` 的返回（2026-11-28）。
+ *
+ * 报告「非本人发起的换绑」后，后端冻结 pending 申请并撤销全部会话，但不改邮箱。
+ * FROZEN 是唯一成功状态；重复点击/过期 token 走 EMAIL_TOKEN_INVALID 错误分支。
+ */
+export type ReportEmailChangeResult = { status: "FROZEN" | string };
+export type ConfirmAccountDeactivationResult = { status: "DEACTIVATED" | string };
 export type ResendEmailResult = { acknowledged: boolean; mailPending: boolean };
 export type PasswordRecoveryResult = {
   acknowledged: boolean;
   mailPending?: boolean;
   devResetLink?: string;
+  devResetCode?: string;
 };
 export type SmsRegisterResult = { acknowledged: boolean; smsPending?: boolean };

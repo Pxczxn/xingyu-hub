@@ -9,6 +9,7 @@ import { PageMasthead } from "@/components/shared/PageMasthead";
 import { PageState } from "@/components/shared/PageState";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
+import { formatRelativeTime } from "@/lib/relative-time";
 
 /*
  * My comments (Phase 2J-1) — what the session user has said.
@@ -62,9 +63,15 @@ function isAuthError(err: unknown): boolean {
 }
 
 function formatTime(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString("zh-CN");
+  return formatRelativeTime(value) ?? value;
+}
+
+function contentTypeLabel(type?: string | null): string {
+  const normalized = type?.toUpperCase();
+  if (normalized === "ARTICLE") return "文章";
+  if (normalized === "SERIES") return "星册";
+  if (normalized === "MOMENT") return "此刻";
+  return type ?? "";
 }
 
 export function MyCommentsPage() {
@@ -182,7 +189,7 @@ export function MyCommentsPage() {
                   >
                     {comment.objectTitle || comment.objectId}
                   </Link>
-                  <span>（{comment.objectType}）</span>
+                  <span>（{contentTypeLabel(comment.objectType)}）</span>
                   <time
                     dateTime={comment.createdAt}
                     className="ml-auto shrink-0 tabular-nums text-muted-foreground"

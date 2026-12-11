@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, apiRequest } from "@/api/client";
+import { accountApi } from "@/api/account/account.api";
 import { authApi } from "@/api/auth/auth.api";
 import { getStoredToken, setStoredToken, TOKEN_KEY } from "@/lib/storage";
 
@@ -137,6 +138,23 @@ describe("api client", () => {
     // The credential rejection must not touch the session the browser already had.
     expect(getStoredToken()).toBe("tab-a-session");
     expect(localStorage.getItem(TOKEN_KEY)).toBe("tab-a-session");
+  });
+
+  it("keeps the session when re-authenticate is rejected with 401", async () => {
+    setStoredToken("signed-in-session");
+    fetchMock.mockImplementation(async () =>
+      jsonResponse(
+        {
+          status: 401,
+          code: "AUTH_INVALID_CREDENTIALS",
+          detail: "邮箱或密码错误",
+        },
+        { status: 401 },
+      ),
+    );
+
+    await expect(accountApi.reAuthenticate("wrong")).rejects.toThrow(ApiError);
+    expect(getStoredToken()).toBe("signed-in-session");
   });
 
   it("does not clear a newer token when a stale request returns 401", async () => {
