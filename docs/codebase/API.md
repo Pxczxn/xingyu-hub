@@ -113,7 +113,7 @@
 | `POST /api/v1/app/auth/sms-code` | AppAuthController | 旧短信验证码入口仍有实现；不代表 App 登录链路可用 |
 | `GET/PUT /api/v1/app/auth/profile`、`POST /api/v1/app/auth/password`、`POST /api/v1/app/auth/upload-avatar` | AppAuthController | 旧 App 资料/密码/头像接口返回停用错误 |
 | `POST /api/v1/app/auth/logout` | AppAuthController | 仍调用管理端 Sa-Token logout，不等同社区 session logout |
-| `/api/v1/**` 下的 bootstrap 运维命令 | BootstrapMain | 由启动类识别命令后转交 CLI，不等同 Web API |
+| 命令行参数（非 HTTP 路径） | BootstrapMain | 启动类识别特定业务命令后转交 CLI；必须按命令要求显式指定 profile，不注册为 Web API |
 
 uni-app 当前仍调用上述旧 App 接口；页面迁移状态见 [uni-app 交付状态审计](../audit/2026-12-11-uniapp-delivery-audit.md)。
 
