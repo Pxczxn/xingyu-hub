@@ -44,7 +44,7 @@
 
 历史统计窗口（2026-07-23 至 2026-10-21；不是截至 2026-12-11 的近 90 天）分支 `pxczxn` 共 166 次提交，改动集中在用户端。高变动前列：旧目录 `xingyu-web-next/src/router/routes.tsx` 35 次、`xingyu-web-next/src/layouts/AppLayout.tsx` 24 次（这两个路径当前已不存在，是历史改名前的记录）；当前文件里 [DiscoverPage](../../xingyu-web/src/features/discover/pages/DiscoverPage.tsx) 14、[HomePage](../../xingyu-web/src/features/home/pages/HomePage.tsx) 13、home.test 11、[AppLayout](../../xingyu-web/src/layouts/AppLayout.tsx) 10、HomeFeedItem 10、SearchDocumentMapper 9、[PublicSeriesListPage](../../xingyu-web/src/features/series/pages/PublicSeriesListPage.tsx) 8、[PublicSeriesDetailPage](../../xingyu-web/src/features/series/pages/PublicSeriesDetailPage.tsx) 8。含义是：首页/发现/系列三条阅读主线与搜索语义是当前最热的改动区，改动前先读同目录测试。
 
-当前 [routes](../../xingyu-web/src/router/routes.tsx)、[EditorPage](../../xingyu-web/src/features/studio/pages/EditorPage.tsx)、[CommunityAccountService](../../xingyu-server/xingyu-core/xingyu-community/src/main/java/top/pxczxn/xingyu/community/service/CommunityAccountService.java) 有较长实现；长度/变动不是缺陷本身。安全策略：先锁定状态与权限契约，以定向测试支持最小改动，不根据行数机械拆分。扫描共列出 8 条生产 TODO 命中，跨配置凭据和第三方适配；它不是完整缺陷数量，也不包含隐藏/未扫描文件。
+当前 [routes](../../xingyu-web/src/router/routes.tsx)、[EditorPage](../../xingyu-web/src/features/studio/pages/EditorPage.tsx)、[CommunityAccountService](../../xingyu-server/xingyu-core/xingyu-community/src/main/java/top/pxczxn/xingyu/community/service/CommunityAccountService.java) 有较长实现；长度/变动不是缺陷本身。安全策略：先锁定状态与权限契约，以定向测试支持最小改动，不根据行数机械拆分。2026-10-21 的扫描记录列出 8 条生产 TODO 命中，跨配置凭据和第三方适配；这是历史扫描数量，不是 2026-12-11 的完整 TODO 计数，也不包含隐藏/未扫描文件。
 
 ## 6. 未决策与待验证项
 
