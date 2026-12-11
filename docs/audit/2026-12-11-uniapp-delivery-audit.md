@@ -70,8 +70,8 @@ Authorization: <token>
 
 `utils/api.js` 当前大量请求管理端旧路径：
 
-- 私聊：`/api/v1/admin/sys/chat/**)
-- 群聊：`/api/v1/admin/chat/group/**)
+- 私聊：`/api/v1/admin/sys/chat/**`
+- 群聊：`/api/v1/admin/chat/group/**`
 - 文件：`/api/v1/admin/sys/file/upload`
 - 通知：`/api/v1/admin/sys/notice/my`
 
@@ -130,7 +130,7 @@ uni-app 当前连接 `/ws/message?token=...`，不是当前社区消息通道 `/
 | URL 校验 | mp-weixin `urlCheck: false` | 开发配置，正式发布前需按平台要求配置合法域名并启用校验 |
 | package scripts | 未声明 scripts | 不能通过 npm run dev/build/test 启动；需 HBuilderX/uni-app CLI 工具链 |
 | 自动化测试 | 无专属 CI workflow、无可引用的完整测试结果 | 未建立稳定的自动化交付门禁 |
-| 全局标题/主题 | `pages.json` 标题仍为“ Mars办公 ”，使用微信绿与灰底 | 存在旧项目品牌残留，需视觉统一 |
+| 全局标题/主题 | `pages.json` 标题仍为“Mars办公”，使用微信绿与灰底 | 存在旧项目品牌残留，需视觉统一 |
 | 平台权限 | manifest 声明多项 Android 权限、微信 userLocation/chooseAddress 信息 | 发行前需按实际功能核对最小权限与隐私合规 |
 
 ## 9. 当前交付状态
