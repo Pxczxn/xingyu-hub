@@ -74,7 +74,7 @@ React EditorPage
 - 社区 API：[CommunityArticleController.java](../../xingyu-server/xingyu-api/xingyu-community-api/src/main/java/top/pxczxn/xingyu/web/controller/CommunityArticleController.java)。
 - 领域服务：[ArticleService.java](../../xingyu-server/xingyu-core/xingyu-community/src/main/java/top/pxczxn/xingyu/community/service/ArticleService.java)。
 
-新建文章时，业务记录与工作草稿分开保存。草稿保存会校验作者归属，并使用文章 ID 与 `lock_version` 作为条件更新依据；更新行数为 0 时按并发冲突处理。更新语义按请求提供的字段执行，显式 null 与字段缺省需要区分。
+新建文章时，业务记录与工作草稿分开保存。草稿保存会校验当前用户是否为文章所有者，或是否具有该文章的协作编辑访问记录，并使用文章 ID 与 `lock_version` 作为条件更新依据；更新行数为 0 时按并发冲突处理。更新语义按请求提供的字段执行，显式 null 与字段缺省需要区分。
 
 ### 4.2 送审与版本冻结
 
