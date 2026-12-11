@@ -101,7 +101,8 @@ tokens.css 的色值注释记录了对比度测量：
 - 移动导航：使用 Radix Sheet，处理焦点、Esc、遮罩关闭、滚动锁和焦点返回。
 - 创作按钮：sm 起显示。
 - 根字号断点：1440px / 1800px。
-- Tailwind 3 默认响应式断点：sm 640、md 768、lg 1024、xl 1280、2xl 1536。当前 tailwind.config.ts 未覆盖默认 screens。\n- 1440px / 1800px 是 tokens.css 的根字号分档，不是 Tailwind 的 xl / 2xl 断点。
+- Tailwind 3 默认响应式断点：sm 640、md 768、lg 1024、xl 1280、2xl 1536。当前 `tailwind.config.ts` 未覆盖默认 `screens`。
+- 1440px / 1800px 是 `tokens.css` 的根字号分档，不是 Tailwind 的 `xl` / `2xl` 断点。
 
 ### 4.3 Density 体系
 
