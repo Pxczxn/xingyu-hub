@@ -20,8 +20,6 @@
 
 ## 开发环境
 
-以下版本要求来自当前工程配置；实际安装版本应以本机环境为准。
-
 | 工程 | 环境要求 / 依赖 |
 |---|---|
 | 服务端 | JDK 21、Maven；MySQL、Redis |
@@ -33,25 +31,20 @@
 
 ## 本地启动
 
-### 1. 服务端
+### 服务端
 
 在 `xingyu-server/` 目录执行：
 
 ```bash
 mvn -pl xingyu-starter -am clean package
-```
-
-构建成功后，运行启动模块生成的可执行 JAR（具体文件名以 `xingyu-starter/target/` 实际产物为准）：
-
-```bash
 java -jar xingyu-starter/target/xingyu-starter-1.0.0.jar
 ```
 
 开发 profile 默认端口为 `7779`。启动前需准备 MySQL、Redis，并按 `application-dev.yml` 的配置机制提供数据库凭据。仓库中的 `scripts/local-db.properties.example` 是本地配置示例；复制为被 Git 忽略的本地配置后再填写真实值。
 
-数据库 schema 自动迁移在当前配置中默认关闭。请先阅读 [SQL 目录说明](./sql/README.md)，确认目标数据库、迁移基线和脚本适用条件后再执行迁移；不要把迁移脚本直接用于不明状态的生产库。
+数据库 schema 自动迁移在当前配置中默认关闭。请先阅读 [SQL 迁移说明](./sql/README.md)，确认目标数据库、迁移基线和脚本适用条件后再执行迁移；不要把迁移脚本直接用于不明状态的生产库。
 
-### 2. 用户端 Web
+### 用户端 Web
 
 在 `xingyu-web/` 目录执行：
 
@@ -60,19 +53,18 @@ npm ci
 npm run dev
 ```
 
-Vite 开发服务器默认端口为 `7777`，并将 `/api/v1` 与 `/ws` 代理到本地服务端 `127.0.0.1:7779`。
-
-常用验证命令：
+Vite 默认端口为 `7777`，并将 `/api/v1` 与 `/ws` 代理到本地服务端 `127.0.0.1:7779`。常用验证命令：
 
 ```bash
 npm run typecheck
 npm run lint
+npm run format:check
 npm test
 npm run build
 npm run check:bundle
 ```
 
-### 3. 管理端
+### 管理端 Admin
 
 在 `xingyu-admin/` 目录执行：
 
@@ -81,9 +73,7 @@ npm ci
 npm run dev
 ```
 
-Vite 开发服务器默认端口为 `7778`。管理端构建基础路径配置为 `/pxczxn-admin/`，开发代理将 API、Druid 路径和 WebSocket 转发到本地服务端。
-
-常用验证命令：
+Vite 默认端口为 `7778`，构建基础路径为 `/pxczxn-admin/`。常用验证命令：
 
 ```bash
 npm run type-check
@@ -91,13 +81,11 @@ npm run test:audit
 npm run build
 ```
 
-注意：管理端 `build` 脚本本身不等于类型检查；需要时单独运行 `type-check`。
+管理端 `build` 脚本本身不等于类型检查；需要时单独运行 `type-check`。
 
-### 4. uni-app
+### uni-app
 
-使用 HBuilderX 打开 `xingyu-uniapp/` 工程，根据目标平台运行或发行。页面注册和 tabBar 配置见 [pages.json](./xingyu-uniapp/pages.json)，应用及平台配置见 [manifest.json](./xingyu-uniapp/manifest.json)。
-
-该工程当前没有在 `package.json` 中声明标准 `dev`、`build` 等 npm scripts，不要照搬 Web/Admin 的 npm 启动方式。
+使用 HBuilderX 打开 `xingyu-uniapp/` 工程，根据目标平台运行或发行。页面注册见 [pages.json](./xingyu-uniapp/pages.json)，平台配置见 [manifest.json](./xingyu-uniapp/manifest.json)。该工程当前没有标准 npm scripts，不要照搬 Web/Admin 的 npm 启动方式。
 
 ## 文档导航
 
@@ -106,10 +94,12 @@ npm run build
 | [项目结构](./docs/codebase/STRUCTURE.md) | 仓库目录、工程入口、后端模块边界与阅读路线 |
 | [技术栈](./docs/codebase/STACK.md) | 运行时、框架、主要依赖、开发工具链和命令 |
 | [系统架构](./docs/codebase/ARCHITECTURE.md) | 模块化单体结构、核心业务链路、关键设计约束 |
-| [集成说明](./docs/codebase/INTEGRATIONS.md) | 外部基础设施、认证与系统集成 |
-| [测试说明](./docs/codebase/TESTING.md) | 各工程测试入口及历史验证记录 |
+| [API 总览](./docs/codebase/API.md) | 管理端/社区端 Controller 路由族和认证边界 |
+| [集成说明](./docs/codebase/INTEGRATIONS.md) | 外部基础设施、认证、存储和消息集成 |
+| [测试说明](./docs/codebase/TESTING.md) | 当前 CI 配置、测试入口和历史验证记录 |
 | [风险与待办](./docs/codebase/CONCERNS.md) | 已知风险、限制与后续关注事项 |
-| [数据库迁移](./sql/README.md) | 迁移脚本规则、执行约束和数据库说明 |
+| [数据库迁移](./sql/README.md) | 迁移版本、执行约束和数据库维护脚本 |
+| [数据库数据字典](./sql/DATA-DICTIONARY.md) | 表级业务用途、关键关联和版本索引 |
 
 ## 重要边界
 
@@ -117,7 +107,7 @@ npm run build
 - uni-app 当前定位与 Web 用户端不同，不能据其页面数量推断 Web 功能覆盖率。
 - 服务端后台任务随主应用进程运行；Maven 模块是代码组织边界，不代表独立部署单元。
 - 开发端口、代理和 profile 默认值来自仓库配置；生产域名、反向代理、进程管理、证书和真实运行状态必须以部署环境为准。
-- 仓库中的测试记录可能是某次历史执行结果。除非明确标注本次执行，不应把历史通过记录理解为当前分支刚刚完成的测试。
+- 测试记录可能是某次历史执行结果。除非明确标注本次执行，不应把历史通过记录理解为当前分支刚刚完成的测试。
 
 ## 版本与维护
 
