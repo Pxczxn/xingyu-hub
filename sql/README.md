@@ -11,7 +11,7 @@
 | `V002__*.sql` – `V074__*.sql` | 按版本递增的结构、索引、数据修复和种子变更 |
 | `rollback/` | 部分迁移的回滚 SQL 模板；不自动执行，也不保证所有迁移都有对应回滚 |
 | `rebuild.ps1` | Windows 开发库重建脚本，固定目标为 `xingyu_hub`，会 DROP 后重建 |
-| `rebuild-test-db.sh` / `rebuild-test-db.ps1` | 测试库重建脚本，固定目标为 `xingyu_hub_test`，同时清理显式指定的测试 Redis DB |
+| `rebuild-test-db.sh` / `rebuild-test-db.ps1` | 测试库重建脚本，固定目标为 `xingyu_hub_test`，并清理显式指定的测试 Redis DB |
 | `cleanup_test_data.sql` | 测试数据清理辅助 SQL |
 | `readonly-perf-diagnostics.sql` | 只读性能诊断 SQL |
 | `seed_*.sql`、`generate_*.py` | 开发/测试数据生成与种子辅助资料，不属于版本迁移序列 |
@@ -73,7 +73,7 @@ cd sql
 
 ### 2.3 测试库重建（破坏性，固定目标）
 
-`rebuild-test-db.sh` / `rebuild-test-db.ps1` 固定目标为 `xingyu_hub_test`，不允许改成开发库或其他数据库。当前脚本还要求显式指定测试 Redis DB，编号必须位于 9–15；重建前会确认 Redis 连接与目标 DB，再清理该 DB，随后 DROP/CREATE 测试 MySQL 数据库并应用迁移。
+`rebuild-test-db.sh` / `rebuild-test-db.ps1` 固定目标为 `xingyu_hub_test`，不允许改成开发库或其他数据库。当前脚本还要求显式指定 `TEST_REDIS_DB`，编号必须位于 9–15；重建前会确认 Redis 连接与目标 DB，再清理该 DB，随后 DROP/CREATE 测试 MySQL 数据库并应用迁移。
 
 示例：
 
@@ -84,6 +84,8 @@ TEST_REDIS_DB=9 \
 ```
 
 测试运行账号与执行 DROP/CREATE 的管理员账号应分离。脚本会从被 Git 忽略的 `scripts/local-test-db.env` 补充本地变量，但不会覆盖调用进程中已经设置的环境变量。执行前应确认 MySQL/Redis 主机、端口和目标 Redis DB；脚本虽然固定数据库名，仍可能清理目标 Redis DB 的全部 key。
+
+**当前需要注意的配置不一致：** `application-test.yml` 将测试应用连接到 Redis DB 7，但重建脚本只允许并清理 `TEST_REDIS_DB=9..15`。此外，当前 `ci-server.yml` 未设置 `TEST_REDIS_DB`，而脚本要求该变量必填。也就是说，测试应用实际使用的 Redis DB、重建脚本清理的 Redis DB 和 CI 环境变量尚未统一。修复时必须让三者指向同一专用测试 DB，再将修复后的脚本和 workflow 重新执行验证。
 
 ## 3. 应用内迁移开关
 
