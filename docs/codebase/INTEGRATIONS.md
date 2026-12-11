@@ -84,7 +84,7 @@ API Token 不应与普通社区登录 token 混用。Token 只保存哈希/前�
 | Web | `/ws/community/chat?token=...` | [ChatSocketProvider](../../xingyu-web/src/features/chat/ChatSocketProvider.tsx) | 由 Provider 统一管理连接；客户端实现心跳、重连及 REST sequence 回补 |
 | uni-app | `/ws/message?token=...` | [websocket.js](../../xingyu-uniapp/utils/websocket.js) | 使用旧消息通道；需要与当前服务端握手和消息协议逐项对账 |
 
-uni-app 的 HTTP 客户端仍包含历史路径和认证头用法，部分私聊兼容 Controller 对旧接口返回迁移提示或空结果。不能因为页面存在或 WebSocket URL 写在客户端，就认定移动端消息功能已经完成真实端到端联调。
+uni-app 当前仍调用已停用的 `/api/v1/app/auth/login` 与旧管理端 `/api/v1/admin/sys/chat/**`、`/api/v1/admin/chat/group/**` 兼容 API。AppAuthController 的登录/资料/密码/头像入口返回停用错误；SysChatCompatController 和 SysGroupChatCompatController 对消息、群聊接口返回迁移提示、空数据或 no-op。客户端请求封装还发送 `Authorization`，而当前社区 API 读取 `satoken`。因此 uni-app 当前不能视为已接入社区账号和消息系统。详见 [uni-app 交付状态审计](../audit/2026-12-11-uniapp-delivery-audit.md)。
 
 ## 5. 数据存储
 
