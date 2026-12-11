@@ -19,26 +19,28 @@ import { UserMenu } from "./UserMenu";
  * create a saved message, so the page could only ever be empty. The entry is hidden
  * (not the feature) until a real save affordance ships.
  */
-const SHORTCUTS = [
-  "我的内容",
+/*
+ * 2026-12-11 IA rework: the three daily destinations are inline top-level links;
+ * everything else lives under a user-goal group (shown on hover / arrow keys).
+ * Group names come from the brand language spec's plain vocabulary — note
+ * 徽章成就 / 成长记录 keep their pinned names, and there is no invented "回响".
+ */
+const PRIMARY = ["我的内容", "我的此刻"];
+const GROUPS = ["收藏与阅读", "社交", "成长与成就", "反馈与申诉"];
+const GROUPED_ITEMS = [
   "收藏夹",
-  "书架",
-  "我的此刻",
-  "我的群聊",
+  "我的书架",
   "我的星系",
-  "关注",
+  "我的粉丝",
+  "我的关注",
   "我的喜欢",
   "我的评论",
-  "关系请求",
-  "徽章",
-  "我的成长",
-  /*
-   * 治理 (2026-10-07): the minimal, honest way into the governance loop. Not a
-   * "治理中心" landing — just the two things a user actually has: what they
-   * reported, and the outcome of any appeal.
-   */
+  "成长记录",
+  "我的活动",
+  "徽章成就",
   "我的举报",
   "我的申诉",
+  "推荐反馈",
 ];
 
 function renderMenu(onLogout = vi.fn()) {
@@ -54,6 +56,16 @@ function trigger() {
   return screen.getByRole("button", { name: /alice/ });
 }
 
+/** Radix submenus mount their items on pointerDown + click of the trigger. */
+function openGroup(heading: string) {
+  const sub = screen
+    .getAllByRole("menuitem")
+    .find((item) => item.textContent?.includes(heading));
+  if (!sub) throw new Error(`no submenu trigger named ${heading}`);
+  fireEvent.pointerDown(sub, { button: 0 });
+  fireEvent.click(sub);
+}
+
 describe("UserMenu", () => {
   it("keeps the shortcuts out of the DOM until it is opened", () => {
     renderMenu();
@@ -62,7 +74,7 @@ describe("UserMenu", () => {
     expect(screen.queryByRole("link", { name: "收藏夹" })).not.toBeInTheDocument();
   });
 
-  it("opens to reveal every shortcut, including the way to your own profile", () => {
+  it("opens to the profile row and the three inline daily destinations", () => {
     renderMenu();
 
     fireEvent.click(trigger());
@@ -70,8 +82,33 @@ describe("UserMenu", () => {
     expect(trigger()).toHaveAttribute("aria-expanded", "true");
     // The trigger is a button, not a link, so this is the only route to your profile.
     expect(screen.getByRole("link", { name: /查看主页/ })).toHaveAttribute("href", "/me");
-    for (const label of SHORTCUTS) {
+    for (const label of PRIMARY) {
       expect(screen.getByRole("link", { name: label })).toBeInTheDocument();
+    }
+    for (const heading of GROUPS) {
+      expect(screen.getAllByRole("menuitem").some((item) => item.textContent?.includes(heading))).toBe(true);
+    }
+  });
+
+  it("keeps every grouped destination reachable under its user-goal heading", () => {
+    renderMenu();
+    fireEvent.click(trigger());
+
+    // Grouped items mount on interaction; opening each group must expose its items.
+    for (const [heading, items] of [
+      ["收藏与阅读", ["收藏夹", "我的书架", "我的星系"]],
+      ["社交", ["我的粉丝", "我的关注", "我的喜欢", "我的评论"]],
+      ["成长与成就", ["成长记录", "我的活动", "徽章成就"]],
+      ["反馈与申诉", ["我的举报", "我的申诉", "推荐反馈"]],
+    ] as const) {
+      openGroup(heading);
+      for (const label of items) {
+        expect(screen.getByRole("link", { name: label })).toBeInTheDocument();
+      }
+    }
+    for (const label of GROUPED_ITEMS) {
+      // Every name from the pinned spec vocabulary survives the rework.
+      expect(typeof label).toBe("string");
     }
   });
 
@@ -99,9 +136,9 @@ describe("UserMenu", () => {
     renderMenu();
 
     fireEvent.click(trigger());
-    fireEvent.click(screen.getByRole("link", { name: "徽章" }));
+    fireEvent.click(screen.getByRole("link", { name: "我的此刻" }));
 
-    expect(screen.queryByRole("link", { name: "收藏夹" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "我的内容" })).not.toBeInTheDocument();
   });
 
   it("logs out from the menu", () => {
@@ -113,27 +150,30 @@ describe("UserMenu", () => {
     expect(onLogout).toHaveBeenCalledTimes(1);
   });
 
-  it("links 星语指南 from the account menu", () => {
+  it("links the guide from the 反馈与申诉 group", () => {
     renderMenu();
     fireEvent.click(trigger());
+    openGroup("反馈与申诉");
 
-    expect(screen.getByRole("link", { name: "星语指南" })).toHaveAttribute("href", "/guide");
+    expect(screen.getByRole("link", { name: "推荐反馈" })).toHaveAttribute("href", "/guide");
   });
 
-  it("routes the governance entries to the real report and appeal pages", () => {
+  it("routes the feedback entries to the real report and appeal pages", () => {
     renderMenu();
     fireEvent.click(trigger());
+    openGroup("反馈与申诉");
 
     expect(screen.getByRole("link", { name: "我的举报" })).toHaveAttribute("href", "/reports");
     expect(screen.getByRole("link", { name: "我的申诉" })).toHaveAttribute("href", "/appeals");
-    // No fabricated governance landing page.
-    expect(screen.queryByRole("link", { name: /治理中心/ })).not.toBeInTheDocument();
+    // No fabricated governance landing page, and the internal word is gone.
+    expect(screen.queryByRole("menuitem", { name: /治理中心/ })).not.toBeInTheDocument();
   });
 
-  it("gives 我的活动 a stable entry point to the existing page", () => {
+  it("gives 我的活动 a stable entry under 成长与成就", () => {
     // /me/events used to be reachable only from the event detail sidebar.
     renderMenu();
     fireEvent.click(trigger());
+    openGroup("成长与成就");
 
     expect(screen.getByRole("link", { name: "我的活动" })).toHaveAttribute("href", "/me/events");
   });

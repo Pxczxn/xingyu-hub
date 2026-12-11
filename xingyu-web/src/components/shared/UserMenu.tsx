@@ -17,14 +17,27 @@ import { cn } from "@/lib/cn";
 
 type MenuGroup = { heading: string; items: { label: string; to: string }[] };
 
+/*
+ * 2026-12-11 IA rework — design review + content plan.
+ *
+ * The old menu put all 16 destinations behind four abstract groups with a
+ * second hover each. Two problems: four steps to a daily destination, and
+ * "治理" is an internal word. The three highest-frequency entries are now
+ * inline at the top level; the long tail stays grouped under user-goal names
+ * using the plain vocabulary pinned by 品牌语言规范 v1.1 (which explicitly keeps
+ * 成长记录 / 徽章成就 and rejects invented brand names here).
+ */
+const PRIMARY: { label: string; to: string }[] = [
+  { label: "我的内容", to: "/studio/content" },
+  { label: "我的此刻", to: "/me/moments" },
+];
+
 const GROUPS: MenuGroup[] = [
   {
-    heading: "内容",
+    heading: "收藏与阅读",
     items: [
-      { label: "我的内容", to: "/studio/content" },
       { label: "收藏夹", to: "/me/collections" },
-      { label: "书架", to: "/me/bookshelf" },
-      { label: "我的此刻", to: "/me/moments" },
+      { label: "我的书架", to: "/me/bookshelf" },
       { label: "我的星系", to: "/me/galaxies" },
     ],
   },
@@ -53,38 +66,25 @@ const GROUPS: MenuGroup[] = [
        * 因群聊创建与成员管理尚未开放，避免点进空壳页面。
        */
       { label: "我的粉丝", to: "/me/followers" },
-      { label: "关注", to: "/me/following" },
+      { label: "我的关注", to: "/me/following" },
       { label: "我的喜欢", to: "/me/likes" },
       { label: "我的评论", to: "/me/comments" },
     ],
   },
-  /*
-   * 成长：加入「我的活动」。
-   *
-   * `/me/events` 此前只能从活动详情页的侧栏进入，用户在别处找不到自己的活动记录。
-   * 它属于"我参与过什么"这一类，放进成长组最贴近现有信息架构；不进 PRIMARY_NAV
-   * （那是七个全局入口），也不新开活动工作区——只是给已有页面一个稳定入口。
-   */
   {
-    heading: "成长",
+    heading: "成长与成就",
     items: [
-      { label: "我的成长", to: "/me/growth" },
+      { label: "成长记录", to: "/me/growth" },
       { label: "我的活动", to: "/me/events" },
-      { label: "徽章", to: "/me/badges" },
+      { label: "徽章成就", to: "/me/badges" },
     ],
   },
-  /*
-   * 治理：最小、诚实的入口。
-   *
-   * 不叫"治理中心" —— 那会暗示存在一个聚合控制台，而实际上只有两件事：你举报过什么
-   * （处理到哪一步了），以及你对处置的申诉结果。所以这里是"我的举报 / 我的申诉"，
-   * 指向已有的 /reports 与 /appeals 路径，不做额外的 landing 页。
-   */
   {
-    heading: "治理",
+    heading: "反馈与申诉",
     items: [
       { label: "我的举报", to: "/reports" },
       { label: "我的申诉", to: "/appeals" },
+      { label: "推荐反馈", to: "/guide" },
     ],
   },
 ];
@@ -237,12 +237,32 @@ export function UserMenu({
          * its most common exit).
          */}
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-1.5">
-          {GROUPS.map((group, index) => (
+          <DropdownMenuGroup>
+            {PRIMARY.map((item) => (
+              <DropdownMenuItem
+                key={`${item.label}-${item.to}`}
+                asChild
+                role="link"
+                className="rounded-md px-2 py-1.5 font-medium leading-5 focus:bg-surface-sunken focus:text-foreground"
+              >
+                <Link to={item.to} onClick={() => setOpen(false)}>
+                  {item.label}
+                </Link>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuGroup>
+
+          <DropdownMenuSeparator className="my-1.5 bg-border" />
+
+          {GROUPS.map((group) => (
             <DropdownMenuGroup key={group.heading}>
-              {index > 0 ? <DropdownMenuSeparator className="my-1.5 bg-border" /> : null}
               <DropdownMenuSub>
-                <DropdownMenuSubTrigger className="rounded-md px-2 py-2 focus:bg-surface-sunken focus:text-foreground">
-                  <span className="font-medium">{group.heading}</span>
+                {/*
+                 * Group names sit at muted-foreground so they never outrank the
+                 * inline links above; the chevron stays as the submenu affordance.
+                 */}
+                <DropdownMenuSubTrigger className="rounded-md px-2 py-2 text-muted-foreground focus:bg-surface-sunken focus:text-foreground data-[state=open]:text-foreground">
+                  <span>{group.heading}</span>
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="w-48" sideOffset={8}>
                   {group.items.map((item) => (
@@ -265,15 +285,6 @@ export function UserMenu({
 
         <DropdownMenuSeparator className="my-0 shrink-0 bg-border" />
         <div className="shrink-0 px-2 py-1.5">
-          <DropdownMenuItem
-            asChild
-            role="link"
-            className="rounded-md px-2 py-1.5 focus:bg-surface-sunken focus:text-foreground"
-          >
-            <Link to="/guide" onClick={() => setOpen(false)}>
-              星语指南
-            </Link>
-          </DropdownMenuItem>
           <DropdownMenuItem
             asChild
             role="link"

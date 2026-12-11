@@ -1,4 +1,7 @@
+import { Link } from "react-router-dom";
+import { ArrowRight } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { buttonVariants } from "@/components/ui/button";
 import { EmptyRing, IllustrationSlot } from "./illustrations";
 
 export type PageStateKind = "loading" | "error" | "empty";
@@ -32,6 +35,7 @@ export function PageState({
   title,
   description,
   illustration,
+  action,
 }: {
   kind: PageStateKind;
   className?: string;
@@ -40,6 +44,14 @@ export function PageState({
   description?: string;
   /** Set false to render an empty state with no artwork. */
   illustration?: boolean;
+  /**
+   * An in-place next step, meant primarily for `empty`. Design review 2026-12-11
+   * found four pages whose empty state explained what would appear but offered
+   * no way to make it appear (reports/appeals/comments/moments). The copy was
+   * already an invitation; this prop gives it a door. Ignored on loading/error,
+   * where the useful control is the page's retry, not a navigation.
+   */
+  action?: { label: string; to: string };
 }) {
   const fallback = CONTENT[kind];
   const heading = title ?? fallback.title;
@@ -61,6 +73,15 @@ export function PageState({
       ) : null}
       <p className="text-sm font-medium text-foreground">{heading}</p>
       {hint ? <p className="mt-1 text-sm text-muted-foreground">{hint}</p> : null}
+      {action && kind === "empty" ? (
+        <Link
+          to={action.to}
+          className={cn(buttonVariants({ variant: "accent", size: "sm" }), "focus-ring mt-4")}
+        >
+          {action.label}
+          <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+        </Link>
+      ) : null}
     </div>
   );
 }

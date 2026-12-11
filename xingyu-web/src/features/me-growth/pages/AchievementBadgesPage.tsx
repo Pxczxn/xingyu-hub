@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Lock, Sparkles } from "lucide-react";
+import { ArrowRight, Lock, Sparkles } from "lucide-react";
 import { ApiError } from "@/api/client";
 import { badgesApi } from "@/api/badges/badges.api";
 import type { BadgeView } from "@/api/badges/badges.types";
@@ -227,6 +227,21 @@ export function AchievementBadgesPage() {
                 </div>
                 <h3 className="text-h3 text-primary">{badgeTitle(badge)}</h3>
                 <p className="text-caption text-muted-foreground">{badgeDescription(badge)}</p>
+                {/*
+                  2026-12-11 content plan: a locked badge is an invitation, not a
+                  display case. The server gives the criterion text but no numeric
+                  progress, so we link to the one action that moves most of these
+                  counters (publishing) instead of faking "还差 N 篇".
+                */}
+                {!earned && tone !== "unknown" ? (
+                  <Link
+                    to="/studio"
+                    className="focus-ring mt-1 inline-flex items-center gap-1 rounded-sm text-caption text-accent-strong hover:underline"
+                  >
+                    去创作
+                    <ArrowRight className="h-3 w-3" aria-hidden />
+                  </Link>
+                ) : null}
               </li>
             );
           })}

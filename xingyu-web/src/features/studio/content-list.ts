@@ -84,6 +84,11 @@ export function isReviewing(status: string | null | undefined): boolean {
   return value === "IN_REVIEW" || value === "REVIEW" || value === "REVIEWING";
 }
 
+/** A draft is still being written — its primary action is "继续写", not "编辑". */
+export function isDraft(status: string | null | undefined): boolean {
+  return (status ?? "").trim().toUpperCase() === "DRAFT";
+}
+
 /**
  * Rows that belong under a given tab.
  *

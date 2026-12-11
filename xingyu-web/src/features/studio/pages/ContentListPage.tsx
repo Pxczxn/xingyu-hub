@@ -21,6 +21,7 @@ import {
   countByStatus,
   filterByQuery,
   filterByTab,
+  isDraft,
   isReviewing,
   splitTrash,
   trashItemTitle,
@@ -454,15 +455,22 @@ export function ContentListPage() {
                     </td>
                     <td className="whitespace-nowrap">
                       <div className="flex items-center justify-end gap-3">
+                        {/*
+                          2026-12-11 content plan: a draft's next step is to keep
+                          writing, not generic "编辑". The destructive action is
+                          muted at rest and only turns red on hover/focus, so it
+                          stops competing with the primary action in a calm,
+                          mostly-grey table.
+                        */}
                         <Link
                           to={`/studio/content/${encodeURIComponent(article.id)}`}
-                          className="focus-ring rounded-sm text-meta text-accent-strong hover:underline"
+                          className="focus-ring rounded-sm text-meta font-medium text-accent-strong hover:underline"
                         >
-                          编辑
+                          {isDraft(article.status) ? "继续写" : "编辑"}
                         </Link>
                         <Link
                           to={`/studio/content/${encodeURIComponent(article.id)}/versions`}
-                          className="focus-ring rounded-sm text-meta text-accent-strong hover:underline"
+                          className="focus-ring rounded-sm text-meta text-muted-foreground hover:text-accent-strong hover:underline"
                         >
                           版本历史
                         </Link>
@@ -471,7 +479,7 @@ export function ContentListPage() {
                             type="button"
                             disabled={busyId === article.id}
                             onClick={() => void moveToTrash(article)}
-                            className="focus-ring rounded-sm text-meta text-destructive transition-opacity hover:opacity-80 disabled:opacity-50"
+                            className="focus-ring rounded-sm text-meta text-muted-foreground transition-colors hover:text-destructive disabled:opacity-50"
                           >
                             {busyId === article.id ? "移入中…" : "移入回收站"}
                           </button>

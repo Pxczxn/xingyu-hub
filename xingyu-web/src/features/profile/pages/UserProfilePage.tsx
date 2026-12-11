@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Globe, Sparkles } from "lucide-react";
+import { ArrowRight, Globe, Sparkles } from "lucide-react";
 import { usersApi } from "@/api/users/users.api";
 import type { ProfileDetail, SpaceWorks } from "@/api/users/users.types";
 import { momentsApi } from "@/api/moments/moments.api";
@@ -471,18 +471,42 @@ export function UserProfilePage() {
             </h2>
 
             <div className="mt-3.5 grid grid-cols-2 gap-2.5">
-              <div className="rounded-md bg-surface-sunken/60 px-3 py-2.5">
-                <div className="text-h3 font-semibold tabular-nums text-primary">
-                  {profile.followerCount ?? 0}
+              {profile.owner ? (
+                <Link
+                  to="/me/followers"
+                  className="focus-ring rounded-md bg-surface-sunken/60 px-3 py-2.5 transition-colors hover:bg-surface-sunken"
+                >
+                  <div className="text-h3 font-semibold tabular-nums text-primary">
+                    {profile.followerCount ?? 0}
+                  </div>
+                  <div className="mt-0.5 text-caption text-muted-foreground">粉丝</div>
+                </Link>
+              ) : (
+                <div className="rounded-md bg-surface-sunken/60 px-3 py-2.5">
+                  <div className="text-h3 font-semibold tabular-nums text-primary">
+                    {profile.followerCount ?? 0}
+                  </div>
+                  <div className="mt-0.5 text-caption text-muted-foreground">粉丝</div>
                 </div>
-                <div className="mt-0.5 text-caption text-muted-foreground">粉丝</div>
-              </div>
-              <div className="rounded-md bg-surface-sunken/60 px-3 py-2.5">
-                <div className="text-h3 font-semibold tabular-nums text-primary">
-                  {profile.followingCount ?? 0}
+              )}
+              {profile.owner ? (
+                <Link
+                  to="/me/following"
+                  className="focus-ring rounded-md bg-surface-sunken/60 px-3 py-2.5 transition-colors hover:bg-surface-sunken"
+                >
+                  <div className="text-h3 font-semibold tabular-nums text-primary">
+                    {profile.followingCount ?? 0}
+                  </div>
+                  <div className="mt-0.5 text-caption text-muted-foreground">关注</div>
+                </Link>
+              ) : (
+                <div className="rounded-md bg-surface-sunken/60 px-3 py-2.5">
+                  <div className="text-h3 font-semibold tabular-nums text-primary">
+                    {profile.followingCount ?? 0}
+                  </div>
+                  <div className="mt-0.5 text-caption text-muted-foreground">关注</div>
                 </div>
-                <div className="mt-0.5 text-caption text-muted-foreground">关注</div>
-              </div>
+              )}
               <div className="rounded-md bg-surface-sunken/60 px-3 py-2.5">
                 <div className="text-h3 font-semibold tabular-nums text-primary">
                   {profile.articleCount ?? 0}
@@ -509,6 +533,48 @@ export function UserProfilePage() {
               </Button>
             ) : null}
           </section>
+
+          {/*
+            2026-12-11 content plan: a community profile should expose the
+            response loop ("what people did with what I made"). This block is
+            owner-only — likes/comments are private and never shown to visitors.
+          */}
+          {profile.owner ? (
+            <section className="rounded-card border border-border/70 bg-card p-5">
+              <h2 className="text-caption font-medium tracking-[0.06em] text-muted-foreground">
+                社区回应
+              </h2>
+              <ul className="mt-3 flex flex-col divide-y divide-border/60">
+                <li>
+                  <Link
+                    to="/me/likes"
+                    className="focus-ring flex items-center justify-between gap-3 rounded-sm py-2 text-meta hover:text-accent-strong"
+                  >
+                    <span>喜欢过的内容</span>
+                    <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    to="/me/comments"
+                    className="focus-ring flex items-center justify-between gap-3 rounded-sm py-2 text-meta hover:text-accent-strong"
+                  >
+                    <span>参与过的讨论</span>
+                    <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    to="/me/growth"
+                    className="focus-ring flex items-center justify-between gap-3 rounded-sm py-2 text-meta hover:text-accent-strong"
+                  >
+                    <span>成长与徽章</span>
+                    <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+                  </Link>
+                </li>
+              </ul>
+            </section>
+          ) : null}
         </aside>
       </div>
     </div>

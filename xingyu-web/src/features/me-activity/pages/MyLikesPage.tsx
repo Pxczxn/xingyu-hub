@@ -5,6 +5,7 @@ import { myLikesApi } from "@/api/me-activity/me-activity.api";
 import { MY_ACTIVITY_LIMIT, type MyLikeView } from "@/api/me-activity/me-activity.types";
 import { ArchetypeFrame } from "@/components/layout";
 import { contentHref } from "@/components/shared/ContentCard";
+import { OverviewStats } from "@/components/shared/OverviewStats";
 import { PageMasthead } from "@/components/shared/PageMasthead";
 import { PageState } from "@/components/shared/PageState";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -157,6 +158,7 @@ export function MyLikesPage() {
             kind="empty"
             title="还没有点赞过的内容"
             description="在文章、此刻或星册下点「喜欢」后会显示在这里。"
+            action={{ label: "去探索内容", to: "/discover" }}
           />
         ) : (
           <ul aria-label="我的点赞列表" className="mt-4 grid gap-3">
@@ -209,18 +211,13 @@ function LikesRail({ likes }: { likes: MyLikeView[] }) {
         <h2 id="likes-rail-overview" className="text-h2 text-primary">
           点赞概览
         </h2>
-        <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
-          <div>
-            <dt className="text-caption text-muted-foreground">点赞条数</dt>
-            <dd className="mt-1 text-metric leading-none tabular-nums text-primary">
-              {likes.length}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-caption text-muted-foreground">涉及类型</dt>
-            <dd className="mt-1 text-metric leading-none tabular-nums text-primary">{typeCount}</dd>
-          </div>
-        </dl>
+        <OverviewStats
+          className="mt-3"
+          stats={[
+            { label: "点赞条数", value: String(likes.length) },
+            { label: "涉及类型", value: String(typeCount) },
+          ]}
+        />
       </section>
 
       <section

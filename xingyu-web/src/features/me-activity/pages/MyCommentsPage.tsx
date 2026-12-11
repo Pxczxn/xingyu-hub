@@ -165,6 +165,7 @@ export function MyCommentsPage() {
               kind="empty"
               title="暂无评论"
               description="参与讨论后，你的评论会出现在这里。"
+              action={{ label: "去发现讨论", to: "/discover" }}
             />
           </div>
         ) : (

@@ -155,6 +155,7 @@ export function MyAppealsPage() {
               kind="empty"
               title="暂无申诉记录"
               description="当你针对某项社区治理处置提交过申诉后，它会出现在这里。"
+              action={{ label: "新建申诉", to: "/appeals/new" }}
             />
           </div>
         ) : (

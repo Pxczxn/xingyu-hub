@@ -163,6 +163,7 @@ export function MyReportsPage() {
               kind="empty"
               title="暂无举报记录"
               description="探索不当内容时，可以通过举报帮助维护社区。"
+              action={{ label: "新建举报", to: "/reports/new" }}
             />
           </div>
         ) : (

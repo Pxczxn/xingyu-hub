@@ -8,6 +8,7 @@ import { usersApi } from "@/api/users/users.api";
 import type { ProfileDetail } from "@/api/users/users.types";
 import { ArchetypeFrame } from "@/components/layout";
 import { PageMasthead } from "@/components/shared/PageMasthead";
+import { OverviewStats } from "@/components/shared/OverviewStats";
 import { PageState } from "@/components/shared/PageState";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
@@ -222,6 +223,7 @@ export function MyMomentsPage() {
               kind="empty"
               title="还没有此刻"
               description="发布第一条此刻后，它会出现在这里。"
+              action={{ label: "发布第一条此刻", to: "/moments" }}
             />
           </div>
         ) : (
@@ -291,29 +293,42 @@ export function MyMomentsPage() {
           <Sparkles className="h-4 w-4" aria-hidden />
           此刻概览
         </h2>
-        <dl className="mt-4 grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Row icon={CalendarDays} label="已发布此刻" value={`${moments.length} 条`} />
-          {/* 「—」 rather than 0 when the read failed: the counters are
-              non-null longs server-side, so 0 is a real value and must not
-              be faked. */}
-          <Row icon={Heart} label="获得喜欢" value={insights ? String(insights.likeCount) : "—"} />
-          <Row
-            icon={UsersRound}
-            label="粉丝"
-            value={
-              insights
+        {/*
+          2026-12-11：改用共享 OverviewStats。原先这里用 text-meta(14px) +
+          justify-between 把标签与数值推到宽卡两端，而点赞页同概念是 36px，
+          同一产品的"概览"出现三档字号。共享组件统一为标签在上、数值在下
+          的纵向列，让各页概览可预期、可对齐。
+        */}
+        <OverviewStats
+          className="mt-4"
+          stats={[
+            { icon: CalendarDays, label: "已发布此刻", value: `${moments.length} 条` },
+            /* 「—」 rather than 0 when the read failed: the counters are
+               non-null longs server-side, so 0 is a real value and must not
+               be faked. */
+            {
+              icon: Heart,
+              label: "获得喜欢",
+              value: insights ? String(insights.likeCount) : "—",
+            },
+            {
+              icon: UsersRound,
+              label: "粉丝",
+              value: insights
                 ? String(insights.followerCount)
                 : profile?.followerCount != null
                   ? String(profile.followerCount)
-                  : "—"
-            }
-          />
-          <Row
-            icon={PenLine}
-            label="已发布文章"
-            value={insights ? `${insights.articleCount} 篇` : "—"}
-          />
-        </dl>
+                  : "—",
+              to: "/me/followers",
+            },
+            {
+              icon: PenLine,
+              label: "已发布文章",
+              value: insights ? `${insights.articleCount} 篇` : "—",
+              to: "/studio/content",
+            },
+          ]}
+        />
       </section>
 
       <section
@@ -328,25 +343,5 @@ export function MyMomentsPage() {
         </p>
       </section>
     </ArchetypeFrame>
-  );
-}
-
-function Row({
-  icon: Icon,
-  label,
-  value,
-}: {
-  icon: typeof CalendarDays;
-  label: string;
-  value: string;
-}) {
-  return (
-    <div className="flex items-baseline justify-between gap-3">
-      <dt className="flex items-center gap-2 text-meta text-muted-foreground">
-        <Icon className="h-3.5 w-3.5" aria-hidden />
-        {label}
-      </dt>
-      <dd className="text-meta font-semibold text-foreground">{value}</dd>
-    </div>
   );
 }
