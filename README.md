@@ -100,6 +100,8 @@ npm run build
 | [风险与待办](./docs/codebase/CONCERNS.md) | 已知风险、限制与后续关注事项 |
 | [数据库迁移](./sql/README.md) | 迁移版本、执行约束和数据库维护脚本 |
 | [数据库数据字典](./sql/DATA-DICTIONARY.md) | 表级业务用途、关键关联和版本索引 |
+| [Web 路由审计](./docs/audit/2026-12-11-web-route-audit.md) | 当前 Web 路由、页面入口和认证边界 |
+| [Web 品牌文案审计](./docs/audit/2026-12-11-web-brand-copy-audit.md) | 页面文案与品牌规范的差异记录 |
 
 ## 重要边界
 
