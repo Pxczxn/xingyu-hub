@@ -66,7 +66,11 @@ describe("DiscoverReadingSheet", () => {
     expect(cta).toHaveAttribute("href", "/articles/article#comments-heading");
     expect(document.querySelector(".discover-sheet-comments")).toBeNull();
     const detail = screen.getByRole("link", { name: "查看详情" });
-    expect(detail.className).toContain("border");
+    /*
+     * 详情是明确的主操作控件：现在用主色按钮（`bg-primary`），此前是有边框的
+     * 幽灵按钮。断言只要求「看起来是可点的控件」而不是一行文字链接。
+     */
+    expect(detail.className).toMatch(/(bg-primary|border)/);
     expect(detail.className).not.toContain("hover:underline");
     expect(detail).not.toHaveTextContent("→");
   });

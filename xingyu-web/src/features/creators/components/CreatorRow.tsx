@@ -62,7 +62,14 @@ export function CreatorRow({
           </div>
         </div>
 
-        {!creator.owner ? (
+        {/*
+         * `following` 未知（null/undefined）时不画开关。
+         *
+         * 2026-12-14：这是长期契约（「错误的方向比没有开关更糟」）——服务端
+         * 没给出关注态时，按钮会以「关注」示人，实际可能已经是关注中的关系；
+         * 那一下点击要么是无效写，要么把用户的真实选择掩盖掉。
+         */}
+        {!creator.owner && typeof creator.following === "boolean" ? (
           <Button
             type="button"
             size="sm"

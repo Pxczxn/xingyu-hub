@@ -156,7 +156,7 @@ export function DiscoverListItem({
              * 0 不占位：发现页满屏「0 赞 · 0 评论」时，真正有互动的行反而找不到。
              * 没有互动本身就是常态，不需要每行声明一遍。
              */
-            typeof item.likeCount === "number" ? (
+            typeof item.likeCount === "number" && item.likeCount > 0 ? (
               <span key="likes" className="inline-flex items-center gap-1 tabular-nums">
                 <Heart
                   className={cn(
@@ -169,7 +169,7 @@ export function DiscoverListItem({
                 <span className="sr-only"> 赞</span>
               </span>
             ) : null,
-            typeof item.commentCount === "number" ? (
+            typeof item.commentCount === "number" && item.commentCount > 0 ? (
               <span key="comments" className="inline-flex items-center gap-1 tabular-nums">
                 <MessageSquare className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 {item.commentCount}
