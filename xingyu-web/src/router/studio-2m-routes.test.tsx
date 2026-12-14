@@ -103,13 +103,13 @@ describe("phase 2M route resolution", () => {
     // throws and PageErrorBoundary replaces the page, so the two empty states
     // below disappear. Asserting them proves the effect RESOLVED (state was set
     // from the mock) rather than merely that some heading rendered.
-    expect(screen.getByText("还没有人接受邀请。")).toBeInTheDocument();
-    expect(screen.getByText("你还没有加入别人的创作。")).toBeInTheDocument();
+    expect(screen.getByText("暂无进行中的邀请")).toBeInTheDocument();
+    expect(screen.getByText("暂无协作者")).toBeInTheDocument();
   });
 
   it("routes /studio/collaboration/accept to the accept page, not the invite page", async () => {
     renderAt("/studio/collaboration/accept?token=tok", true);
-    expect(await screen.findByRole("heading", { name: "确认协作邀请" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "协作邀请" })).toBeInTheDocument();
     // The create page's heading must NOT win — that would mean the sibling route
     // lost the match and the token was never read.
     expect(screen.queryByTestId("collaboration-create")).not.toBeInTheDocument();
@@ -117,7 +117,7 @@ describe("phase 2M route resolution", () => {
 
   it("keeps the two collaboration routes distinct", async () => {
     renderAt("/studio/collaboration/accept?token=tok", true);
-    await screen.findByRole("heading", { name: "确认协作邀请" });
+    await screen.findByRole("heading", { name: "协作邀请" });
     // The accept page shows the inviter; the create page does not.
     expect(screen.getByTestId("accept-inviter")).toBeInTheDocument();
   });

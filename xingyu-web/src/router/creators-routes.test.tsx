@@ -60,6 +60,43 @@ vi.mock("@/api/topics/topics.api", () => ({
   },
 }));
 
+/* 2026-12-14：创作者页改从聚合接口取数（creatorsApi.list + listTopics），
+   关注列表走 socialApi，置顶话题走 clientSettingsApi。这三个未桩会真的发请求
+   （jsdom 打到 localhost:3000 被拒），页面直接进错误态。 */
+vi.mock("@/api/creators/creators.api", () => ({
+  creatorsApi: {
+    listTopics: vi.fn(async () => [{ id: "t1", name: "星语", slug: "xingyu", creatorCount: 1 }]),
+    list: vi.fn(async () => ({
+      items: [
+        {
+          username: "alice",
+          displayName: "爱丽丝",
+          avatar: null,
+          bio: null,
+          articleCount: 3,
+          seriesCount: 1,
+          followerCount: 2,
+          following: false,
+          topics: [],
+        },
+      ],
+      total: 1,
+      nextCursor: null,
+    })),
+  },
+}));
+
+vi.mock("@/api/social/social.api", () => ({
+  socialApi: { listMyFollowing: vi.fn(async () => []), followUser: vi.fn(), unfollowUser: vi.fn() },
+}));
+
+vi.mock("@/api/settings/client-settings.api", () => ({
+  clientSettingsApi: {
+    get: vi.fn(async () => ({})),
+    update: vi.fn(async () => ({})),
+  },
+}));
+
 vi.mock("@/api/users/users.api", () => ({
   usersApi: {
     getProfile: vi.fn(async () => ({

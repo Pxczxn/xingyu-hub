@@ -4,7 +4,6 @@ import { MemoryRouter } from "react-router-dom";
 import { homeApi } from "@/api/home/home.api";
 import { topicsApi } from "@/api/topics/topics.api";
 import { eventsApi } from "@/api/events/events.api";
-import { usersApi } from "@/api/users/users.api";
 import { authApi } from "@/api/auth/auth.api";
 import { interactionsApi } from "@/api/interactions/interactions.api";
 import type { ContentSummary } from "@/api/common.types";
@@ -99,7 +98,6 @@ const homeMocked = vi.mocked(homeApi);
 const interactionsMocked = vi.mocked(interactionsApi);
 const topicsMocked = vi.mocked(topicsApi);
 const eventsMocked = vi.mocked(eventsApi);
-const usersMocked = vi.mocked(usersApi);
 const authMocked = vi.mocked(authApi);
 
 const ME = { email: "alice@example.com", emailVerified: true, username: "alice" };
