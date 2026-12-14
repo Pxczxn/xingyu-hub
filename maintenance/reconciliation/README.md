@@ -1,5 +1,7 @@
 # Migration ledger reconciliation（xingyu_hub）
 
+> **历史运维记录（2026-09 至 2026-10-12）**：本文只记录当时 dev 库 `xingyu_hub` 的 18 条 `RECONCILED` 台账补偿及后续完整性审计，不代表 2026-12-11 的当前数据库状态。本文的 42/52 行台账、116 张表等数字均为历史快照；当前迁移文件清单以 [SQL README](../../sql/README.md) 为准，生产部署流程以 [部署与运维手册](../../docs/operations/DEPLOYMENT.md) 为准。
+
 > 本目录是 **dev 库 `xingyu_hub` 的 `schema_migration` 台账补偿记账**的唯一事实来源。
 > 它**不是**迁移目录：这里不放任何 `V*.sql`，也永远不执行历史 migration 的 DDL/DML。
 > 目录位置刻意选在 `maintenance/`：`sql/rebuild-test-db.sh` 与 `SchemaMigrator` 都会 glob

@@ -1,39 +1,111 @@
-# 技术栈（当前源码核对版）
+# 技术栈与开发工具链
 
-本次为仓库级导航与关键链路分析，不代表逐行审计、生产部署验收或依赖漏洞扫描。依赖版本下列为 manifest 声明范围，不等于全部安装版本；未知项用 `[TODO]` 标记。
+> 核对基线：`pxczxn` 分支，2026-12-11。版本号优先引用仓库 manifest / POM 中的声明；声明版本不等于运行时解析结果。本文件不代表依赖漏洞扫描、生产环境验收或全量测试重跑。
 
-## 1) Runtime Summary
+## 1. 运行时与工程总览
 
-| 部分 | 语言、运行时与构建 | 证据 |
-|---|---|---|
-| 服务端 | Java 21，Maven 多模块，Spring Boot 3.2.2，单 starter JAR | [父 POM](../../xingyu-server/pom.xml)、[starter POM](../../xingyu-server/xingyu-starter/pom.xml) |
-| 用户端 | TypeScript、React 19、Vite 8；Node >=22.12；现行目录只有 xingyu-web，package name 仍为 xingyu-web-next | [package.json](../../xingyu-web/package.json) |
-| 管理端 | TypeScript 5.4.5、Vue 3.4、Vite 5；独立 npm 工程 | [package.json](../../xingyu-admin/package.json) |
-| 消息移动端 | JavaScript、Vue 3、uni-app；HBuilderX 工程，无 package scripts | [package.json](../../xingyu-uniapp/package.json)、[README](../../xingyu-uniapp/README.md) |
+| 工程 | 语言 / 运行时 | 框架与构建 | 关键配置 |
+|---|---|---|---|
+| 服务端 | Java 21 | Spring Boot 3.2.2、Maven 多模块 | 单一 starter 应用，默认 profile 为 dev |
+| 用户端 Web | TypeScript、Node.js >= 22.12 | React 19、React Router 7、Vite 8 | npm 独立工程 |
+| 管理端 Admin | TypeScript 5.4.5、Node.js | Vue 3.4、Vue Router 4、Vite 5 | npm 独立工程，构建 base 为 `/pxczxn-admin/` |
+| 移动端 | JavaScript、Vue 3 | uni-app、uview-plus | HBuilderX/uni-app 工程；package.json 未声明 npm scripts |
 
-本机实际命令结果：Node v24.18.0、npm 11.16.0、Java 21.0.11、Maven 3.9.16。用户端 CI 使用 Node 22 与 npm ci，见 [CI](../../.github/workflows/ci.yml)。本次未安装或升级任何依赖。
+仓库根目录不是统一 npm workspace。Web、Admin 分别安装依赖和运行脚本；服务端在 `xingyu-server/` 下执行 Maven 命令。
 
-仓库规模（2026-10-21 源码统计，排除 target/node_modules/dist）：Java 726 个文件（main 644 / test 82），`xingyu-web/src` 586 个 ts/tsx/css 文件约 8.3 万行，管理端 102 个源文件，移动端 10 个页面。数量只说明体量，不代表质量或覆盖。
+## 2. 服务端技术栈
 
-## 2) Production Frameworks and Dependencies
+### 2.1 核心技术
 
-| 部分 | 关键依赖及职责 | 证据 |
-|---|---|---|
-| 服务端 | MyBatis-Plus 3.5.5 持久化；Sa-Token 1.37.0 管理端认证；Spring MVC、MySQL/Druid；另有 Redis、Quartz 及基础设施集成模块 | [父 POM](../../xingyu-server/pom.xml)、[system POM](../../xingyu-server/xingyu-core/xingyu-system/pom.xml)、[infra POM](../../xingyu-server/xingyu-infra/pom.xml) |
-| 用户端 | React/React DOM ^19.0.0，React Router ^7.1.1，Radix UI，Milkdown ^7.22.1；原生 fetch，不是 Axios 请求层 | [manifest](../../xingyu-web/package.json)、[client](../../xingyu-web/src/api/client.ts) |
-| 管理端 | Vue ^3.4.15、Router ^4.2.5、Naive UI ^2.37.3、Pinia ^2.1.7、Axios ^1.6.5、ECharts ^6.0.0、xterm；另有自实现的 XYC1 响应加密（ECDH → HKDF → AES-256-GCM） | [manifest](../../xingyu-admin/package.json)、[加密协议](../../xingyu-admin/src/utils/crypto/protocol.ts) |
-| uni-app | uview-plus、crypto-js；uni 平台 API | [manifest](../../xingyu-uniapp/package.json)、[入口](../../xingyu-uniapp/main.js) |
+| 技术 | 仓库声明 / 用途 |
+|---|---|
+| Java | 21，编译 source/target 均为 21 |
+| Spring Boot | 3.2.2，负责应用启动、依赖注入、Web 与配置体系 |
+| Maven | 根 POM 聚合 common、infra、core、api、job、starter |
+| MyBatis-Plus | 3.5.5，数据库访问与分页等能力 |
+| Sa-Token | 1.37.0，登录态与权限相关能力 |
+| MySQL | 关系型业务数据存储；连接池使用 Druid 1.2.23 |
+| Redis | 缓存及 Sa-Token Redis 集成等用途 |
+| Quartz | 定时任务能力 |
+| Lombok | Java 编译期样板代码辅助 |
+| Hutool / EasyExcel | 工具与 Excel 处理依赖 |
 
-## 3) Development Toolchain
+服务端并非“一个 Maven 模块对应一个服务”。最终可执行应用由 `xingyu-starter` 组装，其主类为 `top.pxczxn.xingyu.XingyuHubApplication`。
 
-用户端有 TypeScript strict、ESLint 9、Prettier、Tailwind 3、Vitest 3 与 Testing Library；Vitest 实际选择 happy-dom，虽然依赖中仍有 jsdom。管理端有单独 vue-tsc 命令及 Node 内置审计测试，build 不自动类型检查。服务端测试使用 Spring Boot Test；这些是开发工具，不是线上业务依赖。
+### 2.2 Maven 模块
 
-证据：[TS 配置](../../xingyu-web/tsconfig.json)、[ESLint 配置](../../xingyu-web/eslint.config.js)、[Vitest 配置](../../xingyu-web/vitest.config.ts)、[管理端命令](../../xingyu-admin/package.json)、[starter POM](../../xingyu-server/xingyu-starter/pom.xml)。
+- `xingyu-common`：公共基础与通用契约。
+- `xingyu-infra`：db、redis、oss、websocket、sms、push、pay、wechat、social、crypto、mail。
+- `xingyu-core`：system、file、gen、auth、community、platform。
+- `xingyu-api`：admin-api、community-api。
+- `xingyu-job`：Quartz 任务。
+- `xingyu-starter`：应用启动与可执行 JAR 组装。
 
-## 4) Key Commands
+模块关系以 [服务端根 POM](../../xingyu-server/pom.xml) 和各聚合 POM 为准。当前工程存在部分 infra 模块依赖 core/system 的情况，因此不能把目录命名直接解释为严格、单向的 Clean Architecture 依赖规则。
+
+## 3. 用户端 Web 技术栈
+
+### 3.1 运行与 UI
+
+- React / React DOM 19。
+- TypeScript；`strict` 等编译约束见 [tsconfig](../../xingyu-web/tsconfig.json)。
+- Vite 8，React 插件，开发服务器默认端口 7777。
+- React Router DOM 7，使用 data router。
+- Radix UI 组件基础、Lucide 图标、Tailwind CSS 3。
+- Milkdown Crepe / Kit / React 用于 Markdown 编辑体验。
+- remark / rehype / unified 生态用于 Markdown 内容处理。
+- dnd-kit 用于拖拽交互。
+
+### 3.2 请求与实时通信
+
+Web API 客户端位于 `src/api/`，当前请求层使用原生 fetch 封装，不应写成 Axios。Vite 开发代理配置：
+
+- `/api/v1` → `http://127.0.0.1:7779`
+- `/ws` → `ws://127.0.0.1:7779`
+
+应用根 Provider 当前组合认证状态、社区聊天 WebSocket 和通知 Toast。不要据此假设已接入未出现在 Provider 树中的 Query Client 或全局 Theme Provider。
+
+## 4. 管理端 Admin 技术栈
+
+- Vue 3.4 与 Vue Router 4。
+- TypeScript 5.4.5。
+- Vite 5，开发端口 7778，构建基础路径 `/pxczxn-admin/`。
+- Naive UI 作为主要组件库。
+- Pinia + pinia-plugin-persistedstate 负责状态管理及持久化。
+- Axios 作为 HTTP 请求客户端。
+- ECharts 用于图表；xterm 用于终端类界面。
+- 请求运行时包含 XYC1 响应加密会话初始化逻辑，实际是否启用由服务端配置决定，详见 [ARCHITECTURE](./ARCHITECTURE.md) 与 [INTEGRATIONS](./INTEGRATIONS.md)。
+
+开发代理将 `/api`、`/druid` 转发到本地服务端，`/ws` 使用 WebSocket 代理。
+
+## 5. uni-app 技术栈
+
+- Vue 3 uni-app 应用入口。
+- uview-plus 3.3.36 组件库。
+- crypto-js 4.2.0。
+- 页面、tabBar 与全局页面样式由 `pages.json`、`App.vue` 管理。
+- 平台发行参数位于 `manifest.json`。
+
+当前 `package.json` 仅声明依赖，没有 `scripts` 字段；运行和发行应使用对应 uni-app / HBuilderX 工作流，不要给它编造 npm 命令。
+
+## 6. 开发、质量与测试工具
+
+### 6.1 Web
+
+| 工具 | 用途 |
+|---|---|
+| TypeScript | 类型检查 |
+| ESLint 9 | 代码静态检查 |
+| Prettier 3 | 格式检查与格式化 |
+| Vitest 3 | 单元/组件测试 |
+| Testing Library | React 组件测试 |
+| happy-dom | Vitest 当前配置使用的 DOM 环境 |
+| Tailwind CSS 3 | 样式工具链 |
+
+常用命令（工作目录：`xingyu-web/`）：
 
 ```bash
-# cwd: xingyu-web
+npm ci
 npm run dev
 npm run typecheck
 npm run lint
@@ -41,29 +113,65 @@ npm run format:check
 npm test
 npm run build
 npm run check:bundle
+```
 
-# cwd: xingyu-admin
+### 6.2 Admin
+
+常用命令（工作目录：`xingyu-admin/`）：
+
+```bash
+npm ci
 npm run dev
 npm run type-check
 npm run test:audit
 npm run build
+```
 
-# cwd: xingyu-server；仅准备好隔离测试库后运行，可能写测试库
+注意：`build` 脚本执行 Vite 构建；类型检查需要单独运行 `type-check`。
+
+### 6.3 Server
+
+常用命令（工作目录：`xingyu-server/`）：
+
+```bash
+# 构建 starter 及其 Maven 依赖模块
+mvn -pl xingyu-starter -am clean package
+
+# 执行 starter 及其依赖模块测试
 mvn -pl xingyu-starter -am test
 ```
 
-## 5) Environment and Config
+服务端测试可能连接测试数据库或依赖外部服务。执行前必须阅读 [TESTING.md](./TESTING.md)，确认隔离测试库、环境变量和数据清理策略；不要在不明数据库上直接运行集成测试。
 
-开发端口：用户端 7777、管理端 7778、服务端 7779，来源分别为 [Web Vite](../../xingyu-web/vite.config.ts)、[Admin Vite](../../xingyu-admin/vite.config.ts)、[dev profile](../../xingyu-server/xingyu-starter/src/main/resources/application-dev.yml)。用户端 VITE_API_BASE_URL 可覆盖 API 地址。
+## 7. 环境配置与端口
 
-服务端默认 profile 为 dev。生产需显式选择 prod 并注入 DB_USERNAME、DB_PASSWORD，可覆盖 DB_URL、REDIS_HOST/PORT/PASSWORD/DATABASE；dev 支持导入被忽略的本地 properties。只确认配置机制，不读取或披露本地凭据。dev/prod/test 均显式关闭自动 schema migration。容器部署拓扑、实际生产反代与服务版本 `[TODO]`，源码不能证明线上配置。
+### 7.1 开发端口
 
-管理端响应加密由服务端配置驱动：前端启动拉取 `/api/v1/admin/crypto/config`，`enabled=false` 时全链路明文；启用后请求带 `X-Crypto-Session-Id` / `X-Crypto-Request-Id`，响应为 XYC1 信封。详见 [集成](./INTEGRATIONS.md)。
+| 工程 | 默认端口 | 配置来源 |
+|---|---:|---|
+| Web | 7777 | [vite.config.ts](../../xingyu-web/vite.config.ts) |
+| Admin | 7778 | [vite.config.ts](../../xingyu-admin/vite.config.ts) |
+| Server | 7779 | [application-dev.yml](../../xingyu-server/xingyu-starter/src/main/resources/application-dev.yml) |
 
-## 6) Evidence
+这些是仓库开发配置，不是对生产端口、域名、反向代理或进程管理方式的声明。
 
-- [运行配置](../../xingyu-server/xingyu-starter/src/main/resources/application.yml)、[prod profile](../../xingyu-server/xingyu-starter/src/main/resources/application-prod.yml)
-- [用户端 manifest](../../xingyu-web/package.json)、[管理端 manifest](../../xingyu-admin/package.json)、[移动端 manifest](../../xingyu-uniapp/package.json)
-- [CI](../../.github/workflows/ci.yml)、[验证结果](./TESTING.md)
+### 7.2 服务端 profile
 
-旧文档中的双用户端目录、5173/3000 开发端口、无 lint、Node 无约束、jsdom 为现行测试环境等描述均已被当前配置取代；历史记录不应作为启动依据。
+- [application.yml](../../xingyu-server/xingyu-starter/src/main/resources/application.yml) 默认激活 `dev`。
+- `dev` profile 从环境变量及可选本地 properties 加载数据库凭据；Redis 默认连接本机配置。
+- `prod` profile 要求显式提供数据库连接信息，并通过环境变量配置 Redis 数据库等参数；服务默认绑定回环地址，允许通过 `SERVER_ADDRESS` 覆盖。
+- schema migration 在已检查的 dev/prod 配置中均未自动启用。迁移执行方式与风险见 [SQL README](../../sql/README.md)。
+
+不要将本地真实凭据、令牌、私钥或生产环境变量写入文档、提交记录或示例文件。
+
+## 8. 证据与边界
+
+本文件主要依据：
+
+- [服务端根 POM](../../xingyu-server/pom.xml)、[starter POM](../../xingyu-server/xingyu-starter/pom.xml)
+- [Web package.json](../../xingyu-web/package.json)、[Web Vite 配置](../../xingyu-web/vite.config.ts)
+- [Admin package.json](../../xingyu-admin/package.json)、[Admin Vite 配置](../../xingyu-admin/vite.config.ts)
+- [uni-app package.json](../../xingyu-uniapp/package.json)、[pages.json](../../xingyu-uniapp/pages.json)、[manifest.json](../../xingyu-uniapp/manifest.json)
+- [服务端运行配置](../../xingyu-server/xingyu-starter/src/main/resources/application.yml)
+
+依赖版本为声明值，未在本轮逐项解析所有传递依赖。未执行全量构建、测试、生产部署或安全扫描；历史测试记录请查看 [TESTING.md](./TESTING.md)，并留意其执行日期。
