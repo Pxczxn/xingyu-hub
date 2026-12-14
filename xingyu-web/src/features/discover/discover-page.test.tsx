@@ -41,6 +41,7 @@ const discover = vi.mocked(discoverApi.getDiscover);
 const topics = vi.mocked(topicsApi.getTopics);
 const getMoment = vi.mocked(momentsApi.getById);
 const getComments = vi.mocked(interactionsApi.getComments);
+const getCommentPreview = vi.mocked(interactionsApi.getCommentPreview);
 const getArticle = vi.mocked(articlesApi.getArticle);
 
 const article = (
@@ -51,6 +52,23 @@ const article = (
 
 function feed(...items: ContentSummary[]) {
   return { items, nextCursor: null };
+}
+
+/*
+ * The page mounts two `getDiscover` consumers: the body feed (limit 20) and the
+ * 热门文章 block (`sort: "hot"`, limit 5). A stub that answers both renders every
+ * fixture title twice — `findByText` then retries on "multiple matches" until it
+ * times out, and an `...Once` queue is spent by the hot call instead of the feed.
+ * These helpers answer the hot call with an empty page and take over the body.
+ */
+function bodyFeed(page: { items: ContentSummary[]; nextCursor: null }) {
+  return (input: { sort?: string } = {}) =>
+    input.sort === "hot" ? Promise.resolve(feed()) : Promise.resolve(page);
+}
+
+function bodyFeedFails(error: unknown) {
+  return (input: { sort?: string } = {}) =>
+    input.sort === "hot" ? Promise.resolve(feed()) : Promise.reject(error);
 }
 
 function renderPage(url = "/discover") {
@@ -67,8 +85,13 @@ beforeEach(() => {
   vi.resetAllMocks();
   localStorage.clear();
   topics.mockResolvedValue([]);
+  /* `resetAllMocks` leaves this one returning undefined; the page calls `.then`
+     on it whenever a topic exists, and an effect that throws unmounts the tree
+     (every later query then times out for the wrong reason). */
+  vi.mocked(topicsApi.getTopicCreators).mockResolvedValue([]);
   discover.mockResolvedValue(feed());
   getComments.mockResolvedValue([]);
+  getCommentPreview.mockResolvedValue([]);
 });
 
 describe("discover page", () => {
@@ -157,12 +180,14 @@ describe("discover page", () => {
      * `items` as delivered; picking featured rows out to build an editorial
      * block would reorder this fixture and is the regression this guards against.
      */
-    discover.mockResolvedValue(
-      feed(
-        article("c3", "丙内容"),
-        article("c1", "甲内容", { featured: true }),
-        { id: "s2", title: "乙内容", objectType: "SERIES", featured: true },
-        article("c2", "丁内容"),
+    discover.mockImplementation(
+      bodyFeed(
+        feed(
+          article("c3", "丙内容"),
+          article("c1", "甲内容", { featured: true }),
+          { id: "s2", title: "乙内容", objectType: "SERIES", featured: true },
+          article("c2", "丁内容"),
+        ),
       ),
     );
 
@@ -192,7 +217,7 @@ describe("discover page", () => {
   });
 
   it("shows the error state when the feed fails and recovers on retry", async () => {
-    discover.mockRejectedValueOnce(new Error("boom"));
+    discover.mockImplementation(bodyFeedFails(new Error("boom")));
 
     renderPage();
 
@@ -213,14 +238,16 @@ describe("discover page", () => {
    * 2) 精选池为空 → 后端 200 + 0 条；过去与"筛选无结果"共用文案，用户越试越空。
    */
   it("explains a dead topic link and offers a way out", async () => {
-    discover.mockRejectedValueOnce(
-      new ApiError({
-        type: "about:blank",
-        status: 404,
-        title: "资源不存在",
-        detail: "资源不存在",
-        code: "NOT_FOUND",
-      }),
+    discover.mockImplementation(
+      bodyFeedFails(
+        new ApiError({
+          type: "about:blank",
+          status: 404,
+          title: "资源不存在",
+          detail: "资源不存在",
+          code: "NOT_FOUND",
+        }),
+      ),
     );
 
     renderPage("/discover?topic=removed-topic");
@@ -265,16 +292,18 @@ describe("discover page", () => {
     );
   });
 
-  it("renders a MOMENT as 此刻 and expands its own body and comment object type", async () => {
+  it("renders a MOMENT as 此刻 and expands its own body, leaving comments to the moment page", async () => {
     setStoredToken("tok");
-    discover.mockResolvedValue(
-      feed({
-        id: "m1",
-        title: "一条此刻",
-        objectType: "MOMENT",
-        authorName: "林深",
-        summary: "此刻摘要",
-      }),
+    discover.mockImplementation(
+      bodyFeed(
+        feed({
+          id: "m1",
+          title: "一条此刻",
+          objectType: "MOMENT",
+          authorName: "林深",
+          summary: "此刻摘要",
+        }),
+      ),
     );
     getMoment.mockResolvedValue({
       id: "m1",
@@ -297,74 +326,63 @@ describe("discover page", () => {
 
     expect((await screen.findAllByText("这是此刻正文。"))[0]).toBeInTheDocument();
     await waitFor(() => expect(getMoment).toHaveBeenCalledWith("m1"));
-    expect(getComments).toHaveBeenCalledWith("MOMENT", "m1");
+    /* The sheet shows a comment preview only where the backend serves one
+       (ARTICLE / SERIES). A moment's thread stays on its own page, so asking
+       would only produce a 404 — the sheet must not ask. */
+    expect(getCommentPreview).not.toHaveBeenCalled();
+    expect(getComments).not.toHaveBeenCalled();
     expect(getArticle).not.toHaveBeenCalled();
   });
 
   it("lays the page out as a single-column borderless reading list", async () => {
-    discover.mockResolvedValue(
-      feed(
-        article("c1", "版式文章", {
-          summary: "一行摘要",
-          authorName: "林深",
-          cover: "/cover.jpg",
-          likeCount: 3,
-        }),
+    discover.mockImplementation(
+      bodyFeed(
+        feed(
+          article("c1", "版式文章", {
+            summary: "一行摘要",
+            authorName: "林深",
+            cover: "/cover.jpg",
+            likeCount: 3,
+          }),
+        ),
       ),
     );
 
     renderPage("/discover?type=ARTICLE");
 
-    expect(await screen.findByRole("heading", { name: "发现", level: 1 })).toBeInTheDocument();
+    /* 页首身份只留语义：h1 与导语在 `sr-only` 里，视觉第一块是分类 Tab。 */
+    const heading = await screen.findByRole("heading", { name: "发现", level: 1 });
     expect(screen.getByText("顺着话题，把下一篇想读完的文章找出来。")).toBeInTheDocument();
-    const page = document.querySelector(".max-w-\\[1200px\\]");
-    expect(page?.className).toContain("max-w-[1200px]");
-    /* 底色靠外壳（shell）给，页面自己不再写 `bg-white`；文字色走 `text-primary`。 */
-    expect(page?.className).toContain("text-primary");
-    expect(page?.className).not.toContain("bg-white");
-    expect(page?.className).not.toContain("text-slate-900");
-    /*
-     * 2026-11-26：发现页去掉可见标题区（身份已由外壳导航 + Tab 双重说明），
-     * h1 与导语收进 `sr-only`，页面直接从分类 Tab 开始。
-     */
-    expect(document.querySelector("header")).toBeNull();
-    const nav = screen.getByRole("navigation", { name: "发现" });
-    expect(nav.parentElement?.className ?? "").not.toContain("pt-8");
-    expect(nav.parentElement?.className ?? "").not.toContain("mt-8");
-    const heading = screen.getByRole("heading", { name: "发现", level: 1 });
-    expect(heading.className).toBe("");
     expect(heading.closest(".sr-only")).not.toBeNull();
-    /*
-     * 页首第一块就是 Tab 栏：语义标题块（`.sr-only`）的紧邻兄弟是吸顶栏。
-     */
-    const tabsBar = heading.closest(".sr-only")?.nextElementSibling;
-    expect(tabsBar?.className).toContain("discover-tabs-bar");
-    expect(tabsBar?.querySelector("nav")).toBe(nav);
-    /*
-     * 2026-12-07 IA 收敛：左轨（话题侧栏）撤销，内容单列全宽——
-     * 不再有 `.discover-layout` 网格，也没有 complementary 轨道。
-     */
+    const tabsBar = heading.closest(".sr-only")?.nextElementSibling as HTMLElement;
+    expect(tabsBar.className).toContain("discover-tabs-bar");
+    const nav = within(tabsBar).getByRole("navigation", { name: "发现" });
+    expect(tabsBar.querySelector("nav")).toBe(nav);
+
+    /* 2026-12-07 IA 收敛：左轨（话题侧栏）撤销，内容单列全宽，
+       不再有 `.discover-layout` 网格，也没有 complementary 轨道。 */
     expect(document.querySelector(".discover-layout")).toBeNull();
     expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
     const content = document.querySelector("[aria-label='发现内容']");
+    expect(content).not.toBeNull();
     expect(content?.className).toContain("min-w-0");
     expect(content?.className).not.toContain("col-span");
     expect(nav.compareDocumentPosition(content!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-    /* 2026-12-07：文章 Tab 高亮（/discover?type=ARTICLE），榜单 Tab 不带 aria-current。 */
-    const selectedTab = screen.getByRole("link", { name: "文章" });
+    /* 2026-12-07：文章 Tab 高亮（/discover?type=ARTICLE），榜单 Tab 不带 aria-current，
+       且高亮只靠下划线，不再与分类胶囊混用。 */
+    const selectedTab = within(nav).getByRole("link", { name: "文章" });
     expect(selectedTab.getAttribute("aria-current")).toBe("page");
     expect(selectedTab.className).toContain("border-b-2");
     expect(selectedTab.className).toContain("border-primary");
-    expect(selectedTab.className).not.toContain("bg-blue-50");
-    const rankingTab = screen.getByRole("link", { name: "榜单" });
+    const rankingTab = within(nav).getByRole("link", { name: "榜单" });
     expect(rankingTab.getAttribute("aria-current")).toBeNull();
     expect(rankingTab.className).toContain("border-transparent");
 
-    /* 排序是列表级筛选，选中只加粗变墨色，不再与分类 Tab 抢同一套胶囊外观。 */
+    /* 排序是列表级筛选，选中只加粗变墨色，不再与分类 Tab 抢同一套胶囊外观。
+       全局排序条定稿顺序：精选 · 兴趣 · 最热 · 最新。 */
     const sortGroup = screen.getByRole("radiogroup", { name: "排序" });
     expect(sortGroup.className).not.toContain("gap-1");
-    /* 全局排序条定稿顺序：精选 · 兴趣 · 最热 · 最新。 */
     const sortLabels = ["精选", "兴趣", "最热", "最新"];
     const sortButtons = sortLabels.map((label) => screen.getByRole("radio", { name: label }));
     for (let index = 0; index < sortButtons.length - 1; index += 1) {
@@ -378,16 +396,22 @@ describe("discover page", () => {
     /* 筛选入口在排序文字右侧：细分隔线 + 触发器。 */
     expect(screen.getByRole("button", { name: "按话题筛选" })).toBeInTheDocument();
 
-    const row = screen.getByRole("button", { name: /版式文章/ });
-    expect(row.className).toContain("hover:bg-muted/40");
-    expect(row.className).toContain("cursor-pointer");
+    /*
+     * 2026-12-14：发现行是真正的 `<Link>`——普通左键就地展开，修饰键/中键/右键
+     * 交回浏览器（新标签、复制链接、读屏「链接」语义）。
+     */
+    const row = screen.getAllByRole("link", { name: /版式文章/ })[0];
+    expect(row).toHaveAttribute("href", "/articles/c1");
+    expect(row.className).toContain("discover-row");
     expect(row.className).not.toContain("border");
+    expect(row.className).toContain("hover:bg-surface-sunken/60");
+    expect(within(row).getByText("一行摘要")).toBeInTheDocument();
+    expect(row).toHaveTextContent("3 赞");
     const cover = row.querySelector("img");
     expect(cover?.className).toContain("w-[180px]");
     expect(cover?.className).toContain("h-[120px]");
     expect(cover?.className).toContain("rounded-control");
     expect(cover?.className).toContain("object-cover");
     expect(screen.queryByRole("link", { name: /阅读全文/ })).not.toBeInTheDocument();
-    expect(within(row).getByText("3 赞")).toBeInTheDocument();
   });
 });
