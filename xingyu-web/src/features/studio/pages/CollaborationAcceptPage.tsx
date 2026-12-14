@@ -9,7 +9,14 @@ import type {
 import { PageState } from "@/components/shared/PageState";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
-import { formatExpiry, inviterDisplayName, inviteProblem } from "../collaboration-invite";
+import {
+  ACCEPTANCE_BOUNDARY_NOTE,
+  acceptedHeadline,
+  formatExpiry,
+  inviterDisplayName,
+  inviterSpaceHref,
+  inviteProblem,
+} from "../collaboration-invite";
 
 type State =
   | { kind: "loading" }
@@ -116,11 +123,27 @@ export function CollaborationAcceptPage() {
   }, [token]);
 
   if (state.kind === "loading") return <PageState kind="loading" />;
+  /*
+   * 三种「打不开」必须分开说：
+   *   缺少参数 → 不是邀请坏了，是链接不完整；
+   *   200 + valid:false → 邀请确实失效（不要说成网络错误）；
+   *   读不到 → 只是这一次没问出来，不能暗示邀请已死。
+   * 此前页面把这三种压成两个通用标题，读者无法判断该找邀请人还是重试。
+   */
   if (state.kind === "missing") {
-    return <PageState kind="empty" title="缺少邀请参数" description="请通过完整的协作邀请链接打开此页面。" />;
+    return (
+      <PageState
+        kind="empty"
+        title="缺少邀请链接"
+        description="请通过完整的协作邀请链接打开此页面。"
+      />
+    );
   }
-  if (state.kind === "invalid" || state.kind === "error") {
-    return <PageState kind="error" title="邀请不可用" description={state.message} />;
+  if (state.kind === "invalid") {
+    return <PageState kind="empty" title="邀请无效" description={state.message} />;
+  }
+  if (state.kind === "error") {
+    return <PageState kind="error" title="无法读取邀请" description={state.message} />;
   }
 
   const { invite } = state;
@@ -131,7 +154,7 @@ export function CollaborationAcceptPage() {
       <section className="flex flex-col gap-5 rounded-card border border-border/70 bg-card p-6">
         <div className="border-b border-border/60 pb-4">
           <h1 className="text-h2 font-semibold text-primary">协作邀请</h1>
-          <p className="mt-1 text-meta text-muted-foreground">
+          <p className="mt-1 text-meta text-muted-foreground" data-testid="accept-inviter">
             {inviterName} 邀请你一起协作编辑以下作品
           </p>
         </div>
@@ -162,21 +185,52 @@ export function CollaborationAcceptPage() {
           ) : null}
         </dl>
 
+        {/*
+         * 权限边界说明。这是「同意之前必须读懂」的一句话：能编辑草稿、
+         * 送审与回收站仍归作者。拒绝给出这句话，等于让人稀里糊涂授权。
+         * 同意/拒绝之后都保留，成功态同样需要（测试两处都钉着）。
+         */}
+        <p
+          data-testid="accept-boundary"
+          className="rounded-control border border-border/60 bg-surface-sunken/50 p-3 text-meta leading-6 text-muted-foreground"
+        >
+          {ACCEPTANCE_BOUNDARY_NOTE}
+        </p>
+
         {decision.kind === "failed" ? (
-          <p role="alert" className="rounded-control border border-destructive/40 bg-card p-3 text-meta text-destructive">
+          <p
+            role="alert"
+            data-testid="accept-error"
+            className="rounded-control border border-destructive/40 bg-card p-3 text-meta text-destructive"
+          >
             {decision.message}
           </p>
         ) : null}
 
         {decision.kind === "accepted" ? (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-4">
-            <span className="text-meta font-medium text-primary">已同意协作</span>
-            <Link
-              to={targetEditHref(decision.result.targetType ?? invite.targetType, decision.result.targetId ?? invite.targetId)}
-              className={cn(buttonVariants({ size: "sm" }))}
-            >
-              前往编辑
-            </Link>
+            <span className="text-meta font-medium text-primary" data-testid="accept-headline">
+              {acceptedHeadline(decision.result)}
+            </span>
+            <span className="flex items-center gap-2">
+              {inviterSpaceHref(decision.result) ? (
+                <Link
+                  to={inviterSpaceHref(decision.result)!}
+                  className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+                >
+                  查看邀请人的主页
+                </Link>
+              ) : null}
+              <Link
+                to={targetEditHref(
+                  decision.result.targetType ?? invite.targetType,
+                  decision.result.targetId ?? invite.targetId,
+                )}
+                className={cn(buttonVariants({ size: "sm" }))}
+              >
+                前往编辑
+              </Link>
+            </span>
           </div>
         ) : decision.kind === "declined" ? (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-4">
@@ -199,6 +253,7 @@ export function CollaborationAcceptPage() {
             <Button
               type="button"
               size="sm"
+              data-testid="accept-confirm"
               disabled={decision.kind === "pending"}
               onClick={() => void onAccept()}
             >

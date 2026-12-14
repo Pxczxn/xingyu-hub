@@ -236,3 +236,6 @@ xingyu-uniapp/unpackage/
 sql/dump.rdb
 # 设计评审用的截图资产（16 张 PNG，约 1MB）；如要长期保留请移到 docs/assets 并显式入库。
 xingyu-web/docs/review-assets/
+
+# 发布产物（构建生成，不入库；上传宝塔时从 release/ 取）
+/release/
