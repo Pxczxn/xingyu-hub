@@ -271,7 +271,6 @@ export function ForgotPasswordPage() {
               autoComplete="username"
               aria-invalid={error ? true : undefined}
               aria-describedby={error ? "forgot-error" : undefined}
-              className="bg-surface-sunken"
               required
             />
           </div>

@@ -46,15 +46,39 @@ const WIDTH_CLASS: Record<AuthLayoutWidth, string> = {
 
 export function AuthLayout({ width = "narrow" }: { width?: AuthLayoutWidth }) {
   return (
-    <div className="flex min-h-full flex-col bg-background">
-      <header className="border-b border-border/70">
-        <div className="content-shell flex items-center py-3">
+    <div className="relative flex min-h-full flex-col bg-background">
+      {/*
+       * 认证页的底：两层纯 CSS 装饰，不引入任何图片。
+       *   1) 顶部一团 accent-soft 径向光晕，让白卡有"被照亮"的落点；
+       *   2) 一层 1px 点阵（在 24px 网格上），用 mask 只留在上半屏 —— 太满会像
+       *      格子纸，收到首屏顶部就只留下"夜空"的暗示。
+       * 都是 aria-hidden + pointer-events-none，读屏与点击都不受影响。
+       */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="absolute inset-x-0 top-0 h-[440px] bg-[radial-gradient(75%_65%_at_50%_-15%,hsl(var(--accent-soft))_0%,transparent_72%)]" />
+        <div className="absolute inset-x-0 top-0 h-[520px] opacity-60 [background-image:radial-gradient(hsl(var(--border))_1px,transparent_1px)] [background-size:24px_24px] [mask-image:radial-gradient(65%_70%_at_50%_0%,black,transparent)]" />
+      </div>
+
+      <header className="relative z-10 border-b border-border/60 bg-background/70 backdrop-blur">
+        <div className="content-shell flex items-center gap-2 py-3">
+          <span
+            aria-hidden
+            className="grid h-6 w-6 place-items-center rounded-full bg-accent-soft text-[11px] text-accent-strong ring-1 ring-accent-line/60"
+          >
+            ✦
+          </span>
           <Link to="/" className="text-[length:var(--type-h3)] font-semibold text-primary">
             星语
           </Link>
         </div>
       </header>
-      <main className="content-shell flex flex-1 items-center justify-center py-8">
+
+      {/*
+       * 手机上从上往下排（`items-start` + 一点上边距），桌面才居中：把 565px 的
+       * 表单在 844px 里垂直居中，会先给读者 200px 空白再给表单——移动端首屏的
+       * 每一像素都该用来回答问题。
+       */}
+      <main className="content-shell relative z-10 flex flex-1 items-start justify-center pt-6 pb-10 md:items-center md:py-12">
         <div className={cn("w-full", WIDTH_CLASS[width])}>
           <Suspense fallback={<PageState kind="loading" />}>
             <Outlet />

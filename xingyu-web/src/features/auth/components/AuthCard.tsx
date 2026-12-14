@@ -63,6 +63,41 @@ export type AuthCardVariant = "line" | "banner" | "card";
 
 const CONTENT_GAP = "gap-4";
 
+/*
+ * 认证域的卡面与控件规格（2026-12-14 精修）。
+ *
+ * 此前三个变体共用一句 "rounded-card border bg-card"：白卡落在浅灰页面上，
+ * 边框几乎看不见，读起来像一张没画完的表单纸。现在：
+ *   - 用 20px 圆角 + 两层阴影（1px 贴地 + 24px 大扩散）把卡面"抬"起来；
+ *   - 顶部一层 accent-soft 径向渐变当星尘，纯 CSS，不引入图片；
+ *   - 控件尺寸在卡作用域内统一：输入框 44px、提交键 44px —— 手机上这是可点与
+ *     难点之间的差别，也顺手消掉 iOS 聚焦缩放（输入框统一 16px 起）。
+ * 这些都是表现层，业务与可访问名一律不动。
+ */
+const CARD_SURFACE =
+  "relative min-w-0 overflow-hidden rounded-[20px] border border-border/70 bg-card shadow-[0_1px_1px_hsl(var(--border)/0.5),0_18px_44px_-28px_hsl(var(--primary)/0.45)]";
+
+const CARD_DUST =
+  "pointer-events-none absolute inset-x-0 top-0 h-28 bg-[radial-gradient(120%_100%_at_12%_0%,hsl(var(--accent-soft))_0%,transparent_62%)]";
+
+/* 控件只在此作用域内改尺寸，不动全局 Input/Button */
+const CARD_CONTROLS =
+  "[&_input:not([type='checkbox'])]:h-11 [&_input:not([type='checkbox'])]:rounded-control [&_input:not([type='checkbox'])]:border-border [&_input:not([type='checkbox'])]:bg-background [&_input:not([type='checkbox'])]:px-3.5 [&_input:not([type='checkbox'])]:shadow-sm [&_button[type='submit']]:h-11 [&_button[type='submit']]:w-full [&_button[type='submit']]:text-body";
+
+function BrandMark() {
+  /* 装饰：页面身份已由 h1 说清楚，读屏不必再念一遍。 */
+  return (
+    <div aria-hidden className="mb-4 flex items-center gap-2">
+      <span className="grid h-7 w-7 place-items-center rounded-full bg-accent-soft text-caption text-accent-strong ring-1 ring-accent-line/60">
+        ✦
+      </span>
+      <span className="text-caption font-medium tracking-[0.28em] text-muted-foreground">
+        星语
+      </span>
+    </div>
+  );
+}
+
 export function AuthCard({
   title,
   description,
@@ -92,23 +127,22 @@ export function AuthCard({
   ) : null;
 
   const footerNode = footer ? (
-    <div className="border-t border-border/60 pt-4 text-meta text-muted-foreground">{footer}</div>
+    <div className="border-t border-border/60 pt-5 text-meta text-muted-foreground">{footer}</div>
   ) : null;
 
   if (variant === "card") {
     return (
-      <div
-        className={cn(
-          "min-w-0 rounded-card border border-border/70 bg-card p-6",
-          className,
-        )}
-      >
-        <header>
-          {heading}
-          {lede}
-        </header>
-        <div className={cn("mt-5 flex flex-col", contentClassName ?? CONTENT_GAP)}>{children}</div>
-        {footerNode ? <div className="mt-5">{footerNode}</div> : null}
+      <div className={cn(CARD_SURFACE, "px-6 py-6", className)}>
+        <div aria-hidden className={CARD_DUST} />
+        <div className={cn("relative", CARD_CONTROLS)}>
+          <header>
+            <BrandMark />
+            {heading}
+            {lede}
+          </header>
+          <div className={cn("mt-5 flex flex-col", contentClassName ?? CONTENT_GAP)}>{children}</div>
+          {footerNode ? <div className="mt-5">{footerNode}</div> : null}
+        </div>
       </div>
     );
   }
@@ -117,18 +151,25 @@ export function AuthCard({
     return (
       <div
         className={cn(
-          "min-w-0 overflow-hidden rounded-card border border-border/70 bg-card",
+          CARD_SURFACE,
           bleed && "-mx-4 md:-mx-6",
           className,
         )}
       >
-        <header className="motif-orbit relative isolate overflow-hidden border-b border-border/70 bg-surface-sunken px-6 py-6">
+        <header className="motif-orbit relative isolate overflow-hidden border-b border-border/70 bg-surface-sunken px-6 py-6 md:px-7">
           <div className="relative z-10">
+            <BrandMark />
             {heading}
             {lede}
           </div>
         </header>
-        <div className={cn("flex flex-col px-6 py-5", contentClassName ?? CONTENT_GAP)}>
+        <div
+          className={cn(
+            "relative flex flex-col px-6 py-5 md:px-7",
+            CARD_CONTROLS,
+            contentClassName ?? CONTENT_GAP,
+          )}
+        >
           {children}
           {footerNode}
         </div>
@@ -137,18 +178,17 @@ export function AuthCard({
   }
 
   return (
-    <div
-      className={cn(
-        "min-w-0 rounded-card border border-border/70 bg-card px-6 py-6 md:px-8 md:py-8",
-        className,
-      )}
-    >
-      <header className="border-b border-border/70 pb-4">
-        {heading}
-        {lede}
-      </header>
-      <div className={cn("mt-5 flex flex-col", contentClassName ?? CONTENT_GAP)}>{children}</div>
-      {footerNode ? <div className="mt-5">{footerNode}</div> : null}
+    <div className={cn(CARD_SURFACE, "px-6 py-7 md:px-8 md:py-8", className)}>
+      <div aria-hidden className={CARD_DUST} />
+      <div className={cn("relative", CARD_CONTROLS)}>
+        <header className="border-b border-border/60 pb-5">
+          <BrandMark />
+          {heading}
+          {lede}
+        </header>
+        <div className={cn("mt-5 flex flex-col", contentClassName ?? CONTENT_GAP)}>{children}</div>
+        {footerNode ? <div className="mt-6">{footerNode}</div> : null}
+      </div>
     </div>
   );
 }

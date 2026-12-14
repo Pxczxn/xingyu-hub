@@ -229,7 +229,7 @@ describe("forgot password error feedback", () => {
 
     const login = await screen.findByLabelText("邮箱或用户名");
     await userEvent.type(login, "alice@example.com");
-    await userEvent.click(screen.getByRole("button", { name: "发送重置链接" }));
+    await userEvent.click(screen.getByRole("button", { name: "发送重置邮件" }));
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("服务暂时不可用");

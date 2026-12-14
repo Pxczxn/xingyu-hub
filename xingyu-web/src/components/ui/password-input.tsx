@@ -18,9 +18,15 @@ export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
           ref={ref}
           type={visible ? "text" : "password"}
           className={cn(
-            "flex h-10 w-full rounded-lg border border-input bg-surface-sunken px-3 py-2 pr-10 text-sm text-foreground",
+            "flex h-11 w-full rounded-control border border-input bg-background px-3.5 py-2 pr-12 text-foreground shadow-sm",
+            /*
+             * `text-base` on phones, not `text-sm`: iOS Safari zooms the whole
+             * page when a focused field is under 16px, and a password field is
+             * the one place a reader cannot avoid focusing.
+             */
+            "text-base md:text-sm",
             "placeholder:text-muted-foreground",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            "transition-colors focus-visible:border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             "disabled:cursor-not-allowed disabled:opacity-50",
             className,
           )}
@@ -30,7 +36,7 @@ export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
           type="button"
           onClick={() => setVisible((v) => !v)}
           aria-label={visible ? "隐藏密码" : "显示密码"}
-          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          className="absolute right-1 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-control text-muted-foreground transition-colors hover:bg-surface-sunken hover:text-foreground focus-ring"
         >
           {visible ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
         </button>

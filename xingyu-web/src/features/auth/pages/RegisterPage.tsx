@@ -245,15 +245,26 @@ export function RegisterPage() {
         description="创建账号，开始创作与探索。"
         contentClassName="gap-5"
         footer={
-          <>
-            已有账号？
-            <Link to="/login" className="ml-1 font-medium text-accent-strong hover:underline">
-              直接登录
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-meta text-muted-foreground">
+              已有账号？
+              <Link
+                to="/login"
+                className="focus-ring ml-1 rounded-sm font-medium text-accent-strong underline-offset-4 hover:underline"
+              >
+                直接登录
+              </Link>
+            </p>
+            <Link
+              to="/forgot-password"
+              className="focus-ring inline-flex h-9 items-center rounded-control px-2 text-meta text-muted-foreground transition-colors hover:bg-surface-sunken hover:text-accent-strong"
+            >
+              忘记密码
             </Link>
-          </>
+          </div>
         }
       >
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-5">
           <div className="flex flex-col gap-2">
             <Label htmlFor="email">邮箱</Label>
             <Input
@@ -267,7 +278,6 @@ export function RegisterPage() {
               }}
               aria-invalid={fieldErrors.email ? true : undefined}
               aria-describedby={fieldErrors.email ? "email-error" : undefined}
-              className="bg-surface-sunken"
               required
             />
             <p className="text-meta text-muted-foreground">
@@ -292,7 +302,6 @@ export function RegisterPage() {
               }}
               aria-invalid={fieldErrors.username ? true : undefined}
               aria-describedby={fieldErrors.username ? "username-error" : undefined}
-              className="bg-surface-sunken"
               required
             />
             <p className="text-meta text-muted-foreground">
@@ -346,8 +355,7 @@ export function RegisterPage() {
                   id="phone"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  className="bg-surface-sunken"
-                  required
+                      required
                 />
                 <Button
                   type="button"
@@ -363,8 +371,7 @@ export function RegisterPage() {
                 id="smsCode"
                 value={smsCode}
                 onChange={(e) => setSmsCode(e.target.value)}
-                className="bg-surface-sunken"
-                required
+                  required
               />
             </div>
           ) : null}
@@ -377,7 +384,7 @@ export function RegisterPage() {
                   id="captcha"
                   value={captchaCode}
                   onChange={(e) => setCaptchaCode(e.target.value)}
-                  className="min-w-0 flex-1 bg-surface-sunken"
+                  className="min-w-0 flex-1"
                   required
                 />
                 {captcha?.img ? (
@@ -402,7 +409,7 @@ export function RegisterPage() {
 
         <section
           aria-labelledby="register-benefits"
-          className="rounded-lg bg-surface-sunken px-4 py-4"
+          className="rounded-control border border-border/60 bg-surface-sunken/60 px-4 py-4"
         >
           <h2 id="register-benefits" className="text-card font-medium text-primary">
             加入星语后你可以
@@ -413,7 +420,7 @@ export function RegisterPage() {
               return (
                 <li key={item.title} className="flex items-start gap-2.5">
                   <span
-                    className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-chip bg-card text-foreground-soft"
+                    className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-chip bg-card text-accent-strong ring-1 ring-border/70"
                     aria-hidden
                   >
                     <Icon className="h-4 w-4" />

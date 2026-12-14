@@ -204,16 +204,23 @@ export function LoginPage() {
         description="继续使用你的账号参与社区创作。"
         contentClassName="gap-4"
         footer={
-          <>
-            还没有账号？
-            <Link to="/register" className="ml-1 text-accent-strong hover:underline">
-              立即注册
-            </Link>
-            <span className="mx-2 text-muted-foreground">·</span>
-            <Link to="/forgot-password" className="text-accent-strong hover:underline">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-meta text-muted-foreground">
+              还没有账号？
+              <Link
+                to="/register"
+                className="focus-ring ml-1 rounded-sm font-medium text-accent-strong underline-offset-4 hover:underline"
+              >
+                立即注册
+              </Link>
+            </p>
+            <Link
+              to="/forgot-password"
+              className="focus-ring inline-flex h-9 items-center rounded-control px-2 text-meta text-muted-foreground transition-colors hover:bg-surface-sunken hover:text-accent-strong"
+            >
               忘记密码
             </Link>
-          </>
+          </div>
         }
       >
         {recoveryDone === "cancelled" ? (
@@ -266,7 +273,6 @@ export function LoginPage() {
               onChange={(e) => setValues((v) => ({ ...v, login: e.target.value }))}
               aria-invalid={error ? true : undefined}
               aria-describedby={error ? "login-error" : undefined}
-              className="bg-surface-sunken"
               required
             />
           </div>
@@ -295,7 +301,7 @@ export function LoginPage() {
                   value={captchaCode}
                   onChange={(e) => setCaptchaCode(e.target.value)}
                   placeholder="请输入验证码"
-                  className="min-w-0 flex-1 bg-surface-sunken"
+                  className="min-w-0 flex-1"
                   required
                 />
                 {captcha?.img ? (
@@ -306,9 +312,10 @@ export function LoginPage() {
           ) : null}
 
           {rememberMeEnabled ? (
-            <label className="flex items-center gap-2 text-meta text-muted-foreground">
+            <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-meta text-muted-foreground">
               <input
                 type="checkbox"
+                className="h-4 w-4 rounded border-border accent-[hsl(var(--primary))]"
                 checked={values.rememberMe}
                 onChange={(e) => setValues((v) => ({ ...v, rememberMe: e.target.checked }))}
               />
