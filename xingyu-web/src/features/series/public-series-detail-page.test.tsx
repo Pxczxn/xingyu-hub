@@ -74,7 +74,7 @@ beforeEach(() => {
   /* The discovery rail reads the public catalogue in parallel with the work.
      An empty catalogue is the neutral case: both panels get to prove they
      render their "nothing here" state instead of crashing on the read. */
-  mocked.listPublic.mockResolvedValue([]);
+  mocked.searchPublic.mockResolvedValue({ items: [], nextCursor: null });
   mocked.searchPublic.mockResolvedValue({ items: [], nextCursor: null, total: 0 });
 });
 
@@ -90,7 +90,7 @@ describe("PublicSeriesDetailPage", () => {
       }),
     );
     renderDetail();
-    expect(await screen.findByText("星册不存在或尚未公开")).toBeInTheDocument();
+    expect(await screen.findByText("该星册不存在或尚未公开")).toBeInTheDocument();
   });
 
   it("renders title, description and chapters sorted by position", async () => {
@@ -329,12 +329,12 @@ describe("PublicSeriesDetailPage", () => {
 
   it("splits the catalogue into the author's other works and everything else", async () => {
     mocked.getPublicById.mockResolvedValue(SERIES);
-    mocked.listPublic.mockResolvedValue([
+    mocked.searchPublic.mockResolvedValue({ items: [
       /* The current work — offering this back would not be a suggestion. */
       { ...SUMMARY, id: "ser-1", title: "星语开发日志" },
       { ...SUMMARY, id: "ser-2", title: "同一作者的另一本" },
       { ...SUMMARY, id: "ser-3", title: "别人写的星册", author: BOB },
-    ]);
+    ], nextCursor: null });
     renderDetail();
 
     const authorPanel = await screen.findByRole("region", { name: "创作者的更多星册" });
@@ -351,7 +351,7 @@ describe("PublicSeriesDetailPage", () => {
 
   it("links each rail entry to its series page", async () => {
     mocked.getPublicById.mockResolvedValue(SERIES);
-    mocked.listPublic.mockResolvedValue([{ ...SUMMARY, id: "ser-9", title: "另一本" }]);
+    mocked.searchPublic.mockResolvedValue({ items: [{ ...SUMMARY, id: "ser-9", title: "另一本" }], nextCursor: null });
     renderDetail();
 
     const link = await screen.findByRole("link", { name: /另一本/ });
@@ -360,23 +360,23 @@ describe("PublicSeriesDetailPage", () => {
 
   it("says so when the author has published nothing else", async () => {
     mocked.getPublicById.mockResolvedValue(SERIES);
-    mocked.listPublic.mockResolvedValue([{ ...SUMMARY, id: "ser-1", title: "星语开发日志" }]);
+    mocked.searchPublic.mockResolvedValue({ items: [{ ...SUMMARY, id: "ser-1", title: "星语开发日志" }], nextCursor: null });
     renderDetail();
 
-    expect(await screen.findByText("暂时还没有其他公开星册")).toBeInTheDocument();
+    expect(await screen.findByText("暂无其他公开星册")).toBeInTheDocument();
   });
 
   it("says so when there is nothing else to recommend", async () => {
     mocked.getPublicById.mockResolvedValue(SERIES);
-    mocked.listPublic.mockResolvedValue([{ ...SUMMARY, id: "ser-1", title: "星语开发日志" }]);
+    mocked.searchPublic.mockResolvedValue({ items: [{ ...SUMMARY, id: "ser-1", title: "星语开发日志" }], nextCursor: null });
     renderDetail();
 
-    expect(await screen.findByText("暂时没有更多公开星册")).toBeInTheDocument();
+    expect(await screen.findByText("暂无更多公开星册")).toBeInTheDocument();
   });
 
   it("keeps the work readable when the rail cannot be read", async () => {
     mocked.getPublicById.mockResolvedValue(SERIES);
-    mocked.listPublic.mockRejectedValue(new Error("503"));
+    mocked.searchPublic.mockRejectedValue(new Error("503"));
     renderDetail();
 
     /* The page still works: chapters and the primary action are unaffected. */
@@ -393,13 +393,13 @@ describe("PublicSeriesDetailPage", () => {
 
   it("retries the rail without refetching the work", async () => {
     mocked.getPublicById.mockResolvedValue(SERIES);
-    mocked.listPublic.mockRejectedValue(new Error("503"));
+    mocked.searchPublic.mockRejectedValue(new Error("503"));
     renderDetail();
 
     expect((await screen.findAllByText("暂时无法加载，请重试。")).length).toBe(2);
     expect(mocked.getPublicById).toHaveBeenCalledTimes(1);
 
-    mocked.listPublic.mockResolvedValue([{ ...SUMMARY, id: "ser-2", title: "加载回来了" }]);
+    mocked.searchPublic.mockResolvedValue({ items: [{ ...SUMMARY, id: "ser-2", title: "加载回来了" }], nextCursor: null });
     await userEvent.click(screen.getAllByRole("button", { name: "重试加载" })[0]);
 
     expect(await screen.findByText("加载回来了")).toBeInTheDocument();

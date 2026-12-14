@@ -547,10 +547,16 @@ export function PublicSeriesDetailPage() {
           <GalaxyAffiliationCard objectType="SERIES" objectId={series.id} />
 
           {/* 单卡双区：TA 的其他系列 + 继续探索 */}
-          <section className="overflow-hidden rounded-card border border-border/70 bg-card">
+          <section
+            aria-labelledby="series-author-more"
+            className="overflow-hidden rounded-card border border-border/70 bg-card"
+          >
             <div className="p-4">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="flex items-center gap-1.5 text-caption font-medium tracking-[0.06em] text-muted-foreground">
+                <h2
+                  id="series-author-more"
+                  className="flex items-center gap-1.5 text-caption font-medium tracking-[0.06em] text-muted-foreground"
+                >
                   <PenLine className="h-3.5 w-3.5 text-accent-strong" aria-hidden />
                   <span>创作者的更多星册</span>
                 </h2>
@@ -586,9 +592,16 @@ export function PublicSeriesDetailPage() {
               )}
             </div>
 
-            <div className="border-t border-border-strong/35 p-4">
+            <div
+              aria-labelledby="series-explore"
+              role="region"
+              className="border-t border-border-strong/35 p-4"
+            >
               <div className="flex items-center justify-between gap-2">
-                <h2 className="flex items-center gap-1.5 text-caption font-medium tracking-[0.06em] text-muted-foreground">
+                <h2
+                  id="series-explore"
+                  className="flex items-center gap-1.5 text-caption font-medium tracking-[0.06em] text-muted-foreground"
+                >
                   <Sparkles className="h-3.5 w-3.5 text-accent-strong" aria-hidden />
                   <span>继续探索</span>
                 </h2>
