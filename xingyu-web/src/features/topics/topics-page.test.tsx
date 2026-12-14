@@ -22,7 +22,10 @@ import { TopicsPage } from "./pages/TopicsPage";
  */
 
 vi.mock("@/api/discover/discover.api", () => ({ discoverApi: { getDiscover: vi.fn() } }));
-vi.mock("@/api/topics/topics.api", () => ({ topicsApi: { getTopics: vi.fn() } }));
+vi.mock("@/api/topics/topics.api", () => ({
+  /* 右栏「话题创作者」也走 topicsApi；不桩它，effect 同步抛错整树卸载。 */
+  topicsApi: { getTopics: vi.fn(), getTopicCreators: vi.fn() },
+}));
 vi.mock("@/api/moments/moments.api", () => ({ momentsApi: { getById: vi.fn() } }));
 vi.mock("@/api/articles/articles.api", () => ({ articlesApi: { getArticle: vi.fn() } }));
 vi.mock("@/api/interactions/interactions.api", () => ({
@@ -47,6 +50,7 @@ vi.mock("@/api/auth/auth.api", () => ({
 
 const discover = vi.mocked(discoverApi.getDiscover);
 const topics = vi.mocked(topicsApi.getTopics);
+const topicCreators = vi.mocked(topicsApi.getTopicCreators);
 
 function content(id: string, title: string, extra: Partial<ContentSummary> = {}) {
   return {
@@ -71,6 +75,7 @@ function renderPage(url = "/topics") {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  topicCreators.mockResolvedValue([]);
   topics.mockResolvedValue([
     { id: "t1", slug: "ai", name: "AI", followerCount: 3, contentCount: 1 },
     { id: "t2", slug: "design", name: "设计", followerCount: 5, contentCount: 10 },
@@ -137,8 +142,14 @@ describe("topics page — 三榜独立取数", () => {
     renderPage();
     await screen.findByText("第一页第1条");
 
-    const articles = screen.getByRole("list", { name: "文章榜" });
-    expect(within(articles).getAllByRole("button")).toHaveLength(20);
+    const articles = screen.getByRole("region", { name: "文章榜" });
+    /* 初始可见 10 条：头版精选 1 + 榜行 9（折叠按钮单独计数）；11 条起在「展开全部」后。 */
+    expect(
+      within(within(articles).getByRole("list", { name: "文章榜" })).getAllByRole("button"),
+    ).toHaveLength(9);
+    expect(within(articles).getByRole("button", { name: "第 1 名：第一页第1条" })).toBeInTheDocument();
+    expect(within(articles).getByRole("button", { name: "展开全部 20 条" })).toBeInTheDocument();
+    expect(screen.queryByText("第一页第20条")).not.toBeInTheDocument();
     /* 榜单封顶：即使服务端给了游标，也没有"加载更多"——那是流，不是榜。 */
     expect(screen.queryByText("加载更多")).not.toBeInTheDocument();
     expect(screen.queryByTestId("load-more-sentinel")).not.toBeInTheDocument();
@@ -207,27 +218,41 @@ describe("topics page — 三榜独立取数", () => {
     });
     renderPage();
 
-    const articles = await screen.findByRole("list", { name: "文章榜" });
-    const moments = await screen.findByRole("list", { name: "此刻榜" });
-    const series = await screen.findByRole("list", { name: "星册榜" });
-    const articleRows = within(articles).getAllByRole("button");
-    const momentRows = within(moments).getAllByRole("button");
-    const seriesRows = within(series).getAllByRole("button");
-    expect(articleRows).toHaveLength(4);
+    /*
+     * 文章榜带「头版精选」：第 1 名升级成 lead 大卡（role=button，aria-label
+     * 带名次），榜列表从第 2 名起算 —— 顺序仍是服务端给的，客户端不重排。
+     */
+    const articlesRegion = await screen.findByRole("region", { name: "文章榜" });
+    const articleLead = within(articlesRegion).getByRole("button", {
+      name: "第 1 名：文章第一名",
+    });
+    const articleRows = within(
+      within(articlesRegion).getByRole("list", { name: "文章榜" }),
+    ).getAllByRole("button");
+    const momentRows = within(
+      await screen.findByRole("list", { name: "此刻榜" }),
+    ).getAllByRole("button");
+    const seriesRows = within(
+      await screen.findByRole("list", { name: "星册榜" }),
+    ).getAllByRole("button");
+    expect(articleRows).toHaveLength(3);
     expect(momentRows).toHaveLength(2);
     expect(seriesRows).toHaveLength(2);
 
-    /* 名次就是服务端给的顺序，客户端从不重排。 */
-    expect(within(articleRows[0]).getByText("文章第一名")).toBeInTheDocument();
+    expect(within(articleLead).getByText("文章第一名")).toBeInTheDocument();
+    expect(within(articleRows[0]).getByText("文章第二名")).toBeInTheDocument();
     expect(within(momentRows[1]).getByText("此刻第二名")).toBeInTheDocument();
 
-    /* Top 3 上领奖台（data-stage 驱动视觉重做后的 accent 强调），第 4 名起无标记。 */
-    expect(within(articleRows[0]).getByText("1")).toHaveAttribute("data-stage", "true");
-    expect(within(articleRows[3]).getByText("4")).not.toHaveAttribute("data-stage");
-    /* 热度证据：文章显赞数（数字 + sr-only「赞」，被图标拆成两段），没上报的行不编数字。 */
-    expect(within(articleRows[0]).getByText("99")).toBeInTheDocument();
+    /* Top 3 上领奖台（data-stage 驱动 accent 强调），第 4 名起无标记。 */
+    expect(within(articleRows[0]).getByText("2")).toHaveAttribute("data-stage", "true");
+    expect(within(articleRows[2]).getByText("4")).not.toHaveAttribute("data-stage");
+    /* 热度证据：显赞数（数字 + sr-only「赞」，被图标拆成两段）——头版精选与榜行
+       都如实报数；没上报的行不编数字。 */
+    expect(within(articleLead).getByText("99")).toBeInTheDocument();
+    expect(within(articleLead).getByText("赞")).toBeInTheDocument();
+    expect(within(articleRows[0]).getByText("3")).toBeInTheDocument();
     expect(within(articleRows[0]).getByText("赞")).toBeInTheDocument();
-    expect(within(articleRows[3]).queryByText(/赞/)).not.toBeInTheDocument();
+    expect(within(articleRows[2]).queryByText(/赞/)).not.toBeInTheDocument();
     /* 星册的热度证据是订阅数——它是星册的参与信号，赞数不同质不混用。 */
     expect(within(seriesRows[0]).getByText("12 订阅")).toBeInTheDocument();
     expect(within(seriesRows[0]).queryByText(/赞/)).not.toBeInTheDocument();
@@ -269,8 +294,8 @@ describe("topics page — 三榜独立取数", () => {
 
     await screen.findByText("只有文章");
     expect(screen.getByText("此刻榜还没有内容")).toBeInTheDocument();
-    expect(screen.getByText("星册榜还没有内容")).toBeInTheDocument();
-    /* 空态给出口，不给死胡同。 */
-    expect(screen.getByRole("link", { name: "去看看星册" })).toHaveAttribute("href", "/series");
+    /* 星册榜空态是「被订阅才会出现」的解释 + 出口，不再复述榜名。 */
+    expect(screen.getByText("当一本星册开始被订阅，它就会出现在这里。")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /去看看星册/ })).toHaveAttribute("href", "/series");
   });
 });

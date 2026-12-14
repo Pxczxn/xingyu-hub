@@ -299,7 +299,7 @@ function SeriesRankShowcase({
       </div>
       <div className="rank-board__scale" aria-hidden="true" />
       <div className="p-5">
-        <ol className="grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-2 lg:grid-cols-3">
+        <ol aria-label="星册榜" className="grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-2 lg:grid-cols-3">
           {items.map((item, index) => (
             <li key={`${item.objectType ?? ""}:${item.id}`}>
               <button
