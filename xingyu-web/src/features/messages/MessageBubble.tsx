@@ -191,8 +191,9 @@ export function MessageBubble({
         )}
       >
         {recalled ? (
-          <span className="flex items-center gap-1.5">
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden />
+          /* 撤回前可能是长 URL：墓碑同样要能折行，否则撑破气泡。 */
+          <span className="flex items-center gap-1.5 break-words">
+            <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden />
             {message.body || "[消息已撤回]"}
           </span>
         ) : (
