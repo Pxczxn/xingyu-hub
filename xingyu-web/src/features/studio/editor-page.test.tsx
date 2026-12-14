@@ -140,7 +140,7 @@ function outline() {
 }
 
 function settings() {
-  return screen.getByRole("complementary", { name: "发布设置" });
+  return screen.getByRole("complementary", { name: "文章设置" });
 }
 
 function saveButton() {
@@ -185,7 +185,7 @@ describe("draft load", () => {
     const { container } = await renderLoaded();
 
     expect(screen.getByLabelText("文章标题")).toHaveValue("真实草稿标题");
-    expect(screen.getByLabelText("标题")).toHaveValue("真实草稿标题");
+    expect(screen.getByLabelText("文章标题")).toHaveValue("真实草稿标题");
     expect(screen.getByLabelText("摘要")).toHaveValue("真实草稿摘要");
     expect(bodyTextarea(container)).toHaveValue(DRAFT_BODY);
 
@@ -236,7 +236,7 @@ describe("local editing state", () => {
   it("updates the title and summary through their own fields", async () => {
     await renderLoaded();
 
-    const title = screen.getByLabelText("标题") as HTMLInputElement;
+    const title = screen.getByLabelText("文章标题") as HTMLInputElement;
     const summary = screen.getByLabelText("摘要") as HTMLTextAreaElement;
 
     fireEvent.change(title, { target: { value: "手写标题" } });
@@ -251,7 +251,7 @@ describe("local editing state", () => {
 
     fireEvent.change(screen.getByLabelText("文章标题"), { target: { value: "同步标题" } });
 
-    expect(screen.getByLabelText("标题")).toHaveValue("同步标题");
+    expect(screen.getByLabelText("文章标题")).toHaveValue("同步标题");
   });
 
   it("toggles inline preview without touching the source", async () => {
@@ -533,7 +533,7 @@ describe("rich text drafts", () => {
     expect(container.querySelector("[data-editor-body-input]")).toBeNull();
 
     // The dirty machinery works in rich-text mode.
-    fireEvent.change(screen.getByLabelText("标题"), { target: { value: "改过的标题" } });
+    fireEvent.change(screen.getByLabelText("文章标题"), { target: { value: "改过的标题" } });
     expect(screen.getByText("有未保存的修改")).toBeInTheDocument();
 
     // Saving keeps the draft in RICH_TEXT — no silent downgrade to MARKDOWN.
@@ -553,7 +553,7 @@ describe("dirty state", () => {
 
   it("becomes dirty after an edit and returns to clean when the value is reverted", async () => {
     const { container } = await renderLoaded();
-    const title = screen.getByLabelText("标题");
+    const title = screen.getByLabelText("文章标题");
 
     fireEvent.change(title, { target: { value: "改过的标题" } });
     expect(screen.getByText("有未保存的修改")).toBeInTheDocument();
@@ -587,7 +587,7 @@ describe("manual save", () => {
   it("sends exactly the editable fields plus the loaded lockVersion", async () => {
     await renderLoaded();
 
-    fireEvent.change(screen.getByLabelText("标题"), { target: { value: "保存后的标题" } });
+    fireEvent.change(screen.getByLabelText("文章标题"), { target: { value: "保存后的标题" } });
     fireEvent.click(saveButton());
 
     await waitFor(() => expect(saveDraftMock).toHaveBeenCalledTimes(1));
@@ -608,7 +608,7 @@ describe("manual save", () => {
     saveDraftMock.mockReturnValue(pending.promise);
     await renderLoaded();
 
-    fireEvent.change(screen.getByLabelText("标题"), { target: { value: "进行中" } });
+    fireEvent.change(screen.getByLabelText("文章标题"), { target: { value: "进行中" } });
     fireEvent.click(saveButton());
 
     expect(await screen.findByText("正在保存…")).toBeInTheDocument();
@@ -624,13 +624,13 @@ describe("manual save", () => {
     saveDraftMock.mockResolvedValue(draftFixture({ lockVersion: 4 }));
     await renderLoaded();
 
-    fireEvent.change(screen.getByLabelText("标题"), { target: { value: "第一次保存" } });
+    fireEvent.change(screen.getByLabelText("文章标题"), { target: { value: "第一次保存" } });
     fireEvent.click(saveButton());
 
     expect(await screen.findByText("已保存")).toBeInTheDocument();
     expect(screen.queryByText("有未保存的修改")).toBeNull();
 
-    fireEvent.change(screen.getByLabelText("标题"), { target: { value: "第二次保存" } });
+    fireEvent.change(screen.getByLabelText("文章标题"), { target: { value: "第二次保存" } });
     fireEvent.click(saveButton());
 
     await waitFor(() => expect(saveDraftMock).toHaveBeenCalledTimes(2));
@@ -641,14 +641,14 @@ describe("manual save", () => {
     saveDraftMock.mockRejectedValueOnce(problem(500, "服务器开小差了"));
     const { container } = await renderLoaded();
 
-    fireEvent.change(screen.getByLabelText("标题"), { target: { value: "失败也不能丢" } });
+    fireEvent.change(screen.getByLabelText("文章标题"), { target: { value: "失败也不能丢" } });
     fireEvent.change(bodyTextarea(container), { target: { value: "失败也不能丢的正文" } });
     fireEvent.click(saveButton());
 
     expect(await screen.findByText("保存失败")).toBeInTheDocument();
     expect(screen.getByText("服务器开小差了")).toBeInTheDocument();
     // Local editing content is untouched and still dirty.
-    expect(screen.getByLabelText("标题")).toHaveValue("失败也不能丢");
+    expect(screen.getByLabelText("文章标题")).toHaveValue("失败也不能丢");
     expect(bodyTextarea(container)).toHaveValue("失败也不能丢的正文");
     expect(screen.getByText("有未保存的修改")).toBeInTheDocument();
     expect(saveButton()).toBeEnabled();
@@ -656,18 +656,18 @@ describe("manual save", () => {
     saveDraftMock.mockResolvedValue(draftFixture({ lockVersion: 4 }));
     fireEvent.click(saveButton());
     expect(await screen.findByText("已保存")).toBeInTheDocument();
-    expect(screen.getByLabelText("标题")).toHaveValue("失败也不能丢");
+    expect(screen.getByLabelText("文章标题")).toHaveValue("失败也不能丢");
   });
 
   it("surfaces a 409 conflict without losing local content", async () => {
     saveDraftMock.mockRejectedValue(problem(409, "草稿已被他人更新，请刷新后重试", "CONFLICT"));
     const { container } = await renderLoaded();
 
-    fireEvent.change(screen.getByLabelText("标题"), { target: { value: "并发冲突" } });
+    fireEvent.change(screen.getByLabelText("文章标题"), { target: { value: "并发冲突" } });
     fireEvent.click(saveButton());
 
     expect(await screen.findByText("草稿已被他人更新，请刷新后重试")).toBeInTheDocument();
-    expect(screen.getByLabelText("标题")).toHaveValue("并发冲突");
+    expect(screen.getByLabelText("文章标题")).toHaveValue("并发冲突");
     expect(bodyTextarea(container)).toHaveValue(DRAFT_BODY);
   });
 
@@ -694,7 +694,7 @@ describe("manual save", () => {
 
     vi.useFakeTimers();
     try {
-      fireEvent.change(screen.getByLabelText("标题"), { target: { value: "只改不存" } });
+      fireEvent.change(screen.getByLabelText("文章标题"), { target: { value: "只改不存" } });
       fireEvent.change(bodyTextarea(container), { target: { value: "只改不存" } });
       await act(async () => {
         vi.advanceTimersByTime(5000);
@@ -727,7 +727,7 @@ describe("new draft lifecycle (/studio/content/new)", () => {
     const { container } = renderEditor(NEW_DRAFT_ROUTE_ID);
     await screen.findByRole("toolbar", { name: "正文编辑工具" });
 
-    fireEvent.change(screen.getByLabelText("标题"), { target: { value: "[WEB-V2 TEST] 新草稿" } });
+    fireEvent.change(screen.getByLabelText("文章标题"), { target: { value: "[WEB-V2 TEST] 新草稿" } });
     fireEvent.change(bodyTextarea(container), { target: { value: "# 新草稿\n" } });
 
     expect(screen.getByText("有未保存的修改")).toBeInTheDocument();
@@ -741,7 +741,7 @@ describe("new draft lifecycle (/studio/content/new)", () => {
 
     const { container } = renderEditor(NEW_DRAFT_ROUTE_ID);
     await screen.findByRole("toolbar", { name: "正文编辑工具" });
-    fireEvent.change(screen.getByLabelText("标题"), { target: { value: "[WEB-V2 TEST] 新草稿" } });
+    fireEvent.change(screen.getByLabelText("文章标题"), { target: { value: "[WEB-V2 TEST] 新草稿" } });
     fireEvent.change(bodyTextarea(container), { target: { value: "# 新草稿\n" } });
 
     fireEvent.click(saveButton());
@@ -773,7 +773,7 @@ describe("new draft lifecycle (/studio/content/new)", () => {
     createDraftMock.mockRejectedValueOnce(problem(500, "create failed"));
     const { container } = renderEditor(NEW_DRAFT_ROUTE_ID);
     await screen.findByRole("toolbar", { name: "正文编辑工具" });
-    fireEvent.change(screen.getByLabelText("标题"), { target: { value: "[WEB-V2 TEST] 保住我" } });
+    fireEvent.change(screen.getByLabelText("文章标题"), { target: { value: "[WEB-V2 TEST] 保住我" } });
     fireEvent.change(bodyTextarea(container), { target: { value: "保住我\n" } });
 
     fireEvent.click(saveButton());
@@ -781,7 +781,7 @@ describe("new draft lifecycle (/studio/content/new)", () => {
 
     expect(createDraftMock).toHaveBeenCalledTimes(1);
     expect(saveDraftMock).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("标题")).toHaveValue("[WEB-V2 TEST] 保住我");
+    expect(screen.getByLabelText("文章标题")).toHaveValue("[WEB-V2 TEST] 保住我");
     expect(bodyTextarea(container)).toHaveValue("保住我\n");
     expect(screen.getByTestId("path")).toHaveTextContent(`/studio/content/${NEW_DRAFT_ROUTE_ID}`);
 
@@ -800,7 +800,7 @@ describe("new draft lifecycle (/studio/content/new)", () => {
 
     const { container } = renderEditor(NEW_DRAFT_ROUTE_ID);
     await screen.findByRole("toolbar", { name: "正文编辑工具" });
-    fireEvent.change(screen.getByLabelText("标题"), { target: { value: "[WEB-V2 TEST] 保住我" } });
+    fireEvent.change(screen.getByLabelText("文章标题"), { target: { value: "[WEB-V2 TEST] 保住我" } });
     fireEvent.change(bodyTextarea(container), { target: { value: "保住我\n" } });
 
     fireEvent.click(saveButton());
@@ -809,7 +809,7 @@ describe("new draft lifecycle (/studio/content/new)", () => {
     expect(createDraftMock).toHaveBeenCalledTimes(1);
     expect(saveDraftMock).toHaveBeenCalledTimes(1);
     // Local content survives, and the URL is NOT adopted on a failed save.
-    expect(screen.getByLabelText("标题")).toHaveValue("[WEB-V2 TEST] 保住我");
+    expect(screen.getByLabelText("文章标题")).toHaveValue("[WEB-V2 TEST] 保住我");
     expect(bodyTextarea(container)).toHaveValue("保住我\n");
     expect(screen.getByText("有未保存的修改")).toBeInTheDocument();
     expect(screen.getByTestId("path")).toHaveTextContent(`/studio/content/${NEW_DRAFT_ROUTE_ID}`);
@@ -832,7 +832,7 @@ describe("new draft lifecycle (/studio/content/new)", () => {
     const { router } = renderEditor(NEW_DRAFT_ROUTE_ID);
     await screen.findByRole("toolbar", { name: "正文编辑工具" });
 
-    fireEvent.change(screen.getByLabelText("标题"), { target: { value: "未保存" } });
+    fireEvent.change(screen.getByLabelText("文章标题"), { target: { value: "未保存" } });
     await act(async () => {
       await router.navigate("/studio");
     });
@@ -858,7 +858,7 @@ describe("unsaved-changes protection", () => {
   it("blocks in-app navigation while dirty and stays on the page", async () => {
     const { router } = await renderLoaded();
 
-    fireEvent.change(screen.getByLabelText("标题"), { target: { value: "未保存" } });
+    fireEvent.change(screen.getByLabelText("文章标题"), { target: { value: "未保存" } });
     await act(async () => {
       await router.navigate("/studio");
     });
@@ -871,7 +871,7 @@ describe("unsaved-changes protection", () => {
   it("lets the user go back to editing from the dialog", async () => {
     const { router } = await renderLoaded();
 
-    fireEvent.change(screen.getByLabelText("标题"), { target: { value: "未保存" } });
+    fireEvent.change(screen.getByLabelText("文章标题"), { target: { value: "未保存" } });
     await act(async () => {
       await router.navigate("/studio");
     });
@@ -883,13 +883,13 @@ describe("unsaved-changes protection", () => {
       expect(screen.queryByRole("alertdialog", { name: "未保存的修改" })).toBeNull(),
     );
     expect(router.state.location.pathname).toBe(`/studio/content/${DRAFT_ID}`);
-    expect(screen.getByLabelText("标题")).toHaveValue("未保存");
+    expect(screen.getByLabelText("文章标题")).toHaveValue("未保存");
   });
 
   it("leaves when the user confirms discarding", async () => {
     const { router } = await renderLoaded();
 
-    fireEvent.change(screen.getByLabelText("标题"), { target: { value: "未保存" } });
+    fireEvent.change(screen.getByLabelText("文章标题"), { target: { value: "未保存" } });
     await act(async () => {
       await router.navigate("/studio");
     });
@@ -905,7 +905,7 @@ describe("unsaved-changes protection", () => {
   it("releases the block after a successful save", async () => {
     const { router } = await renderLoaded();
 
-    fireEvent.change(screen.getByLabelText("标题"), { target: { value: "已保存的修改" } });
+    fireEvent.change(screen.getByLabelText("文章标题"), { target: { value: "已保存的修改" } });
     fireEvent.click(saveButton());
     // Under a fully parallel 32-file run the save→saved transition can outlive the
     // default async budget, so give this wait a real one (same treatment as the
@@ -929,10 +929,10 @@ describe("unsaved-changes protection", () => {
 
     expect(registered()).toBe(0);
 
-    fireEvent.change(screen.getByLabelText("标题"), { target: { value: "未保存" } });
+    fireEvent.change(screen.getByLabelText("文章标题"), { target: { value: "未保存" } });
     await waitFor(() => expect(registered()).toBe(1));
 
-    fireEvent.change(screen.getByLabelText("标题"), { target: { value: "真实草稿标题" } });
+    fireEvent.change(screen.getByLabelText("文章标题"), { target: { value: "真实草稿标题" } });
     await waitFor(() =>
       expect(removeSpy.mock.calls.filter(([type]) => type === "beforeunload").length).toBe(1),
     );
@@ -989,7 +989,7 @@ describe("submit for review (the real creator-side lifecycle action)", () => {
 
   it("saves first when the draft is dirty, then submits", async () => {
     await renderLoaded();
-    fireEvent.change(screen.getByLabelText("标题"), { target: { value: "提交前的修改" } });
+    fireEvent.change(screen.getByLabelText("文章标题"), { target: { value: "提交前的修改" } });
 
     fireEvent.click(submitButton());
     await confirmSubmit();
@@ -1006,7 +1006,7 @@ describe("submit for review (the real creator-side lifecycle action)", () => {
   it("does not submit when the pre-submit save fails", async () => {
     saveDraftMock.mockRejectedValueOnce(problem(500, "保存炸了"));
     const { container } = await renderLoaded();
-    fireEvent.change(screen.getByLabelText("标题"), { target: { value: "不会被提交" } });
+    fireEvent.change(screen.getByLabelText("文章标题"), { target: { value: "不会被提交" } });
 
     fireEvent.click(submitButton());
     await confirmSubmit();
@@ -1014,7 +1014,7 @@ describe("submit for review (the real creator-side lifecycle action)", () => {
     expect(await screen.findByText("保存炸了")).toBeInTheDocument();
     expect(submitForReviewMock).not.toHaveBeenCalled();
     // Local content and page are intact.
-    expect(screen.getByLabelText("标题")).toHaveValue("不会被提交");
+    expect(screen.getByLabelText("文章标题")).toHaveValue("不会被提交");
     expect(bodyTextarea(container)).toHaveValue(DRAFT_BODY);
     expect(screen.getByRole("button", { name: "提交审核" })).toBeEnabled();
   });
@@ -1093,7 +1093,7 @@ describe("submit for review (the real creator-side lifecycle action)", () => {
 
     const { container } = renderEditor(NEW_DRAFT_ROUTE_ID);
     await screen.findByRole("toolbar", { name: "正文编辑工具" });
-    fireEvent.change(screen.getByLabelText("标题"), { target: { value: "[WEB-V2 TEST] 新文章" } });
+    fireEvent.change(screen.getByLabelText("文章标题"), { target: { value: "[WEB-V2 TEST] 新文章" } });
     fireEvent.change(bodyTextarea(container), { target: { value: "# 新文章\n\n正文。\n" } });
 
     fireEvent.click(submitButton());
@@ -1118,7 +1118,7 @@ describe("submit for review (the real creator-side lifecycle action)", () => {
 
     const { container } = renderEditor(NEW_DRAFT_ROUTE_ID);
     await screen.findByRole("toolbar", { name: "正文编辑工具" });
-    fireEvent.change(screen.getByLabelText("标题"), { target: { value: "[WEB-V2 TEST] 新文章" } });
+    fireEvent.change(screen.getByLabelText("文章标题"), { target: { value: "[WEB-V2 TEST] 新文章" } });
     fireEvent.change(bodyTextarea(container), { target: { value: "# 新文章\n\n正文。\n" } });
 
     fireEvent.click(saveButton());
@@ -1140,7 +1140,7 @@ describe("submit for review (the real creator-side lifecycle action)", () => {
     createDraftMock.mockRejectedValue(problem(500, "创建炸了"));
     const { container } = renderEditor(NEW_DRAFT_ROUTE_ID);
     await screen.findByRole("toolbar", { name: "正文编辑工具" });
-    fireEvent.change(screen.getByLabelText("标题"), { target: { value: "[WEB-V2 TEST] 新文章" } });
+    fireEvent.change(screen.getByLabelText("文章标题"), { target: { value: "[WEB-V2 TEST] 新文章" } });
     fireEvent.change(bodyTextarea(container), { target: { value: "正文\n" } });
 
     fireEvent.click(submitButton());
@@ -1166,7 +1166,7 @@ describe("submit for review (the real creator-side lifecycle action)", () => {
     expect(saveButton()).toBeDisabled();
     // The backend rejects every save once IN_REVIEW, so the surface is read-only.
     expect(bodyTextarea(container)).toHaveAttribute("readonly");
-    expect(screen.getByLabelText("标题")).toHaveAttribute("readonly");
+    expect(screen.getByLabelText("文章标题")).toHaveAttribute("readonly");
     expect(within(settings()).getByRole("button", { name: "公开" })).toBeDisabled();
     // There is no canonical public identifier to navigate to — the article 404s
     // publicly until an admin approves it — so we stay on the editor.
@@ -1188,7 +1188,7 @@ describe("submit for review (the real creator-side lifecycle action)", () => {
   it("sends no lifecycle request until the user confirms", async () => {
     await renderLoaded();
 
-    fireEvent.change(screen.getByLabelText("标题"), { target: { value: "只改不提交" } });
+    fireEvent.change(screen.getByLabelText("文章标题"), { target: { value: "只改不提交" } });
     await act(async () => {
       await Promise.resolve();
     });
@@ -1241,7 +1241,7 @@ describe("published state awareness (Phase 1.6)", () => {
     await waitFor(() => expect(publishedBanner(container)).not.toBeNull());
 
     expect(screen.getByLabelText("文章标题")).not.toHaveAttribute("readonly");
-    expect(screen.getByLabelText("标题")).not.toHaveAttribute("readonly");
+    expect(screen.getByLabelText("文章标题")).not.toHaveAttribute("readonly");
     expect(bodyTextarea(container)).not.toHaveAttribute("readonly");
     expect(saveButton()).toBeEnabled();
   });
@@ -1251,7 +1251,7 @@ describe("published state awareness (Phase 1.6)", () => {
     const { container } = await renderLoaded();
     await waitFor(() => expect(publishedBanner(container)).not.toBeNull());
 
-    fireEvent.change(screen.getByLabelText("标题"), { target: { value: "发布后的草稿修改" } });
+    fireEvent.change(screen.getByLabelText("文章标题"), { target: { value: "发布后的草稿修改" } });
     fireEvent.change(bodyTextarea(container), { target: { value: "发布后的草稿正文" } });
     fireEvent.click(saveButton());
 
@@ -1302,8 +1302,8 @@ describe("published state awareness (Phase 1.6)", () => {
     expect(container.querySelector("[data-editor-lifecycle='IN_REVIEW']")).toBeNull();
 
     // The editor itself still works.
-    expect(screen.getByLabelText("标题")).toHaveValue("真实草稿标题");
-    fireEvent.change(screen.getByLabelText("标题"), { target: { value: "状态未知也能改" } });
+    expect(screen.getByLabelText("文章标题")).toHaveValue("真实草稿标题");
+    fireEvent.change(screen.getByLabelText("文章标题"), { target: { value: "状态未知也能改" } });
     fireEvent.click(saveButton());
     expect(await screen.findByText("已保存")).toBeInTheDocument();
     expect(saveDraftMock).toHaveBeenCalledTimes(1);
