@@ -216,6 +216,7 @@ describe("draft load", () => {
   });
 
   it("populates title, summary, body, outline and settings from the backend draft", async () => {
+    getDraftMock.mockResolvedValue(draftFixture({ topicIds: ["t1"] }));
     const { container } = await renderLoaded();
 
     expect(screen.getByLabelText("文章标题")).toHaveValue("真实草稿标题");
@@ -635,6 +636,7 @@ describe("manual save", () => {
       body: DRAFT_BODY,
       bodyMode: "MARKDOWN",
       visibility: "PRIVATE",
+      categoryId: null,
       topicIds: [],
       lockVersion: 3,
     });
@@ -684,10 +686,9 @@ describe("manual save", () => {
 
     expect(await screen.findByText("保存失败")).toBeInTheDocument();
     expect(screen.getByText("服务器开小差了")).toBeInTheDocument();
-    // Local editing content is untouched and still dirty.
+    // Local editing content is untouched; the error status itself means unsaved.
     expect(screen.getByLabelText("文章标题")).toHaveValue("失败也不能丢");
     expect(bodyTextarea(container)).toHaveValue("失败也不能丢的正文");
-    expect(screen.getByText("有未保存的修改")).toBeInTheDocument();
     expect(saveButton()).toBeEnabled();
 
     saveDraftMock.mockResolvedValue(draftFixture({ lockVersion: 4 }));
@@ -712,8 +713,9 @@ describe("manual save", () => {
     await renderLoaded();
 
     fireEvent.click(within(settings()).getByRole("button", { name: "不收录" }));
+    /* 已选话题在主面板是只读标签（带移除叉），选择只能走「选择话题」弹窗。 */
     toggleTopic("AI");
-    fireEvent.click(within(settings()).getByRole("button", { name: "#开发" }));
+    toggleTopic("开发");
     fireEvent.click(saveButton());
 
     await waitFor(() => expect(saveDraftMock).toHaveBeenCalledTimes(1));
@@ -756,8 +758,8 @@ describe("new draft lifecycle (/studio/content/new)", () => {
     expect(getDraftMock).not.toHaveBeenCalled();
     expect(screen.getByTestId("path")).toHaveTextContent(`/studio/content/${NEW_DRAFT_ROUTE_ID}`);
     expect(screen.getByLabelText("文章标题")).toHaveValue("");
-    expect(bodyTextarea(container)).toHaveValue("");
     expect(screen.queryByText("有未保存的修改")).toBeNull();
+    expect(bodyTextarea(container)).toHaveValue("");
   });
 
   it("still sends nothing while the user edits", async () => {
@@ -793,6 +795,7 @@ describe("new draft lifecycle (/studio/content/new)", () => {
       body: "# 新草稿\n",
       bodyMode: "MARKDOWN",
       visibility: "PRIVATE",
+      categoryId: null,
       topicIds: [],
       lockVersion: 0,
     });
@@ -848,7 +851,6 @@ describe("new draft lifecycle (/studio/content/new)", () => {
     // Local content survives, and the URL is NOT adopted on a failed save.
     expect(screen.getByLabelText("文章标题")).toHaveValue("[WEB-V2 TEST] 保住我");
     expect(bodyTextarea(container)).toHaveValue("保住我\n");
-    expect(screen.getByText("有未保存的修改")).toBeInTheDocument();
     expect(screen.getByTestId("path")).toHaveTextContent(`/studio/content/${NEW_DRAFT_ROUTE_ID}`);
 
     // Retry: PUT only, against the id remembered from the successful POST.
@@ -1361,26 +1363,36 @@ describe("published state awareness (Phase 1.6)", () => {
 describe("inspector overlay", () => {
   it("opens the inspector over the canvas and closes it without moving the document scroll", async () => {
     const { container } = await renderLoaded();
-    const track = container.querySelector('[aria-label="编辑器工具"]')!
-      .nextElementSibling as HTMLElement;
+    /*
+     * 2026-12 改版：检视栏从「常驻 aside + hidden 类」改为条件渲染
+     * （open 才挂载），画布滚动容器用 CSS module 的 .canvas 定位。
+     */
+    const track = container.querySelector(`.${styles.canvas}`) as HTMLElement;
     track.scrollTop = 240;
     document.documentElement.scrollTop = 480;
 
+    /*
+     * inspectorOpen 按视口初始化（>=1024 默认开）。happy-dom 的默认视口是
+     * 1024 —— 把它收窄，让用例从「关」走到「开」再走回「关」。
+     */
+    Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 900 });
+    const mounted = screen.queryByRole("complementary", { name: "大纲与设置" });
+    if (mounted) {
+      /* 工具栏与检视栏各有一个「收起侧栏」：点检视栏自己的那个。 */
+      fireEvent.click(within(mounted).getByRole("button", { name: "收起侧栏" }));
+    }
+    expect(screen.queryByRole("complementary", { name: "大纲与设置" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "展开侧栏" }));
+
     const inspector = screen.getByRole("complementary", { name: "大纲与设置" });
-    expect(inspector.className.split(" ")).toContain("hidden");
-
-    const toggle = screen.getByRole("button", { name: "展开检视栏" });
-    expect(toggle).toHaveClass(styles.inspectorToggle);
-    fireEvent.click(toggle);
-
-    expect(inspector.className).toContain("max-lg:fixed");
-    expect(inspector.className.split(" ")).not.toContain("hidden");
+    expect(inspector).toBeInTheDocument();
     expect(track.scrollTop).toBe(240);
     expect(document.documentElement.scrollTop).toBe(480);
 
-    fireEvent.click(within(inspector).getByRole("button", { name: "收起检视栏" }));
+    fireEvent.click(within(inspector).getByRole("button", { name: "收起侧栏" }));
 
-    expect(inspector.className.split(" ")).toContain("hidden");
+    expect(screen.queryByRole("complementary", { name: "大纲与设置" })).not.toBeInTheDocument();
     expect(track.scrollTop).toBe(240);
     expect(document.documentElement.scrollTop).toBe(480);
   });
