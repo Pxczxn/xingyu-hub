@@ -67,6 +67,8 @@ export function CollaborationInvitePage() {
   const [editors, setEditors] = useState<CollaborationParticipant[]>([]);
   const [hosts, setHosts] = useState<CollaborationParticipant[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  /* 复制失败必须说出来：剪贴板在非安全上下文/被拒绝时是静默失败的。 */
+  const [copyError, setCopyError] = useState<string | null>(null);
   const [listModal, setListModal] = useState<ListModalKind | null>(null);
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -107,6 +109,7 @@ export function CollaborationInvitePage() {
 
   const openCreateModal = useCallback(() => {
     setCreateError(null);
+    setCopyError(null);
     setCreatedInvite(null);
     setNote("");
     setExpiresInDays(7);
@@ -168,12 +171,14 @@ export function CollaborationInvitePage() {
 
   const copyUrl = async (invite: CollaborationInvite) => {
     const url = absoluteInviteUrl(invite.inviteUrl, window.location.origin);
+    setCopyError(null);
     try {
       await navigator.clipboard.writeText(url);
       setCopiedId(invite.id);
       setTimeout(() => setCopiedId((cur) => (cur === invite.id ? null : cur)), 2000);
     } catch {
-      // Ignore clipboard failure.
+      setCopiedId(null);
+      setCopyError("复制失败，请手动选中链接复制。");
     }
   };
 
@@ -384,12 +389,17 @@ export function CollaborationInvitePage() {
             </div>
             <p className="text-meta text-muted-foreground">暂无进行中的邀请</p>
           </div>
-        ) : (
-          <ul className="divide-y divide-border/60">
-            {invites.slice(0, PREVIEW_LIMIT).map(renderInviteRow)}
-          </ul>
-        )}
-      </section>
+          ) : (
+            <ul className="divide-y divide-border/60">
+              {invites.slice(0, PREVIEW_LIMIT).map(renderInviteRow)}
+            </ul>
+          )}
+          {copyError && !modalOpen ? (
+            <p role="alert" className="text-caption text-destructive">
+              {copyError}
+            </p>
+          ) : null}
+        </section>
 
       {/* ── 下方两列白卡：我的协作者 & 我参与的协作 ───────────────────── */}
       <div className="grid gap-5 md:grid-cols-2">
@@ -538,6 +548,25 @@ export function CollaborationInvitePage() {
                   {copiedId === createdInvite.id ? "已复制" : "复制链接"}
                 </Button>
               </DialogFooter>
+              {/*
+               * 生成链接这一刻才是真正要把链接发出去的时点，边界说明在这里
+               * 再说一次，而不是只留在页首。
+               */}
+              <p
+                data-testid="collaboration-boundary-result"
+                className="rounded-control border border-border/60 bg-surface-sunken/50 px-3 py-2 text-caption leading-6 text-muted-foreground"
+              >
+                {ACCEPTANCE_BOUNDARY_NOTE}
+              </p>
+              {copyError ? (
+                <p
+                  data-testid="collaboration-copy-error"
+                  role="alert"
+                  className="text-caption text-destructive"
+                >
+                  {copyError}
+                </p>
+              ) : null}
             </>
           ) : (
             <form onSubmit={(e) => void handleCreate(e)} className="flex flex-col gap-4">
