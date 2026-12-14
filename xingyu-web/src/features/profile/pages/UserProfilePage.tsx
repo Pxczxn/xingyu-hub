@@ -307,8 +307,11 @@ export function UserProfilePage() {
               </p>
             ) : null}
 
-            {/* 移动端紧凑数据条 */}
-            <div className="mt-5 grid grid-cols-4 divide-x divide-border/60 rounded-md bg-surface-sunken/60 py-2.5 text-center lg:hidden">
+            {/* 移动端紧凑数据条（与右轨「创作概览」共用 profile-stats 钩子） */}
+            <div
+              data-testid="profile-stats"
+              className="mt-5 grid grid-cols-4 divide-x divide-border/60 rounded-md bg-surface-sunken/60 py-2.5 text-center lg:hidden"
+            >
               <div>
                 <div className="text-meta font-semibold tabular-nums text-primary">
                   {profile.followerCount ?? 0}
@@ -470,7 +473,7 @@ export function UserProfilePage() {
               <span>创作概览</span>
             </h2>
 
-            <div className="mt-3.5 grid grid-cols-2 gap-2.5">
+            <div data-testid="profile-stats" className="mt-3.5 grid grid-cols-2 gap-2.5">
               {profile.owner ? (
                 <Link
                   to="/me/followers"

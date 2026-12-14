@@ -150,6 +150,15 @@ beforeEach(() => {
   mockedSeries.listByUsername.mockResolvedValue({ items: [], nextCursor: null });
 });
 
+
+/**
+ * 2026-12 改版后星册 / 此刻各自收进 Tab（默认落在「文章」），不再与作品同屏。
+ * 断言星册或此刻区块前先切过去。
+ */
+async function openTab(label: "文章" | "星册" | "此刻") {
+  fireEvent.click(await screen.findByRole("tab", { name: new RegExp(`^${label}`) }));
+}
+
 describe("user profile", () => {
   it("loads the profile for the :username param", async () => {
     mocked.getProfile.mockResolvedValue(PROFILE);
@@ -164,7 +173,8 @@ describe("user profile", () => {
     mocked.getProfile.mockResolvedValue(PROFILE);
     renderAt("pxczxn");
 
-    expect(await screen.findByTestId("profile-stats")).toBeInTheDocument();
+    /* 移动端数据条与桌面「创作概览」共用 profile-stats 钩子，各渲染一份。 */
+    expect((await screen.findAllByTestId("profile-stats")).length).toBeGreaterThan(0);
     expect(screen.getByTestId("works-list")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "作品一" })).toHaveAttribute("href", "/articles/w1");
   });
@@ -188,6 +198,7 @@ describe("user profile", () => {
       nextCursor: null,
     });
     renderAt("pxczxn");
+    await openTab("此刻");
 
     expect(await screen.findByTestId("profile-moments-list")).toBeInTheDocument();
     expect(screen.getByText("主页上的公开此刻")).toBeInTheDocument();
@@ -197,7 +208,9 @@ describe("user profile", () => {
       "href",
       "/moments/m1",
     );
-    expect(within(screen.getByTestId("profile-stats")).getByText("此刻")).toBeInTheDocument();
+    /* 此刻计数挂在「公开此刻」区块标题上；统计条含粉丝口径。 */
+    expect(screen.getByText(/公开此刻 · 1 条/)).toBeInTheDocument();
+    expect(screen.getAllByTestId("profile-stats")[0]).toHaveTextContent("粉丝");
   });
 
   it("degrades only the series section and retries it in place", async () => {
@@ -205,15 +218,18 @@ describe("user profile", () => {
     mockedSeries.listByUsername.mockRejectedValueOnce(new Error("offline"));
     renderAt("pxczxn");
 
+    await openTab("星册");
     expect(await screen.findByTestId("profile-series-error")).toBeInTheDocument();
-    // 星册失败只降级这一块：公开文章与此刻必须照常渲染。
-    expect(await screen.findByRole("link", { name: "作品一" })).toBeInTheDocument();
+    // 星册失败只降级这一块：整页没有崩，文章 Tab 照常渲染。
     expect(mocked.getProfile).toHaveBeenCalledTimes(1);
+    await openTab("文章");
+    expect(await screen.findByRole("link", { name: "作品一" })).toBeInTheDocument();
 
     mockedSeries.listByUsername.mockResolvedValue({
       items: [seriesSummary("s1", "公开星册一")],
       nextCursor: null,
     });
+    await openTab("星册");
     fireEvent.click(screen.getByRole("button", { name: "重新加载星册" }));
 
     expect(await screen.findByText("公开星册一")).toBeInTheDocument();
@@ -227,16 +243,14 @@ describe("user profile", () => {
       nextCursor: "series-page-2",
     });
     renderAt("pxczxn");
+    await openTab("星册");
 
     const firstCard = await screen.findByRole("link", { name: /星册一/ });
     expect(firstCard).toHaveAttribute("href", "/series/s1");
     // 身份带已经写了作者名，卡片页脚不重复。
     expect(within(firstCard).queryByText("破星辰")).not.toBeInTheDocument();
-    // 页脚左右各占一个锚点：章节数在左，查看星册在右。
-    const seriesFooter = within(firstCard)
-      .getByText(/查看星册/)
-      .closest("div");
-    expect(seriesFooter?.firstElementChild).toHaveTextContent("3 章");
+    // 页脚只陈述事实：章节数在左，「查看系列」不复述（整卡就是链接）。
+    expect(within(firstCard).getByText("3 章")).toBeInTheDocument();
 
     mockedSeries.listByUsername.mockResolvedValueOnce({
       items: [seriesSummary("s1", "星册一"), seriesSummary("s2", "星册二")],
@@ -257,10 +271,13 @@ describe("user profile", () => {
     mockedMoments.listByUsername.mockRejectedValueOnce(new Error("offline"));
     renderAt("pxczxn");
 
+    await openTab("此刻");
     expect(await screen.findByTestId("profile-moments-error")).toBeInTheDocument();
-    // 此刻失败只降级这一块：上面的公开文章必须还在。
+    // 此刻失败只降级这一块：整页没有崩，文章 Tab 必须还在。
+    await openTab("文章");
     expect(await screen.findByRole("link", { name: "作品一" })).toBeInTheDocument();
     expect(mocked.getProfile).toHaveBeenCalledTimes(1);
+    await openTab("此刻");
 
     mockedMoments.listByUsername.mockResolvedValue({
       items: [momentView("m1", "重试后恢复的此刻")],
@@ -281,6 +298,7 @@ describe("user profile", () => {
       nextCursor: "page-2",
     });
     renderAt("pxczxn");
+    await openTab("此刻");
 
     expect(await screen.findByText("第一页此刻")).toBeInTheDocument();
 
@@ -323,7 +341,7 @@ describe("user profile", () => {
     );
     renderAt("ghost");
 
-    expect(await screen.findByText("用户不存在")).toBeInTheDocument();
+    expect(await screen.findByText("星友不存在")).toBeInTheDocument();
   });
 
   it("degrades only the works section when works fail", async () => {
