@@ -350,9 +350,9 @@ export function EventsPage({ now = Date.now() }: { now?: number } = {}) {
                 )}
               </section>
 
-              <section className="mt-6 border-t border-border/50 pt-6">
+              <section aria-labelledby="events-upcoming" className="mt-6 border-t border-border/50 pt-6">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
-                  <h2 className="section-heading">即将开始</h2>
+                  <h2 id="events-upcoming" className="section-heading">即将开始</h2>
                   {visibleUpcoming.length > 0 ? (
                     <span className="text-meta tabular-nums text-muted-foreground">
                       共 {visibleUpcoming.length} 场
@@ -649,7 +649,7 @@ function EventsRail({
           <h2 className="section-heading">已结束</h2>
           {ended.length > 0 ? (
             <span className="text-caption tabular-nums text-muted-foreground">
-              {ended.length} 场
+              共 {ended.length} 场
             </span>
           ) : null}
         </div>
@@ -659,7 +659,7 @@ function EventsRail({
           </p>
         ) : (
           <>
-            <ul className="mt-2.5 flex flex-col gap-1.5">
+            <ul aria-label="已结束的活动列表" className="mt-2.5 flex flex-col gap-1.5">
               {endedVisible.map((event) => (
                 <li key={event.id} id={`event-${event.id}`}>
                   <Link

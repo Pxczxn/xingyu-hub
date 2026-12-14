@@ -420,12 +420,18 @@ function EventDetailRail({
 
               {isAuthenticated && !ended ? (
                 registered ? (
+                  /*
+                   * 视觉是状态（已报名），动作是取消：读屏与悬停必须把这个
+                   * 交互说出来，否则「已报名」看起来像一块不可点的徽章。
+                   */
                   <Button
                     variant="outline"
                     size="sm"
                     className="w-full"
                     disabled={registrationBusy}
                     onClick={onCancelRegistration}
+                    aria-label="取消报名"
+                    title="点击取消报名"
                   >
                     {registrationBusy ? "处理中…" : "已报名"}
                   </Button>

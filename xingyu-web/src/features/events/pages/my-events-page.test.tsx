@@ -214,8 +214,8 @@ describe("MyEventsPage — grouping", () => {
 
     const list = await screen.findByLabelText("投稿记录");
     expect(within(list).getByText("星册作品")).toBeInTheDocument();
-    expect(within(list).getByText("已通过")).toBeInTheDocument();
-    expect(within(list).getByText("已审核")).toBeInTheDocument();
+    /* 行内状态词与页签共用一套文案（已通过），不再另造「已审核」。 */
+    expect(within(list).getAllByText("已通过").length).toBeGreaterThan(0);
   });
 });
 

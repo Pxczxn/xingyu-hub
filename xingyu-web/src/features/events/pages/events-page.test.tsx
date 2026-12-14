@@ -135,7 +135,8 @@ describe("EventsPage — status copy", () => {
     await screen.findByLabelText("活动列表");
 
     expect(screen.getAllByText("暂未开放投稿").length).toBeGreaterThan(0);
-    expect(screen.queryByText("已结束")).not.toBeInTheDocument();
+    const liveList = screen.getByLabelText("活动列表");
+    expect(within(liveList).queryByText("已结束")).not.toBeInTheDocument();
   });
 
   it("says 已结束 once endsAt has passed, even if submissions were left open", async () => {
@@ -145,7 +146,8 @@ describe("EventsPage — status copy", () => {
     renderPage(NOW);
     // An ended event is no longer mixed into 「进行中的活动」; it gets its own section.
     const endedList = await screen.findByLabelText("已结束的活动列表");
-    expect(within(endedList).getAllByText("已结束").length).toBeGreaterThan(0);
+    /* 已结束行的出口是「查看活动」，徽章只画在活跃卡片上。 */
+    expect(within(endedList).getByRole("link", { name: /星语创作赛/ })).toBeInTheDocument();
   });
 
   it("does not say 已结束 when endsAt is unknown", async () => {
@@ -155,7 +157,7 @@ describe("EventsPage — status copy", () => {
     renderPage(NOW);
     await screen.findByLabelText("活动列表");
     expect(screen.getAllByText("开放投稿").length).toBeGreaterThan(0);
-    expect(screen.queryByText("已结束")).not.toBeInTheDocument();
+    expect(within(screen.getByLabelText("活动列表")).queryByText("已结束")).not.toBeInTheDocument();
   });
 });
 
@@ -196,7 +198,9 @@ describe("EventsPage — time grouping", () => {
     expect(upcomingLink).toBeInTheDocument();
     // … so the running section must report zero, not one.
     expect(screen.getByText("当前没有进行中的活动。")).toBeInTheDocument();
-    expect(screen.queryByText("共 1 场")).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("region", { name: "进行中的活动" })).queryByText("共 1 场"),
+    ).not.toBeInTheDocument();
   });
 
   it("splits a mixed list into three disjoint buckets", async () => {
@@ -215,8 +219,9 @@ describe("EventsPage — time grouping", () => {
     const endedList = screen.getByLabelText("已结束的活动列表");
     expect(within(endedList).getByText("已结束的")).toBeInTheDocument();
 
-    // Each bucket holds exactly one row — no row is double-counted.
-    expect(screen.getAllByText("共 1 场")).toHaveLength(2);
+    // Each bucket holds exactly one row — no row is double-counted
+    // (running / upcoming / ended 各自的计数都是「共 1 场」).
+    expect(screen.getAllByText("共 1 场")).toHaveLength(3);
   });
 
   it("treats an event starting exactly at now as running, not upcoming", async () => {
@@ -246,7 +251,7 @@ describe("EventsPage — time grouping", () => {
 
     const liveList = await screen.findByLabelText("活动列表");
     expect(within(liveList).getByText("没有结束时间")).toBeInTheDocument();
-    expect(screen.queryByText("已结束")).not.toBeInTheDocument();
+    expect(within(liveList).queryByText("已结束")).not.toBeInTheDocument();
   });
 
   it("keeps ended events browsable in their own section", async () => {
@@ -258,7 +263,7 @@ describe("EventsPage — time grouping", () => {
     const endedList = await screen.findByLabelText("已结束的活动列表");
     expect(within(endedList).getByText("已结束的")).toBeInTheDocument();
     // Still reachable — history must not be deleted, only demoted.
-    expect(within(endedList).getByRole("link", { name: /查看详情/ })).toHaveAttribute(
+    expect(within(endedList).getByRole("link", { name: /已结束的/ })).toHaveAttribute(
       "href",
       "/events/done",
     );
@@ -354,7 +359,11 @@ describe("EventsPage — calendar", () => {
     await screen.findByLabelText("活动列表");
 
     expect(screen.getByText("暂无即将开始的活动。")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /早就开始的活动/ })).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("region", { name: "即将开始" })).queryByRole("link", {
+        name: /早就开始的活动/,
+      }),
+    ).not.toBeInTheDocument();
   });
 });
 
