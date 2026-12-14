@@ -104,8 +104,13 @@ describe("PublicSeriesDetailPage", () => {
     expect(screen.getByText("星册简介")).toBeInTheDocument();
 
     const first = screen.getByRole("link", { name: "第一章" });
-    expect(first.querySelector("span.text-h3")).toHaveTextContent("第一章");
-    expect(screen.getByRole("link", { name: "开始阅读" }).className).toContain("h-10");
+    /* A chapter row is a folio number plus the chapter title, not an article id. */
+    expect(within(first).getByText("01")).toBeInTheDocument();
+    expect(within(first).getByText("第一章")).toBeInTheDocument();
+    /* The primary action belongs to the work's head card, not to the catalogue. */
+    expect(
+      within(screen.getByRole("region", { name: "当前星册" })).getByRole("link", { name: "开始阅读" }),
+    ).toHaveAttribute("href", "/series/ser-1/read");
     const second = screen.getByRole("link", { name: "第二章" });
     expect(first).toHaveAttribute("href", "/series/ser-1/read?chapter=art-1");
     expect(second).toHaveAttribute("href", "/series/ser-1/read?chapter=art-2");
@@ -147,7 +152,11 @@ describe("PublicSeriesDetailPage", () => {
   it("shows the public author homepage link", async () => {
     mocked.getPublicById.mockResolvedValue(SERIES);
     renderDetail();
-    expect(await screen.findByRole("link", { name: "Alice" })).toHaveAttribute("href", "/u/alice");
+    /* The author is linked from the head card and again from the rail card; the
+       avatar shortcut is aria-hidden so it is not a third destination. */
+    const links = await screen.findAllByRole("link", { name: "Alice" });
+    expect(links).toHaveLength(2);
+    for (const link of links) expect(link).toHaveAttribute("href", "/u/alice");
   });
 
   it("shows a subscribe button to signed-in users", async () => {
@@ -192,7 +201,7 @@ describe("PublicSeriesDetailPage", () => {
       "aria-pressed",
       "true",
     );
-    expect(await screen.findByRole("alert")).toHaveTextContent("取消订阅失败");
+    expect(await screen.findByRole("alert")).toHaveTextContent("订阅状态未能保存");
   });
 
   it("shows the empty chapter state when chapters is []", async () => {
@@ -286,7 +295,7 @@ describe("PublicSeriesDetailPage", () => {
       chapterCount: 2,
       lastReadAt: "2026-10-18T10:00:00Z",
     });
-    const { container } = renderDetail();
+    renderDetail();
 
     const meter = await screen.findByRole("progressbar");
     expect(meter).toHaveAttribute("aria-valuenow", "1");
@@ -294,7 +303,7 @@ describe("PublicSeriesDetailPage", () => {
     expect(meter).toHaveAccessibleName("已读到第 1 章，共 2 章");
     /* The fill is a real fraction of the track, not a decoration: half of two
        chapters has to paint half the bar. */
-    const fill = container.querySelector(".series-detail-meter-fill") as HTMLElement;
+    const fill = meter.firstElementChild as HTMLElement;
     expect(fill.style.width).toBe("50%");
     /* The sentence above already says "第 1 / 2 章"; a percentage would repeat it. */
     expect(screen.queryByText(/%/)).not.toBeInTheDocument();
@@ -388,7 +397,7 @@ describe("PublicSeriesDetailPage", () => {
        not two ways of describing the same request that failed. */
     const failures = await screen.findAllByText("暂时无法加载，请重试。");
     expect(failures).toHaveLength(2);
-    expect(screen.getAllByRole("button", { name: "重试加载" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "重试" })).toHaveLength(2);
   });
 
   it("retries the rail without refetching the work", async () => {
@@ -400,7 +409,7 @@ describe("PublicSeriesDetailPage", () => {
     expect(mocked.getPublicById).toHaveBeenCalledTimes(1);
 
     mocked.searchPublic.mockResolvedValue({ items: [{ ...SUMMARY, id: "ser-2", title: "加载回来了" }], nextCursor: null });
-    await userEvent.click(screen.getAllByRole("button", { name: "重试加载" })[0]);
+    await userEvent.click(screen.getAllByRole("button", { name: "重试" })[0]);
 
     expect(await screen.findByText("加载回来了")).toBeInTheDocument();
     /* The work was not reloaded — only the rail. */

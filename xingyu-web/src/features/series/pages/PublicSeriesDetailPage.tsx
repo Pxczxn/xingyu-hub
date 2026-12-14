@@ -546,12 +546,11 @@ export function PublicSeriesDetailPage() {
 
           <GalaxyAffiliationCard objectType="SERIES" objectId={series.id} />
 
-          {/* 单卡双区：TA 的其他系列 + 继续探索 */}
-          <section
-            aria-labelledby="series-author-more"
-            className="overflow-hidden rounded-card border border-border/70 bg-card"
-          >
-            <div className="p-4">
+          {/* 单卡双区：TA 的其他系列 + 继续探索
+              外框只负责卡片外观，不带 accessible name——否则「创作者的更多星册」
+              这个 region 会把下方的「继续探索」一起吞进去。两个分区各自成 region。 */}
+          <div className="overflow-hidden rounded-card border border-border/70 bg-card">
+            <section aria-labelledby="series-author-more" className="p-4">
               <div className="flex items-center justify-between gap-2">
                 <h2
                   id="series-author-more"
@@ -571,16 +570,7 @@ export function PublicSeriesDetailPage() {
               {discover.kind === "loading" ? (
                 <p className="mt-3 text-caption text-muted-foreground">加载中…</p>
               ) : discover.kind === "failed" ? (
-                <div className="mt-3 flex items-center justify-between gap-2 text-caption text-muted-foreground">
-                  <span>加载失败</span>
-                  <button
-                    type="button"
-                    onClick={() => setDiscoverKey((k) => k + 1)}
-                    className="text-accent-strong hover:underline"
-                  >
-                    重试
-                  </button>
-                </div>
+                <RailFailure onRetry={() => setDiscoverKey((k) => k + 1)} />
               ) : others.length === 0 ? (
                 <p className="mt-3 text-caption text-muted-foreground">暂无其他公开星册</p>
               ) : (
@@ -590,11 +580,10 @@ export function PublicSeriesDetailPage() {
                   ))}
                 </div>
               )}
-            </div>
+            </section>
 
-            <div
+            <section
               aria-labelledby="series-explore"
-              role="region"
               className="border-t border-border-strong/35 p-4"
             >
               <div className="flex items-center justify-between gap-2">
@@ -616,16 +605,7 @@ export function PublicSeriesDetailPage() {
               {discover.kind === "loading" ? (
                 <p className="mt-3 text-caption text-muted-foreground">加载中…</p>
               ) : discover.kind === "failed" ? (
-                <div className="mt-3 flex items-center justify-between gap-2 text-caption text-muted-foreground">
-                  <span>加载失败</span>
-                  <button
-                    type="button"
-                    onClick={() => setDiscoverKey((k) => k + 1)}
-                    className="text-accent-strong hover:underline"
-                  >
-                    重试
-                  </button>
-                </div>
+                <RailFailure onRetry={() => setDiscoverKey((k) => k + 1)} />
               ) : related.length === 0 ? (
                 <p className="mt-3 text-caption text-muted-foreground">暂无更多公开星册</p>
               ) : (
@@ -639,11 +619,24 @@ export function PublicSeriesDetailPage() {
                   ))}
                 </div>
               )}
-            </div>
-          </section>
+            </section>
+          </div>
         </aside>
       </div>
     </article>
+  );
+}
+
+function RailFailure({ onRetry }: { onRetry: () => void }) {
+  /* One sentence for both panels: the request is the same one, so naming it
+     twice in two different ways would only look like two separate problems. */
+  return (
+    <div className="mt-3 flex items-center justify-between gap-2 text-caption text-muted-foreground">
+      <span>暂时无法加载，请重试。</span>
+      <button type="button" onClick={onRetry} className="text-accent-strong hover:underline">
+        重试
+      </button>
+    </div>
   );
 }
 
