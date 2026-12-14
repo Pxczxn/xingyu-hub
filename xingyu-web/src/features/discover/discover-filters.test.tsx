@@ -8,9 +8,14 @@ import { AuthProvider } from "@/features/auth/auth.store";
 import { DiscoverPage } from "./pages/DiscoverPage";
 
 vi.mock("@/api/discover/discover.api", () => ({ discoverApi: { getDiscover: vi.fn() } }));
-vi.mock("@/api/topics/topics.api", () => ({ topicsApi: { getTopics: vi.fn() } }));
+vi.mock("@/api/topics/topics.api", () => ({
+  /* 页面还会拉「话题下的创作者」右栏；不桩它，effect 里同步 TypeError
+     会把整棵树卸载——表现为用例超时、排序条与列表一起消失。 */
+  topicsApi: { getTopics: vi.fn(), getTopicCreators: vi.fn() },
+}));
 const discover = vi.mocked(discoverApi.getDiscover);
 const topics = vi.mocked(topicsApi.getTopics);
+const topicCreators = vi.mocked(topicsApi.getTopicCreators);
 const article = (id: string) => ({ id, title: id, objectType: "ARTICLE" as const });
 
 /*
@@ -66,19 +71,28 @@ beforeEach(() => {
     configurable: true,
     value: ControllableIntersectionObserver,
   });
+  topicCreators.mockResolvedValue([]);
   topics.mockResolvedValue([
     { id: "t-design", slug: "design", name: "设计", contentCount: 3 },
     { id: "t-ai", slug: "ai", name: "AI", contentCount: 1 },
   ]);
   discover.mockResolvedValue({ items: [article("全部内容第一篇")], nextCursor: "all-next" });
 });
+/*
+ * 热门栏 effect 与正文流共用 getDiscover（limit 5 vs 20），「最后一次调用」
+ * 会在两者之间竞态；正文流的判定固定按 limit===20 过滤。
+ */
+const feedCalls = () =>
+  discover.mock.calls.filter(([input]) => (input as { limit?: number } | undefined)?.limit === 20);
+
 it("filters in place by topic and resets the previous list and cursor", async () => {
   renderPage();
-  expect(await screen.findByText("全部内容第一篇")).toBeInTheDocument();
+  /* 裸 /discover 下「热门第 1 名」栏与主列表共用同一份 mock 数据。 */
+  expect((await screen.findAllByText("全部内容第一篇"))[0]).toBeInTheDocument();
   discover.mockResolvedValueOnce({ items: [article("设计文章")], nextCursor: "design-next" });
   await pickTopic(/设计/);
   expect(await screen.findByText("设计文章")).toBeInTheDocument();
-  expect(discover).toHaveBeenLastCalledWith({ limit: 20, topic: "design" });
+  expect(feedCalls().at(-1)?.[0]).toEqual({ limit: 20, topic: "design" });
   expect(screen.queryByText("全部内容第一篇")).not.toBeInTheDocument();
   /* 点选即关；触发器第一现场显示当前话题名。 */
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -87,7 +101,7 @@ it("filters in place by topic and resets the previous list and cursor", async ()
   discover.mockResolvedValueOnce({ items: [article("设计文章第二篇")], nextCursor: null });
   scrollToBottom();
   expect(await screen.findByText("设计文章第二篇")).toBeInTheDocument();
-  expect(discover).toHaveBeenLastCalledWith({ limit: 20, topic: "design", cursor: "design-next" });
+  expect(feedCalls().at(-1)?.[0]).toEqual({ limit: 20, topic: "design", cursor: "design-next" });
 });
 it("clears only the topic and keeps type from the URL", async () => {
   renderPage("/discover?topic=design&type=ARTICLE");
@@ -101,7 +115,7 @@ it("clears only the topic and keeps type from the URL", async () => {
 it("ignores an old load-more response after the topic changes", async () => {
   let resolveMore!: (value: Awaited<ReturnType<typeof discover>>) => void;
   renderPage();
-  await screen.findByText("全部内容第一篇");
+  await screen.findAllByText("全部内容第一篇");
   discover.mockReturnValueOnce(
     new Promise((resolve) => {
       resolveMore = resolve;
@@ -124,21 +138,23 @@ it("reports an empty filtered result instead of saying the community has no cont
   expect(screen.queryByText("社区还在生长中")).not.toBeInTheDocument();
 });
 
-it("normalizes a stale topic+type URL and has no sidebar content-type filter", async () => {
+/*
+ * 2026-12-14：`topic + 非文章类型` 不再被静默改写成「话题内文章」并抹掉 URL
+ * 参数——页面口径显式按 ARTICLE 请求，同时给一条可读的说明与「清除话题」出口，
+ * 用户的原始选择留在地址栏里。
+ */
+it("keeps a stale topic+type URL and explains the article-only scope", async () => {
   renderPage("/discover?topic=design&type=MOMENT");
-  await screen.findByText("全部内容第一篇");
+  await screen.findByText(/话题只归类文章/);
 
-  expect(discover).toHaveBeenLastCalledWith({ limit: 20, topic: "design" });
-  await waitFor(() =>
-    expect(screen.getByTestId("location")).toHaveTextContent("/discover?topic=design"),
-  );
-  expect(screen.getByTestId("location")).not.toHaveTextContent("type=MOMENT");
-  expect(screen.queryByRole("heading", { name: "内容类型" })).not.toBeInTheDocument();
+  expect(discover).toHaveBeenLastCalledWith({ limit: 20, topic: "design", type: "ARTICLE" });
+  expect(screen.getByTestId("location")).toHaveTextContent("/discover?topic=design&type=MOMENT");
+  expect(screen.getByRole("button", { name: /清除话题/ })).toBeInTheDocument();
 });
 it("keeps content visible and reports topic loading failure inside the dialog", async () => {
   topics.mockRejectedValue(new Error("offline"));
   renderPage();
-  expect(await screen.findByText("全部内容第一篇")).toBeInTheDocument();
+  expect((await screen.findAllByText("全部内容第一篇"))[0]).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "按话题筛选" }));
   expect(screen.getByRole("dialog")).toHaveTextContent("话题暂时无法加载。");
 });
@@ -191,6 +207,7 @@ it("sorts by hot and passes it to the backend", async () => {
  * 活跃话题后面，计数不渲染。排序口径沿用旧侧栏：lastPublishedAt 倒序。
  */
 it("lists every topic in the dialog, zero-content ones sunk to the end", async () => {
+  topicCreators.mockResolvedValue([]);
   topics.mockResolvedValue([
     { id: "t-empty", slug: "ai", name: "AI", contentCount: 0 },
     { id: "t-old", slug: "old", name: "旧话题", contentCount: 2, lastPublishedAt: "2026-10-01T00:00:00Z" },
@@ -198,7 +215,7 @@ it("lists every topic in the dialog, zero-content ones sunk to the end", async (
     { id: "t-14", slug: "topic-14", name: "话题14", contentCount: 1 },
   ]);
   renderPage();
-  expect(await screen.findByText("全部内容第一篇")).toBeInTheDocument();
+  await screen.findAllByText("全部内容第一篇");
   fireEvent.click(screen.getByRole("button", { name: "按话题筛选" }));
   const dialog = screen.getByRole("dialog");
   expect(within(dialog).getByRole("button", { name: /话题14/ })).toBeInTheDocument();
@@ -216,13 +233,14 @@ it("lists every topic in the dialog, zero-content ones sunk to the end", async (
  * 全量；回车选中第一个命中并即关；关闭弹窗清空搜索词。
  */
 it("fuzzy-searches topics in the dialog and Enter picks the first hit", async () => {
+  topicCreators.mockResolvedValue([]);
   topics.mockResolvedValue([
     { id: "t-1", slug: "tech", name: "技术", contentCount: 11 },
     { id: "t-2", slug: "city-stroll", name: "城市散步", contentCount: 12 },
     { id: "t-3", slug: "design", name: "设计", contentCount: 3 },
   ]);
   renderPage();
-  await screen.findByText("全部内容第一篇");
+  await screen.findAllByText("全部内容第一篇");
   fireEvent.click(screen.getByRole("button", { name: "按话题筛选" }));
   const dialog = screen.getByRole("dialog");
   const input = within(dialog).getByRole("textbox", { name: "搜索话题" });
