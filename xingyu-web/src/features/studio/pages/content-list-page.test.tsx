@@ -86,9 +86,12 @@ describe("ContentListPage", () => {
       .getAllByRole("link")
       .map((el) => el.getAttribute("href"))
       .filter((href): href is string => Boolean(href));
-    // Every link must resolve to a route the V2 router actually declares.
+    /* Every link must resolve to a route the V2 router actually declares:
+       内容列表自身、子页签（星册/审核记录）、以及此刻的新建入口 /moments
+       （此刻发布即公开，没有编辑器路由）。 */
+    const allowed = ["/studio/content", "/studio/series", "/studio/submissions", "/moments"];
     for (const href of hrefs) {
-      expect(href.startsWith("/studio/content/") || href.startsWith("/studio/content")).toBe(true);
+      expect(allowed.some((prefix) => href.startsWith(prefix))).toBe(true);
     }
   });
 
@@ -103,7 +106,8 @@ describe("ContentListPage", () => {
     expect(await screen.findByText("第一篇")).toBeInTheDocument();
     // Scoped to the row list: "草稿" also appears as a counter label.
     expect(screen.getByTestId("content-rows")).toHaveTextContent("草稿");
-    expect(screen.getByRole("link", { name: "编辑" })).toHaveAttribute(
+    /* 草稿的主操作叫「继续写」——「编辑」是通用动词，这里是在续写一件未完成的稿。 */
+    expect(screen.getByRole("link", { name: "继续写" })).toHaveAttribute(
       "href",
       "/studio/content/art-1",
     );
@@ -320,12 +324,13 @@ describe("ContentListPage — trash tab", () => {
     expect(screen.getByRole("button", { name: "恢复" })).toBeInTheDocument();
   });
 
-  it("states that permanent deletion is unavailable rather than showing a dead button", async () => {
+  it("offers restore only — permanent deletion is never a dead button", async () => {
     mocked.listTrash.mockResolvedValue([trashItem()]);
     renderPage("/studio/content?tab=trash");
     await screen.findByTestId("trash-rows");
-    expect(screen.getByTestId("trash-note")).toHaveTextContent("不提供彻底删除");
+    expect(screen.getByRole("button", { name: "恢复" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /删除/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /彻底/ })).not.toBeInTheDocument();
   });
 
   it("restores an article and refreshes both the trash and the owner list", async () => {
@@ -405,7 +410,7 @@ describe("ContentListPage — 此刻分支", () => {
 
   it("switches to the moment branch from the type chips", async () => {
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "此刻" }));
+    fireEvent.click(await screen.findByRole("link", { name: "此刻" }));
     // The moments endpoint is hit on switch (lazy, same policy as trash).
     await waitFor(() => expect(mockedMoments.listMine).toHaveBeenCalledWith(MY_MOMENTS_LIMIT));
     expect(await screen.findByTestId("content-counters")).toHaveTextContent("已发布此刻");

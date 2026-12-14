@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import type { ContentSummary } from "@/api/common.types";
 import { homeApi } from "@/api/home/home.api";
@@ -105,6 +105,20 @@ beforeEach(() => {
   mockedSubmissions.listMine.mockResolvedValue([]);
 });
 
+/* 2026-12-14：首屏主操作收成「新建」下拉（写新文章 / 创建星册），
+   所以断言入口前要先展开菜单——写新文章仍然是两步之内可达的那一个。 */
+async function createEntry() {
+  /* Radix opens a menu on pointerdown; a following click would toggle it shut. */
+  fireEvent.pointerDown(screen.getByRole("button", { name: /新建/ }), {
+    button: 0,
+    ctrlKey: false,
+  });
+  /* `DropdownMenuItem asChild` keeps the anchor but takes the menu role, so the
+     entry is a `menuitem` here; read the href off the element it wraps. */
+  const item = await screen.findByRole("menuitem", { name: /写新文章/ });
+  return item.closest("a") ?? item;
+}
+
 describe("P0 · 继续创作", () => {
   it("links the FIRST draft to the editor without re-sorting", async () => {
     mockedHome.getMyHome.mockResolvedValue(
@@ -120,9 +134,13 @@ describe("P0 · 继续创作", () => {
     // (ArticleMapper.listByOwnerId), so index 0 IS the newest. The page must
     // not re-sort — a client-side sort would be a second source of truth for
     // an order the server already guarantees.
-    const link = await screen.findByRole("link", { name: /第二篇草稿/ });
-    expect(link).toHaveAttribute("href", "/studio/content/art-2");
-    expect(screen.queryByText("第一篇草稿")).not.toBeInTheDocument();
+    const primary = await screen.findByRole("link", { name: /第二篇草稿/ });
+    expect(primary).toHaveAttribute("href", "/studio/content/art-2");
+    expect(within(primary).getByText("继续编辑")).toBeInTheDocument();
+    /* 其余草稿以次要行排在下面（同样是服务端顺序），不抢主位。 */
+    const secondary = screen.getByRole("link", { name: "第一篇草稿" });
+    expect(secondary).toHaveAttribute("href", "/studio/content/art-1");
+    expect(primary.contains(secondary)).toBe(false);
   });
 
   it("invites a first draft when the author has none", async () => {
@@ -146,10 +164,7 @@ describe("P0 · 继续创作", () => {
     expect(await screen.findByTestId("draft-unavailable")).toBeInTheDocument();
     // The one thing a studio must never lose, even with every read down: the
     // way to start writing.
-    expect(screen.getByRole("link", { name: /写新文章/ })).toHaveAttribute(
-      "href",
-      "/studio/content/new",
-    );
+    expect((await createEntry())).toHaveAttribute("href", "/studio/content/new");
   });
 });
 
@@ -261,7 +276,7 @@ describe("failure independence", () => {
     expect(await screen.findByTestId("draft-unavailable")).toBeInTheDocument();
     expect(screen.getByTestId("pending-unavailable")).toBeInTheDocument();
     expect(screen.getByTestId("insights-unavailable")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /写新文章/ })).toBeInTheDocument();
+    expect(await createEntry()).toBeInTheDocument();
   });
 });
 
@@ -272,21 +287,14 @@ describe("structure", () => {
     // reads are still in flight, once after they settle. The second pass is
     // also what keeps their state updates inside act() instead of leaking into
     // the next test.
-    const assertEntries = () => {
-      expect(screen.getByRole("link", { name: /写新文章/ })).toHaveAttribute(
-        "href",
-        "/studio/content/new",
-      );
-      expect(screen.getByRole("link", { name: "返回首页" })).toHaveAttribute("href", "/");
-    };
-    assertEntries();
-    await act(async () => {});
-    assertEntries();
+    /* 「回首页」由外壳承担（StudioNav + 站点导航），页内不再重复一份；
+       这里只钉「无论三次读取处于什么状态，开始创作的入口都在」。 */
+    expect((await createEntry())).toHaveAttribute("href", "/studio/content/new");
   });
 
   it("greets the signed-in creator by handle", async () => {
     renderPage();
-    expect(await screen.findByText(/tester，欢迎回来。/)).toBeInTheDocument();
+    expect(await screen.findByText("tester，欢迎回来")).toBeInTheDocument();
   });
 
   it("leaves the seven destinations to the shell", async () => {
