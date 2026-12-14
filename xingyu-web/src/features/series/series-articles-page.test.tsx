@@ -205,7 +205,10 @@ describe("SeriesArticlesPage", () => {
     expect(within(picker).getByText("草稿")).toBeInTheDocument();
     expect(within(picker).getByText("被治理隐藏的文章")).toBeInTheDocument();
     expect(within(picker).getByText("已隐藏")).toBeInTheDocument();
-    expect(within(picker).getByText(/草稿和审核中的文章可以先编排/)).toBeInTheDocument();
+    /* The "drafts can be arranged first" sentence lives in the empty-arrangement
+       hint, covered by the clearing test. What the rail owes the reader here is a
+       name and an honest count. */
+    expect(picker).toHaveAccessibleName("添加文章");
   });
 
   it("marks a chapter whose article is no longer in the owner list as unavailable", async () => {
@@ -497,8 +500,10 @@ describe("SeriesArticlesPage xl breakpoint", () => {
     vi.mocked(window.matchMedia).mockRestore();
   });
 
+  /* The rail width is part of the contract: a helper that matches nothing
+     makes "no rail yet" pass for the wrong reason. */
   function rail() {
-    return document.querySelector('[class*="280px"]');
+    return document.querySelector('[class*="300px"]');
   }
 
   function pickerIsInline() {
@@ -519,7 +524,7 @@ describe("SeriesArticlesPage xl breakpoint", () => {
     expect(pickerIsInline()).toBe(true);
   });
 
-  it("moves the picker into the 280px rail at 1280", async () => {
+  it("moves the picker into the 300px rail at 1280", async () => {
     width = 1280;
     await loadPage();
     expect(rail()).not.toBeNull();

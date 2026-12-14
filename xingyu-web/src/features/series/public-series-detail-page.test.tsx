@@ -238,7 +238,9 @@ describe("PublicSeriesDetailPage", () => {
       "href",
       "/series/ser-1/read",
     );
-    expect(mocked.getReadingProgress).toHaveBeenCalledWith("ser-1");
+    /* The progress read is a passive effect off the same commit that rendered
+       the action, so wait for it instead of assuming it already ran. */
+    await waitFor(() => expect(mocked.getReadingProgress).toHaveBeenCalledWith("ser-1"));
     expect(screen.queryByText(/上次读到/)).not.toBeInTheDocument();
   });
 

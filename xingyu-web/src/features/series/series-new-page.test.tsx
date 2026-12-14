@@ -43,22 +43,22 @@ describe("SeriesNewPage", () => {
   it("requires a slug and does not POST without one", async () => {
     renderNew();
     fireEvent.change(screen.getByLabelText("标题"), { target: { value: "仅标题" } });
-    fireEvent.change(screen.getByLabelText("别名"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("公开链接"), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "创建星册" }));
-    expect(await screen.findByText("请填写别名")).toBeInTheDocument();
+    expect(await screen.findByText("请填写公开链接")).toBeInTheDocument();
     expect(mocked.create).not.toHaveBeenCalled();
   });
 
   it("suggests a pinyin slug from the title", () => {
     renderNew();
     fireEvent.change(screen.getByLabelText("标题"), { target: { value: "星语开发日志" } });
-    expect(screen.getByLabelText("别名")).toHaveValue("xing-yu-kai-fa-ri-zhi");
+    expect(screen.getByLabelText("公开链接")).toHaveValue("xing-yu-kai-fa-ri-zhi");
   });
 
   it("stops overwriting a manually edited slug", () => {
     renderNew();
     const title = screen.getByLabelText("标题");
-    const slug = screen.getByPlaceholderText("xing-ce-slug");
+    const slug = screen.getByLabelText("公开链接");
     fireEvent.change(title, { target: { value: "星语开发日志" } });
     expect(slug).toHaveValue("xing-yu-kai-fa-ri-zhi");
 
@@ -70,9 +70,9 @@ describe("SeriesNewPage", () => {
   it("can regenerate the slug after a manual edit", () => {
     renderNew();
     fireEvent.change(screen.getByLabelText("标题"), { target: { value: "星语开发日志" } });
-    fireEvent.change(screen.getByPlaceholderText("xing-ce-slug"), { target: { value: "custom" } });
-    fireEvent.click(screen.getByRole("button", { name: /根据标题生成/ }));
-    expect(screen.getByPlaceholderText("xing-ce-slug")).toHaveValue("xing-yu-kai-fa-ri-zhi");
+    fireEvent.change(screen.getByLabelText("公开链接"), { target: { value: "custom" } });
+    fireEvent.click(screen.getByRole("button", { name: "重新生成" }));
+    expect(screen.getByLabelText("公开链接")).toHaveValue("xing-yu-kai-fa-ri-zhi");
   });
 
   it("creates and guides the creator to the edit page with a success flag", async () => {

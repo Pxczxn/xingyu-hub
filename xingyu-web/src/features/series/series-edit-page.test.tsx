@@ -49,8 +49,8 @@ describe("SeriesEditPage", () => {
     mocked.getMine.mockResolvedValue(DETAIL);
     renderEdit();
     expect(await screen.findByLabelText("标题")).toHaveValue("星语开发日志");
-    expect(screen.getByLabelText("别名")).toHaveValue("xing-yu-kai-fa-ri-zhi");
-    expect(screen.getByLabelText("别名")).toHaveAttribute("readonly");
+    expect(screen.getByLabelText("公开链接")).toHaveValue("xing-yu-kai-fa-ri-zhi");
+    expect(screen.getByLabelText("公开链接")).toHaveAttribute("readonly");
     expect(screen.getByRole("radio", { name: /公开中/ })).toBeChecked();
     expect(screen.getByRole("radio", { name: /已归档/ })).not.toBeChecked();
     expect(screen.getByRole("button", { name: "保存修改" })).toBeDisabled();
@@ -84,6 +84,8 @@ describe("SeriesEditPage", () => {
       expect(mocked.update).toHaveBeenCalledWith("ser-1", {
         title: "星语开发日志",
         description: "新的简介",
+        category: "",
+        coverUrl: "",
         status: "ACTIVE",
         lockVersion: 1,
       });
@@ -147,8 +149,16 @@ describe("SeriesEditPage", () => {
       await screen.findByText("已保存上一版内容；保存期间的修改尚未提交。"),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("简介")).toHaveValue("保存期间的修改");
-    expect(screen.getByText("有未保存的修改")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "保存修改" })).toBeEnabled();
+
+    /* The edit made mid-save is still submittable: the next save carries it,
+       on the version the first save returned. */
+    fireEvent.click(screen.getByRole("button", { name: "保存修改" }));
+    await waitFor(() => expect(mocked.update).toHaveBeenCalledTimes(2));
+    expect(mocked.update).toHaveBeenLastCalledWith(
+      "ser-1",
+      expect.objectContaining({ description: "保存期间的修改", lockVersion: 2 }),
+    );
   });
 
   it("validates an empty title without sending a request", async () => {
@@ -218,9 +228,12 @@ describe("SeriesEditPage", () => {
     expect(screen.queryByRole("radio", { name: /公开中/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "保存修改" }));
     await waitFor(() => {
+      /* An editor never gets to write the public status. */
       expect(mocked.update).toHaveBeenCalledWith("ser-1", {
         title: "星语开发日志",
         description: "协作者改简介",
+        category: "",
+        coverUrl: "",
         lockVersion: 1,
       });
     });

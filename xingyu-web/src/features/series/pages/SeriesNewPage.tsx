@@ -85,9 +85,9 @@ export function SeriesNewPage() {
       errors.title = "标题不能超过 256 个字符";
     }
     if (!trimmedSlug) {
-      errors.slug = "请填写别名";
+      errors.slug = "请填写公开链接";
     } else if (!isValidSeriesSlug(trimmedSlug)) {
-      errors.slug = "别名需为 2–64 位小写字母、数字或连字符";
+      errors.slug = "公开链接需为 2–64 位小写字母、数字或连字符";
     }
     if (description.trim().length > MAX_DESCRIPTION_LENGTH) {
       errors.description = "简介不能超过 1024 个字符";

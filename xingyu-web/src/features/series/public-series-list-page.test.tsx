@@ -325,6 +325,10 @@ describe("PublicSeriesListPage — paging beyond the first page", () => {
   it("drops a load-more response that arrives after the keyword changed", async () => {
     const stale = deferred<PublicSeriesPage>();
     mocked.searchPublic.mockImplementation(async (input = {}) => {
+      /* The shelf (50) and the hot list (5) are mounted on the same page; only
+         the body feed (8) is under test here. A blanket stub renders the same
+         row three times. */
+      if (input.limit !== 8) return page([]);
       const keyword = input.q ?? "";
       if (!keyword) return page([series(1)], null, 30);
       if (keyword === "深" && !input.cursor)

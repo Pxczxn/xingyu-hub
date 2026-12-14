@@ -511,11 +511,12 @@ export function PublicSeriesReadPage() {
         }
       >
         {/*
-          <1440：吸顶的章节位置条，同时是两个 Sheet（目录 / 设置）的入口。
-          右栏要到 1440 才出现，所以这条不能在 lg（1024）就藏掉。
+          <1280：吸顶的章节位置条，同时是两个 Sheet（目录 / 设置）的入口。
+          右栏（`ReaderFrame` 的 `RAIL_CLASS`）在 1280 就出现，并自带一份目录；
+          所以这条必须在同一断点收起，否则 1280–1439 之间会出现两条带目录的工具条。
           `reader-position-mobile` 与上面右栏的 `reader-position` 是同一事实的两种落位。
         */}
-        <div className="sticky top-[calc(var(--shell-header-height)+0.125rem)] z-rail -mx-4 mb-2 flex items-center justify-between gap-2 border-b border-border/60 bg-background/95 px-4 py-2 backdrop-blur md:-mx-6 md:px-6 min-[1440px]:hidden">
+        <div className="sticky top-[calc(var(--shell-header-height)+0.125rem)] z-rail -mx-4 mb-2 flex items-center justify-between gap-2 border-b border-border/60 bg-background/95 px-4 py-2 backdrop-blur md:-mx-6 md:px-6 min-[1280px]:hidden">
           <Link
             to={`/series/${encodeURIComponent(series.id)}`}
             className="focus-ring inline-flex h-11 shrink-0 items-center gap-1 rounded-md px-1 text-meta text-muted-foreground transition-colors hover:text-accent-strong"

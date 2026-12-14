@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { seriesApi } from "@/api/series/series.api";
 import { ApiError } from "@/api/client";
@@ -41,7 +41,7 @@ describe("SeriesListPage", () => {
     mocked.listMine.mockResolvedValue([]);
     renderList();
     expect(await screen.findByText("还没有星册")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "创建第一个星册" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "创建第一本星册" })).toHaveAttribute(
       "href",
       "/studio/series/new",
     );
@@ -61,13 +61,20 @@ describe("SeriesListPage", () => {
     ]);
     renderList();
     expect(await screen.findByText("[WEB-V2 TEST] 星语开发日志")).toBeInTheDocument();
-    expect(screen.getByText("Phase 2F")).toBeInTheDocument();
+    /* The stats band repeats the wording of the row badges, so read the row
+       from inside the list rather than from the whole page. */
+    const rows = within(screen.getByTestId("series-rows"));
+    expect(rows.getByText("Phase 2F")).toBeInTheDocument();
     // ACTIVE means publicly listed, never "still serialising".
-    expect(screen.getByText("公开中")).toBeInTheDocument();
+    expect(rows.getByText("公开中")).toBeInTheDocument();
     expect(screen.queryByText("进行中")).not.toBeInTheDocument();
-    expect(screen.getByText("3 章")).toBeInTheDocument();
+    expect(rows.getByText("3 章")).toBeInTheDocument();
     expect(screen.queryByText("阅读量")).not.toBeInTheDocument();
     expect(screen.queryByText("订阅人数")).not.toBeInTheDocument();
+
+    const stats = within(screen.getByRole("list", { name: "星册统计" }));
+    expect(stats.getByText("章节合计").parentElement).toHaveTextContent("3");
+    expect(stats.getByText("星册总数").parentElement).toHaveTextContent("1");
 
     const manage = screen.getByRole("link", { name: /管理章节/ });
     const edit = screen.getByRole("link", { name: /编辑信息/ });
@@ -94,9 +101,13 @@ describe("SeriesListPage", () => {
       },
     ]);
     renderList();
-    expect(await screen.findByText("已归档")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "查看公开页" })).not.toBeInTheDocument();
-    expect(screen.getByText("暂无简介")).toBeInTheDocument();
+    expect(await screen.findByText("归档星册")).toBeInTheDocument();
+    const rows = within(screen.getByTestId("series-rows"));
+    expect(rows.getByText("已归档")).toBeInTheDocument();
+    expect(rows.queryByRole("link", { name: "查看公开页" })).not.toBeInTheDocument();
+    /* No description means no paragraph — an empty placeholder would only add
+       a line that says nothing. The facts still render. */
+    expect(rows.getByText("0 章")).toBeInTheDocument();
   });
 
   it("keeps a long title inside the row", async () => {
