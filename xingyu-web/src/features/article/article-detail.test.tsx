@@ -272,11 +272,13 @@ describe("article detail", () => {
   });
 
   /*
-   * 评论的位置随断点走：≥1440 在右轨（`variant="rail"`），<1440 在正文末尾。
-   * 只能挂一份 —— 两份会各发一次评论请求，也会出现两个 `#comments-heading`，
-   * 发现页浮层的 `/articles/:id#comments-heading` 就不知道落在哪一个。
+   * 2026-12-14：评论**只有一处**，且在所有宽度都在正文之后。
+   *
+   * 此前 ≥1440 时评论被搬进 300px 右轨（`variant="rail"`），<1440 才落正文
+   * 末尾——同一段讨论两个位置，窄栏里长对话读不成行。现在统一跟在正文后：
+   * 一个 `#comments-heading` 锚点（发现页浮层跳过来不会落空），一次请求。
    */
-  it("moves the comment thread into the right track at ≥1440", async () => {
+  it("keeps one comment thread after the article at every width", async () => {
     mocked.getArticle.mockResolvedValue(ARTICLE);
     vi.spyOn(window, "matchMedia").mockImplementation((query: string) => {
       const matches = query === "(min-width: 1440px)";
@@ -296,15 +298,14 @@ describe("article detail", () => {
     await screen.findByRole("heading", { name: "真实文章标题" });
 
     await waitFor(() =>
-      expect(container.querySelector('[data-reader-track="right"] [data-comments-section]')).not
-        .toBeNull(),
+      expect(container.querySelector("[data-comments-section]")).not.toBeNull(),
     );
     expect(container.querySelectorAll("[data-comments-section]")).toHaveLength(1);
+    /* 不再有右轨评论（宽屏也一样）。 */
+    expect(container.querySelector('[data-reader-track="right"] [data-comments-section]')).toBeNull();
+    /* 正文卡之后、不是卡内 footer 的位置。 */
     expect(container.querySelector("footer [data-comments-section]")).toBeNull();
-    expect(
-      container.querySelector('[data-reader-track="right"] [data-comments-section]')
-        ?.querySelector("#comments-heading"),
-    ).not.toBeNull();
+    expect(container.querySelector("[data-comments-section] #comments-heading")).not.toBeNull();
 
     vi.mocked(window.matchMedia).mockRestore();
   });

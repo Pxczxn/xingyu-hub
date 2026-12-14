@@ -61,4 +61,4 @@
 
 - [服务端聚合](../../xingyu-server/pom.xml)、[启动入口](../../xingyu-server/xingyu-starter/src/main/java/top/pxczxn/xingyu/XingyuHubApplication.java)
 - [用户端路由](../../xingyu-web/src/router/routes.tsx)、[管理端路由](../../xingyu-admin/src/router/index.ts)、[移动端页面表](../../xingyu-uniapp/pages.json)
-- [扫描记录](./.codebase-scan.txt)：历史高变动路径可能已重命名；扫描结果必须与当前文件交叉核验。
+- 本组文档为当前源码核对版；历史高变动路径可能已重命名，结论一律以当前源码交叉核验为准。

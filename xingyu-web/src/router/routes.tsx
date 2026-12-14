@@ -6,7 +6,6 @@ import { HomePage } from "@/features/home/pages/HomePage";
 import { NotFound } from "@/components/shared/NotFound";
 import { GuestOnly, RequireAuth } from "./guards";
 import { LEGACY_REDIRECTS, LegacyRedirectRoute } from "./redirects";
-import { OpenMessageCardPage } from "@/features/messages/OpenMessageCardPage";
 
 /*
  * P1-1: the two heaviest hosts, split in Phase 1C-1 and kept explicit here.
@@ -475,6 +474,31 @@ const GalaxyManagePage = lazy(() =>
     default: module.GalaxyManagePage,
   })),
 );
+const GalaxyInviteLandingPage = lazy(() =>
+  import("@/features/galaxies/pages/GalaxyInviteLandingPage").then((module) => ({
+    default: module.GalaxyInviteLandingPage,
+  })),
+);
+const GalaxyWorkbenchOverviewPage = lazy(() =>
+  import("@/features/galaxies/workbench/GalaxyWorkbenchOverviewPage").then((module) => ({
+    default: module.GalaxyWorkbenchOverviewPage,
+  })),
+);
+const GalaxyWorkbenchContentPage = lazy(() =>
+  import("@/features/galaxies/workbench/GalaxyWorkbenchContentPage").then((module) => ({
+    default: module.GalaxyWorkbenchContentPage,
+  })),
+);
+const GalaxyWorkbenchGovernancePage = lazy(() =>
+  import("@/features/galaxies/workbench/GalaxyWorkbenchGovernancePage").then((module) => ({
+    default: module.GalaxyWorkbenchGovernancePage,
+  })),
+);
+const GalaxyWorkbenchSettingsPage = lazy(() =>
+  import("@/features/galaxies/workbench/GalaxyWorkbenchSettingsPage").then((module) => ({
+    default: module.GalaxyWorkbenchSettingsPage,
+  })),
+);
 
 const MyGalaxiesPage = lazy(() =>
   import("@/features/galaxies/pages/MyGalaxiesPage").then((module) => ({
@@ -503,6 +527,18 @@ const NotificationsPage = lazy(() =>
 const ConversationAssetsPage = lazy(() =>
   import("@/features/messages/pages/ConversationAssetsPage").then((module) => ({
     default: module.ConversationAssetsPage,
+  })),
+);
+
+const MailboxPage = lazy(() =>
+  import("@/features/messages/pages/MailboxPage").then((module) => ({
+    default: module.MailboxPage,
+  })),
+);
+
+const SearchMessagesPage = lazy(() =>
+  import("@/features/messages/pages/SearchMessagesPage").then((module) => ({
+    default: module.SearchMessagesPage,
   })),
 );
 
@@ -690,6 +726,7 @@ export function AppRoutes() {
             `slug`, which is what the backend routes on. */}
         <Route path="/galaxies" element={<GalaxyListPage />} />
         <Route path="/galaxies/:slug" element={<GalaxyDetailPage />} />
+        <Route path="/galaxy-invites/:token" element={<GalaxyInviteLandingPage />} />
         <Route path="/galaxies/:slug/members" element={<GalaxyMembersPage />} />
         <Route path="/galaxies/:slug/content" element={<GalaxyContentPage />} />
         <Route
@@ -697,6 +734,38 @@ export function AppRoutes() {
           element={
             <RequireAuth>
               <GalaxyManagePage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/galaxies/:slug/workbench"
+          element={
+            <RequireAuth>
+              <GalaxyWorkbenchOverviewPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/galaxies/:slug/workbench/content"
+          element={
+            <RequireAuth>
+              <GalaxyWorkbenchContentPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/galaxies/:slug/workbench/governance"
+          element={
+            <RequireAuth>
+              <GalaxyWorkbenchGovernancePage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/galaxies/:slug/workbench/settings"
+          element={
+            <RequireAuth>
+              <GalaxyWorkbenchSettingsPage />
             </RequireAuth>
           }
         />
@@ -806,7 +875,7 @@ export function AppRoutes() {
             500, no handler), so shipping it would be a page that always fails.
             ⚠️ That is NOT the same as "reading history is missing": the real
             endpoint is `/me/reading-history` and it DOES exist (401). Legacy's
-            own getHistory() calls it. See LEGACY-DELTA §三·补3 §1b. */}
+            own getHistory() calls it. */}
         <Route
           path="/me/likes"
           element={
@@ -838,7 +907,7 @@ export function AppRoutes() {
         {/* Phase 3B: 成长记录. Aggregates FIVE independent reads, each with its own
             loading/error state so a partial failure is visible per section rather
             than blanking the page. Reading history is `/me/reading-history` (which
-            exists) — NOT `/me/history` (which does not). See LEGACY-DELTA §三·补14. */}
+            exists) — NOT `/me/history` (which does not). */}
         <Route
           path="/me/growth"
           element={
@@ -957,13 +1026,24 @@ export function AppRoutes() {
             </RequireAuth>
           }
         />{" "}
-        {/* The mailbox lives in the header card. These two URLs only open it,
-            then leave. Search, saved, media and files stay real pages. */}
+        {/*
+          2026-12-14：/messages 重新成为真实页面。
+
+          它曾经不是：`OpenMessageCardPage` 挂载后立刻 `navigate(-1)`（首次访问
+          直接 `navigate("/")`），把目标交给头部那张私信卡，然后离开。后果是
+          地址栏、页面内容和前进/后退互相矛盾——刷新一下人已被送回首页，收藏
+          或分享一条会话链接等于分享首页，新标签打开同样落空。
+
+          `MailboxPage` 本来就在（主从布局：左边会话列表、右边会话正文，
+          `SplitPane`，移动端一次一栏），只是被那张卡架空了。两条路由现在直接
+          渲染它：URL 与内容一致，刷新、收藏、分享、新标签都成立。
+          头部私信卡仍保留为「快速看一眼」的入口，不再承担页面职责。
+        */}
         <Route
           path="/messages"
           element={
             <RequireAuth>
-              <OpenMessageCardPage />
+              <MailboxPage />
             </RequireAuth>
           }
         />
@@ -971,7 +1051,7 @@ export function AppRoutes() {
           path="/messages/:conversationId"
           element={
             <RequireAuth>
-              <OpenMessageCardPage />
+              <MailboxPage />
             </RequireAuth>
           }
         />
@@ -989,7 +1069,7 @@ export function AppRoutes() {
           path="/messages/search"
           element={
             <RequireAuth>
-              <OpenMessageCardPage mode="search" />
+              <SearchMessagesPage />
             </RequireAuth>
           }
         />

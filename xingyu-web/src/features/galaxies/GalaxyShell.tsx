@@ -423,7 +423,7 @@ export function GalaxyShell({
 
   return (
     <article className="section-gap">
-      <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           to="/galaxies"
           className="focus-ring inline-flex items-center gap-1.5 rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground"
@@ -431,6 +431,14 @@ export function GalaxyShell({
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
           返回星系
         </Link>
+        {galaxy.joined ? (
+          <Link
+            to={`/galaxies/${encodeURIComponent(galaxy.slug)}/workbench`}
+            className="focus-ring rounded-pill border border-border/70 bg-card px-3 py-1 text-caption font-medium text-primary transition-colors hover:border-border-strong hover:text-accent-strong"
+          >
+            进入工作台
+          </Link>
+        ) : null}
       </div>
 
       <header className="rounded-xl border border-border/70 bg-card p-5 sm:p-6">

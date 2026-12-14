@@ -70,7 +70,7 @@ describe("Phase 2.1 surface", () => {
     const search = screen.getByRole("searchbox", { name: "搜索" });
     expect(search.className).toContain("h-10");
     expect(search.closest("form")?.className).toContain("md:block");
-    expect(search.closest("form")?.className).toContain("w-[clamp(200px,30vw,400px)]");
+    expect(search.closest("form")?.className).toContain("w-[clamp(240px,35vw,480px)]");
 
     const create = screen.getByRole("link", { name: "创作" });
     expect(create.className).toContain("h-10");
@@ -100,7 +100,7 @@ describe("Phase 2.1 surface", () => {
   });
 
   it("keeps home, galaxy and discover categories on the same underline tabs", () => {
-    const { rerender } = render(
+    const tree = render(
       <MemoryRouter initialEntries={["/discover?type=ARTICLE"]}>
         <FeedTabs />
         <DiscoverTabs />
@@ -124,7 +124,9 @@ describe("Phase 2.1 surface", () => {
      * 胶囊版与侧栏排序控件同形同色，页面上出现两排等重的导航；分类是区域级
      * 导航，应当和首页/星系同一种指示。断言因此改成下划线契约。
      * 2026-12-07 IA：推荐 Tab 撤销（与文章同源流），/discover 根路径不再有
-     * 高亮 Tab；文章 Tab 挂 ?type=ARTICLE，榜单 Tab 挂 /topics。
+     * 高亮 Tab；文章 Tab 挂 ?type=ARTICLE。
+     * 2026-12-14：榜单 Tab 上线（/rank）——它此前没有任何入口，且高亮被错算
+     * 成「文章」。这里同时钉住"榜单点亮榜单、文章点亮文章"。
      */
     const discover = screen.getByRole("link", { name: "文章" });
     expect(discover.getAttribute("aria-current")).toBe("page");
@@ -134,19 +136,51 @@ describe("Phase 2.1 surface", () => {
     expect(discover.className).not.toContain("bg-blue-50");
     const ranking = screen.getByRole("link", { name: "榜单" });
     expect(ranking.getAttribute("aria-current")).toBeNull();
+    expect(ranking.getAttribute("href")).toBe("/rank");
     expect(ranking.className).toContain("border-transparent");
 
-    for (const path of ["/series", "/topics", "/creators"]) {
-      rerender(
+    tree.unmount();
+
+    /*
+     * 每个落点各点亮自己的 Tab。
+     *
+     * 用「每次独立挂载 + unmount」而不是 `rerender`：`MemoryRouter` 的
+     * initialEntries 只在挂载时生效，同一个 Router 实例 rerender 会把地址栏
+     * 留在第一次的路径上。旧版这条测试正是这么写的，于是后面的断言其实一直
+     * 在检查 /discover?type=ARTICLE（并且一直"通过"），/rank 的错算因此没被
+     * 任何测试抓到。
+     */
+    const cases = [
+      ["/rank", "榜单"],
+      ["/series", "星册"],
+      ["/creators", "创作者"],
+      ["/events", "活动"],
+    ] as const;
+    for (const [path, label] of cases) {
+      const at = render(
         <MemoryRouter initialEntries={[path]}>
           <DiscoverTabs />
         </MemoryRouter>,
       );
       const current = screen.getByRole("link", { current: "page" });
+      expect(current).toHaveTextContent(label);
       expect(current.className).toContain("border-b-2");
       expect(current.className).toContain("border-primary");
       expect(current.className).not.toContain("rounded-full");
+      at.unmount();
     }
+
+    /*
+     * /topics 与 /topics/:slug 是话题目录/详情：它们是筛选结果的容器，不是
+     * 一个分类，所以不点亮任何 Tab。
+     */
+    const directory = render(
+      <MemoryRouter initialEntries={["/topics"]}>
+        <DiscoverTabs />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole("link", { current: "page" })).toBeNull();
+    directory.unmount();
   });
 
   it("uses the shared card radius on topic, galaxy and content cards", () => {
@@ -170,7 +204,9 @@ describe("Phase 2.1 surface", () => {
     );
 
     expect(screen.getByRole("article").className).toContain("rounded-card");
-    expect(screen.getByRole("article").className).toContain("hover:shadow-md");
+    /* 话题卡用「边框 + 底色」表达 hover：它排在一列里，阴影会让列表发吵。
+       hover:shadow-md 是 ContentCard 的做法，在下面单独断言。 */
+    expect(screen.getByRole("article").className).toContain("hover:bg-surface-sunken");
     expect(screen.getByRole("link", { name: /星语/ }).className).toContain("rounded-card");
     expect(screen.getByText("一篇文章").closest(".rounded-card")?.className).toContain(
       "hover:shadow-md",

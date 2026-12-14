@@ -61,6 +61,7 @@ public class CommunityWebConfig implements WebMvcConfigurer {
                         // Galaxy Membership Closure 修复时一并收口）。
                         "/api/v1/galaxies",
                         "/api/v1/galaxies/**",
+                        "/api/v1/galaxy-invites/link/**",
                         // resolve 是公开 GET；accept 必须带会话。漏了这条时
                         // requireUser() 在空上下文上抛 IllegalStateException → 500。
                         "/api/v1/collaboration",

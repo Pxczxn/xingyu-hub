@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { discoverApi } from "@/api/discover/discover.api";
+import { topicsApi } from "@/api/topics/topics.api";
 import { SearchPage } from "./pages/SearchPage";
 
 /*
@@ -19,6 +20,10 @@ vi.mock("@/api/discover/discover.api", () => ({
 }));
 
 const mocked = vi.mocked(discoverApi);
+
+/* 空查询时页面会读一次话题（热门话题入口），这里打桩避免测试打真网络。 */
+vi.mock("@/api/topics/topics.api", () => ({ topicsApi: { getTopics: vi.fn() } }));
+const topics = vi.mocked(topicsApi.getTopics);
 
 const HITS = [
   {
@@ -39,6 +44,7 @@ function renderAt(path: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  topics.mockResolvedValue([]);
   mocked.search.mockResolvedValue({ items: [], total: 0, nextCursor: null });
 });
 
@@ -111,7 +117,8 @@ describe("search page", () => {
 
     expect(await screen.findByRole("link", { name: "X Chen" })).toHaveAttribute("href", "/u/xchen");
     expect(screen.getByText("@xchen")).toBeInTheDocument();
-    for (const label of ["文章", "星册", "此刻", "用户"]) {
+    /* 结果类型标签跟品牌词汇（v1.1 定稿：用户 → 星友），断言照页面真实文案。 */
+    for (const label of ["文章", "星册", "此刻", "星友"]) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
   });
@@ -119,7 +126,23 @@ describe("search page", () => {
   it("does not query the API when the query is empty", () => {
     renderAt("/search");
     expect(mocked.search).not.toHaveBeenCalled();
-    expect(screen.getByText("暂无内容")).toBeInTheDocument();
+    /* 2026-12-14：空房间换成了一句能读的说明（热门话题取不到时就是它）。 */
+    expect(screen.getByText("输入关键词开始搜索")).toBeInTheDocument();
+  });
+
+  it("offers hot topics when the query is empty, without querying search", async () => {
+    topics.mockResolvedValue([
+      { id: "t1", slug: "design", name: "设计", contentCount: 5 },
+      { id: "t2", slug: "ai", name: "AI", contentCount: 9 },
+    ]);
+
+    renderAt("/search");
+
+    const chip = await screen.findByRole("link", { name: /AI/ });
+    expect(chip).toHaveAttribute("href", "/topics/ai");
+    expect(screen.getByRole("link", { name: /设计/ })).toHaveAttribute("href", "/topics/design");
+    /* 入口本身不触发搜索：读者还没输入任何关键词。 */
+    expect(mocked.search).not.toHaveBeenCalled();
   });
 
   it("shows an empty-result state when nothing matches", async () => {

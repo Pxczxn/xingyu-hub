@@ -90,8 +90,11 @@ function statusLabel(status: string) {
 }
 function formatTime(value?: string | null) {
   if (!value) return '—'
-  const node = renderDateTime(value)
-  return typeof node.children === 'string' ? node.children : value
+  // `renderDateTime` 返回 VNode（或字符串/数组）；只取纯文本子节点，其它一律回退原值。
+  const node = renderDateTime(value) as { children?: unknown } | string | null | undefined
+  if (typeof node === 'string') return node
+  const children = node?.children
+  return typeof children === 'string' ? children : value
 }
 
 async function loadRequests() {

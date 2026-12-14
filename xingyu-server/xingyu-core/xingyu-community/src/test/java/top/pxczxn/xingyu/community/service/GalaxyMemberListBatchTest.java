@@ -24,7 +24,7 @@ class GalaxyMemberListBatchTest {
     private final GalaxyMemberMapper members = mock(GalaxyMemberMapper.class);
     private final CommunityProfileMapper profiles = mock(CommunityProfileMapper.class);
     private final GalaxyService service = new GalaxyService(
-            galaxies, null, members, null, null, null, null, profiles, null, null, null);
+            galaxies, null, members, null, null, null, null, null, null, null, null, profiles, null, null, null, null);
 
     @Test
     void memberListLoadsProfilesOnceAndKeepsOrder() {

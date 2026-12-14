@@ -113,6 +113,7 @@ public class CommunityAuthInterceptor implements HandlerInterceptor {
                 || uri.startsWith("/api/v1/creators")
                 || uri.startsWith("/api/v1/series")
                 || uri.startsWith("/api/v1/galaxies")
+                || uri.startsWith("/api/v1/galaxy-invites/link")
                 || uri.startsWith("/api/v1/collaboration/invites/resolve");
     }
 

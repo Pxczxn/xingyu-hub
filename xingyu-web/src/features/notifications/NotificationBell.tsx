@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Bell } from "lucide-react";
 import { ApiError } from "@/api/client";
 import { notificationsApi } from "@/api/notifications/notifications.api";
@@ -134,6 +134,20 @@ export function NotificationBell({ unread }: { unread: number | null }) {
         >
           {busy ? "处理中…" : "全部已读"}
         </button>
+      }
+      /*
+       * 2026-12-14：`/notifications` 之前没有任何站内入口——铃铛只开弹层，
+       * 而弹层里也没有出去的链接，整页通知中心只能手输 URL 打开。
+       * 弹层是"顺手看一眼"，整页才是能翻历史的地方，给它一条显式出口。
+       */
+      footer={
+        <Link
+          to="/notifications"
+          onClick={() => onOpenChange(false)}
+          className="focus-ring block rounded-sm text-center text-meta text-muted-foreground hover:text-foreground hover:underline"
+        >
+          查看全部通知
+        </Link>
       }
     >
       {state.kind === "loading" || state.kind === "idle" ? (

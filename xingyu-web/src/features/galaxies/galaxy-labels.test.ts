@@ -2,9 +2,15 @@ import { describe, expect, it } from "vitest";
 import {
   GALAXY_CONTENT_FILTERS,
   formatJoinedAt,
+  galaxyAuditActionLabel,
+  galaxyAuditTargetLabel,
   galaxyContentTypeLabel,
   galaxyKindLabel,
+  galaxyLicenseLabel,
   galaxyMemberRoleLabel,
+  galaxyStatusLabel,
+  galaxySubmissionStatusLabel,
+  galaxyTodoPriorityLabel,
 } from "./galaxy-labels";
 
 describe("galaxyKindLabel", () => {
@@ -21,6 +27,11 @@ describe("galaxyMemberRoleLabel", () => {
     expect(galaxyMemberRoleLabel("MEMBER")).toBe("成员");
   });
 
+  it("covers the 4-level roles added by V075", () => {
+    expect(galaxyMemberRoleLabel("EDITOR")).toBe("编辑");
+    expect(galaxyMemberRoleLabel("AUTHOR")).toBe("成员");
+  });
+
   it("is case-insensitive", () => {
     expect(galaxyMemberRoleLabel("owner")).toBe("创建者");
   });
@@ -32,6 +43,78 @@ describe("galaxyMemberRoleLabel", () => {
   it("falls back to 成员 for null / empty input", () => {
     expect(galaxyMemberRoleLabel(null)).toBe("成员");
     expect(galaxyMemberRoleLabel("  ")).toBe("成员");
+  });
+});
+
+describe("galaxyStatusLabel", () => {
+  it("translates the lifecycle enum", () => {
+    expect(galaxyStatusLabel("ACTIVE")).toBe("运营中");
+    expect(galaxyStatusLabel("PAUSED")).toBe("已暂停");
+    expect(galaxyStatusLabel("FROZEN")).toBe("已冻结");
+    expect(galaxyStatusLabel("DISSOLVED")).toBe("已解散");
+  });
+
+  it("treats a missing status as ACTIVE, which is the column default", () => {
+    expect(galaxyStatusLabel(null)).toBe("运营中");
+  });
+});
+
+describe("galaxyLicenseLabel", () => {
+  it("translates the default license and the CC family", () => {
+    expect(galaxyLicenseLabel("ALL_RIGHTS_RESERVED")).toBe("保留所有权利");
+    expect(galaxyLicenseLabel("CC_BY_NC_SA")).toBe("CC 署名—非商业性使用—相同方式共享");
+  });
+
+  it("echoes an unknown license rather than claiming one", () => {
+    expect(galaxyLicenseLabel("CUSTOM_EULA")).toBe("CUSTOM_EULA");
+    expect(galaxyLicenseLabel(null)).toBe("保留所有权利");
+  });
+});
+
+describe("galaxyTodoPriorityLabel", () => {
+  it("translates P0/P1/P2", () => {
+    expect(galaxyTodoPriorityLabel("P0")).toBe("紧急");
+    expect(galaxyTodoPriorityLabel("P1")).toBe("重要");
+    expect(galaxyTodoPriorityLabel("P2")).toBe("一般");
+  });
+
+  it("falls back to 一般 for a missing value", () => {
+    expect(galaxyTodoPriorityLabel(null)).toBe("一般");
+  });
+});
+
+describe("galaxyAuditActionLabel", () => {
+  it("translates the actions the galaxy services actually record", () => {
+    expect(galaxyAuditActionLabel("GALAXY_PAUSED")).toBe("暂停运营");
+    expect(galaxyAuditActionLabel("MEMBER_ROLE_CHANGED")).toBe("调整成员角色");
+    expect(galaxyAuditActionLabel("OWNER_TRANSFERRED")).toBe("转让星主");
+  });
+
+  it("passes an unknown action through so the log stays honest", () => {
+    expect(galaxyAuditActionLabel("SOMETHING_NEW")).toBe("SOMETHING_NEW");
+    expect(galaxyAuditActionLabel(null)).toBe("未记录动作");
+  });
+});
+
+describe("galaxyAuditTargetLabel", () => {
+  it("translates audit target types, which are narrower than content object types", () => {
+    expect(galaxyAuditTargetLabel("USER")).toBe("成员");
+    expect(galaxyAuditTargetLabel("GALAXY")).toBe("星系");
+    expect(galaxyAuditTargetLabel("SUBMISSION")).toBe("投稿");
+  });
+
+  it("falls back to 记录 for a missing type", () => {
+    expect(galaxyAuditTargetLabel(null)).toBe("记录");
+  });
+});
+
+describe("galaxySubmissionStatusLabel", () => {
+  it("translates the review states", () => {
+    expect(galaxySubmissionStatusLabel("PENDING")).toBe("待审");
+    expect(galaxySubmissionStatusLabel("APPROVED")).toBe("已通过");
+    expect(galaxySubmissionStatusLabel("REJECTED")).toBe("已驳回");
+    expect(galaxySubmissionStatusLabel("EXPIRED")).toBe("已过期");
+    expect(galaxySubmissionStatusLabel("WITHDRAWN")).toBe("已撤回");
   });
 });
 

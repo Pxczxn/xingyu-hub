@@ -22,8 +22,8 @@ class DeactivationGraceMigrationTest {
     private static final String V062 = "V062__community_user_deactivation_grace.sql";
 
     @Test
-    @DisplayName("V062 紧跟 V061，且是当前最大版本")
-    void v062FollowsV061AndIsLatest() throws IOException {
+    @DisplayName("V062 紧跟 V061")
+    void v062FollowsV061() throws IOException {
         Path sqlDir = requireSqlDir();
         List<String> versions = listMigrationFiles(sqlDir).stream()
                 .map(path -> path.getFileName().toString())
@@ -32,7 +32,13 @@ class DeactivationGraceMigrationTest {
         int i061 = versions.indexOf(V061);
         int i062 = versions.indexOf(V062);
         assertTrue(i061 >= 0 && i062 == i061 + 1, "V062 必须紧跟 V061");
-        assertEquals(V062, versions.getLast());
+        /*
+         * 2026-12-14：这里原本还断言 `V062 == versions.getLast()`（「且是当前最大版本」）。
+         * 那条断言在写下时成立，之后每新增一个迁移都会把它变成红灯——它锁的是
+         * 「今天的地板」，不是「迁移链的顺序」。真正要守住的是 V062 紧跟 V061，
+         * 以及 V062 仍然在链上（上面两条），「最新」这件事由目录本身决定。
+         */
+        assertTrue(i062 < versions.size(), "V062 必须在迁移链上");
     }
 
     @Test

@@ -50,7 +50,7 @@ import {
  *   treats a missing header as guest (200), `/me/profile` correctly returns
  *   401 — only this endpoint mislabels. This route is RequireAuth, so we never
  *   intentionally call it as a guest; an expired session surfaces as the
- *   honest "登录状态已过期" below. See LEGACY-DELTA §三·补16.
+ *   honest "登录状态已过期" below.
  *
  * ⚠️ LEGACY'S /discover?domain=all REDIRECT IS NOT REPRODUCED. Legacy pushed
  *   the user to `/discover?domain=all&sort=featured` after saving. In V2,

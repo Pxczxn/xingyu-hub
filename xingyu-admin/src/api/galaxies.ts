@@ -50,6 +50,45 @@ export interface GalaxyContentSubmission {
   resolvedAt?: string | null
 }
 
+export interface GalaxyCreationApplication {
+  id: string
+  applicantId: string
+  applicantUsername: string
+  applicantDisplayName?: string | null
+  name: string
+  slug: string
+  description?: string | null
+  coverUrl?: string | null
+  joinMode: string
+  reason: string
+  status: string
+  rejectReason?: string | null
+  createdGalaxyId?: string | null
+  createdAt: string
+  resolvedAt?: string | null
+}
+
+export interface GalaxyJoinRequest {
+  id: string
+  galaxyId: string
+  galaxySlug: string
+  galaxyName: string
+  applicantUserId: string
+  applicantUsername: string
+  applicantDisplayName?: string | null
+  note?: string | null
+  status: string
+  createdAt: string
+}
+
+export interface GalaxyMember {
+  userId: string
+  username: string
+  displayName?: string | null
+  role: string
+  joinedAt: string
+}
+
 export const galaxyApi = {
   list(): Promise<Galaxy[]> {
     return request({ url: '/community/galaxies', method: 'get' }).then(asApiList<Galaxy>)
@@ -97,8 +136,10 @@ export const galaxyApi = {
       data: { reason }
     })
   },
-  listCreationApplications(): Promise<unknown[]> {
-    return request({ url: '/community/galaxies/applications', method: 'get' }).then(asApiList<unknown>)
+  listCreationApplications(): Promise<GalaxyCreationApplication[]> {
+    return request({ url: '/community/galaxies/applications', method: 'get' }).then(
+      asApiList<GalaxyCreationApplication>
+    )
   },
   approveCreationApplication(applicationId: string): Promise<void> {
     return request({ url: `/community/galaxies/applications/${applicationId}/approve`, method: 'post' })
@@ -109,5 +150,21 @@ export const galaxyApi = {
       method: 'post',
       data: { reason }
     })
+  },
+  listJoinRequests(galaxyId: string): Promise<GalaxyJoinRequest[]> {
+    return request({ url: `/community/galaxies/${galaxyId}/join-requests`, method: 'get' }).then(
+      asApiList<GalaxyJoinRequest>
+    )
+  },
+  approveJoinRequest(requestId: string): Promise<void> {
+    return request({ url: `/community/galaxies/join-requests/${requestId}/approve`, method: 'post' })
+  },
+  rejectJoinRequest(requestId: string): Promise<void> {
+    return request({ url: `/community/galaxies/join-requests/${requestId}/reject`, method: 'post' })
+  },
+  listMembers(slug: string): Promise<GalaxyMember[]> {
+    return request({ url: `/community/galaxies/${slug}/members`, method: 'get' }).then(
+      asApiList<GalaxyMember>
+    )
   }
 }

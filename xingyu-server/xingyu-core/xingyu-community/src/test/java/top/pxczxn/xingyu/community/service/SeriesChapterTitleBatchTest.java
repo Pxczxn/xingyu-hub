@@ -53,7 +53,7 @@ class SeriesChapterTitleBatchTest {
     }
 
     @Test
-    void publicViewKeepsRemovedIndexTitlesAndDoesNotReadDrafts() {
+    void publicViewKeepsRemovedIndexTitlesAndDropsNeverPublishedChapters() {
         when(series.selectById("series-1")).thenReturn(ownedSeries());
         when(profiles.findByUserId("owner")).thenReturn(profile());
         when(chapters.listBySeriesId("series-1")).thenReturn(List.of(
@@ -66,7 +66,16 @@ class SeriesChapterTitleBatchTest {
 
         var view = service.getPublicById("series-1");
 
-        assertThat(view.getChapters()).extracting("title").containsExactly("下架标题", null);
+        /*
+         * 2026-12-14：公开目录不再列出「从没有正式版」的章节。
+         *
+         * 过去这里断言 `["下架标题", null]`：没有 search_document 的章节也留在
+         * 列表里，title 为 null，前端只能用「第 N 章」兜底，点进去 reader 拿不到
+         * published_revision → 404。目录上有一章、点开什么都没有。
+         * 现在这类章节直接不出现；「已下架但有索引记录」的章节仍然保留标题
+         * （点进去有下架态页面，不是 404）。
+         */
+        assertThat(view.getChapters()).extracting("title").containsExactly("下架标题");
         verify(documents, never()).findByObject(any(), any());
         verify(drafts, never()).listByArticleIds(any());
         verify(drafts, never()).findByArticleId(any());

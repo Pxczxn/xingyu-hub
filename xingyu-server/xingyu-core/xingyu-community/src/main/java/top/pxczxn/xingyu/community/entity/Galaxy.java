@@ -4,6 +4,8 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
+import java.time.Instant;
+
 @Data
 @TableName("galaxy")
 public class Galaxy {
@@ -18,4 +20,9 @@ public class Galaxy {
     /** 星系封面 URL（V051）；null 时前端回退确定性装饰图。 */
     private String coverUrl;
     private String joinMode;
+    /** V075: ACTIVE / PAUSED / FROZEN / DISSOLVED */
+    private String status;
+    private String defaultLicense;
+    private String groupConversationId;
+    private Instant dissolvedAt;
 }

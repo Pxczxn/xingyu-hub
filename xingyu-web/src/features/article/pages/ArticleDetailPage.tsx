@@ -11,6 +11,7 @@ import type { ProfileDetail } from "@/api/users/users.types";
 import { useAuth } from "@/features/auth/auth.store";
 import { ArticleContinueReading } from "@/features/article/components/ArticleContinueReading";
 import { ArticleInteractions } from "@/features/article/components/ArticleInteractions";
+import { GalaxyAffiliationCard } from "@/features/galaxies/components/GalaxyAffiliationCard";
 import { ArticleOutline } from "@/features/article/components/ArticleOutline";
 import { ReaderOutlineButton } from "@/features/article/components/ReaderOutlineButton";
 import { CommentSection } from "@/features/article/components/CommentSection";
@@ -21,7 +22,6 @@ import { PageState } from "@/components/shared/PageState";
 import { ReaderSettingsButton, readerDocumentStats } from "@/components/layout";
 import { READER_BODY_TYPOGRAPHY } from "@/lib/reader-body-typography";
 import { useReaderPreferences } from "@/lib/reader-preferences";
-import { useWideReaderRails } from "@/lib/use-wide-reader-rails";
 import { cn } from "@/lib/cn";
 import { formatDateTime, formatRelativeTime } from "@/lib/relative-time";
 import { Button } from "@/components/ui/button";
@@ -78,7 +78,6 @@ export function ArticleDetailPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
-  const wideRails = useWideReaderRails();
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [authorProfile, setAuthorProfile] = useState<ProfileDetail | null>(null);
   const [followPending, setFollowPending] = useState(false);
@@ -316,8 +315,15 @@ export function ArticleDetailPage() {
     <article className="pb-10">
       <TopScrollProgressBar />
 
-      {/* 三栏阅读结构：左栏（作者 + 有才显的目录 + 继续阅读）| 中栏（文章白卡）| 右栏（评论区） */}
-      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[248px_minmax(0,1fr)_300px]">
+      {/*
+       * 三栏阅读结构：左栏（作者 + 有才显的目录 + 继续阅读）| 中栏（文章白卡 + 评论）。
+       *
+       * 2026-12-14：右栏（评论）撤销后，中栏不能再吃满 `1fr` —— 正文自身 capped
+       * 在 `--reading-measure`（68ch），吃满 1fr 会在白卡右侧留下约 300px 的空
+       * 卡面。现在第二轨直接按「正文 + 卡片左右内边距」定宽，整组 `justify-center`
+       * 居中：正文与卡片同宽同轴，宽屏不再有半张空卡。
+       */}
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[248px_minmax(0,calc(var(--reading-measure)+5rem))] xl:justify-center">
         {/* 左栏 */}
         <aside
           aria-label="作者与继续阅读"
@@ -408,7 +414,8 @@ export function ArticleDetailPage() {
                 </div>
               </div>
 
-              <h1 className="mt-3 text-h1 leading-tight text-primary">{article.title}</h1>
+              {/* 用户写的标题可能是长英文/URL：`break-words` 让窄屏折行，而不是把整页顶出横向滚动。 */}
+              <h1 className="mt-3 text-h1 leading-tight text-primary break-words">{article.title}</h1>
 
               {article.summary ? (
                 <p className="mt-4 text-base leading-[1.7] text-muted-foreground">
@@ -488,6 +495,8 @@ export function ArticleDetailPage() {
               </div>
             ) : null}
 
+            <GalaxyAffiliationCard objectType="ARTICLE" objectId={article.id} className="mt-6" />
+
             <footer className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-border/70 pt-6">
               <ArticleInteractions objectType="ARTICLE" objectId={article.id} />
               <div className="ml-auto flex items-center gap-4">
@@ -504,31 +513,23 @@ export function ArticleDetailPage() {
             </footer>
           </div>
 
-          {/* 窄屏回退：作者 + 评论 + 继续阅读 */}
-          {!wideRails ? (
-            <>
-              <div className="xl:hidden">{authorCard}</div>
-              <div className="rounded-card border border-border/80 bg-card px-5 py-6 sm:px-8 sm:py-7">
-                <CommentSection objectType="ARTICLE" objectId={article.id} />
-              </div>
-              <div className="rounded-card border border-border/80 bg-card px-5 py-6 sm:px-8 sm:py-7">
-                <ArticleContinueReading article={article} />
-              </div>
-            </>
-          ) : null}
+          {/*
+           * 评论区**只在这里**，所有宽度一个位置。
+           *
+           * 2026-12-14：此前 ≥1440 时评论被搬进 300px 的右栏（`variant="rail"`），
+           * <1440 才落在正文末尾。同一段讨论在两种屏幕上是两个位置，而且
+           * 300px 宽的栏里长评论几乎读不成行——读者反馈"反人类"。
+           * 现在统一跟在正文之后：阅读线一致，长对话有全文宽度，
+           * `#comments-heading` 也只剩一个锚点（发现页浮层跳过来不会落空）。
+           */}
+          <div className="xl:hidden">{authorCard}</div>
+          <div className="rounded-card border border-border/80 bg-card px-5 py-6 sm:px-8 sm:py-7">
+            <CommentSection objectType="ARTICLE" objectId={article.id} />
+          </div>
+          <div className="rounded-card border border-border/80 bg-card px-5 py-6 sm:px-8 sm:py-7 xl:hidden">
+            <ArticleContinueReading article={article} />
+          </div>
         </div>
-
-        {/* 右栏：评论区 */}
-        <aside
-          aria-label="文章评论"
-          className="hidden xl:sticky xl:top-[calc(var(--shell-header-height)+2rem)] xl:block xl:self-start"
-        >
-          {wideRails ? (
-            <div className="rounded-card border border-border/70 bg-card p-4">
-              <CommentSection variant="rail" objectType="ARTICLE" objectId={article.id} />
-            </div>
-          ) : null}
-        </aside>
       </div>
     </article>
   );

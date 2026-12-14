@@ -61,6 +61,10 @@ class TestSourceSchemaMutationGuardTest {
                     + "|ADD\\s+CONSTRAINT)",
             Pattern.CASE_INSENSITIVE);
 
+    /** 只读文本检查（断言 SQL 文本内容），不是执行语句；豁免仅限这些方法名。 */
+    private static final Pattern TEXT_INSPECTION_CALL = Pattern.compile(
+            "\\.(contains|doesNotContain|startsWith|endsWith|indexOf|matches)\\s*\\(");
+
     @Test
     @DisplayName("测试源码中不存在建表/改表语句（防止 schema 自愈代码被写回）")
     void testSourcesMustNotContainSchemaMutations() throws IOException {
@@ -115,6 +119,11 @@ class TestSourceSchemaMutationGuardTest {
         assertFalse(isForbidden("jdbcTemplate.queryForList(\"SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_NAME = ?\");"));
         assertFalse(isForbidden("String url = \"http://localhost:7779/api/v1\";"));
 
+        // 只读文本断言（断言回滚脚本里写了什么）不是执行语句，不得误报
+        assertFalse(isForbidden("assertTrue(sql.contains(\"DROP TABLE IF EXISTS `x`\"));"));
+        assertFalse(isForbidden("assertFalse(sql.contains(\"DROP TABLE\"));"));
+        assertFalse(isForbidden("assertThat(sql).doesNotContain(\"ALTER TABLE\");"));
+
         // 跨行 javadoc：块注释状态必须跨行保持（这正是仓库里注释提到 ALTER TABLE 的真实形态）
         boolean[] inBlockComment = {false};
         assertFalse(isForbidden("    /**", inBlockComment));
@@ -140,7 +149,18 @@ class TestSourceSchemaMutationGuardTest {
 
     /** 判定单行源码（含跨行块注释状态）是否含被禁止语句：与正式扫描走同一条管线。 */
     private boolean isForbidden(String line, boolean[] inBlockComment) {
-        return FORBIDDEN_SCHEMA_DDL.matcher(stripComments(line, inBlockComment)).find();
+        String code = stripComments(line, inBlockComment);
+        if (!FORBIDDEN_SCHEMA_DDL.matcher(code).find()) {
+            return false;
+        }
+        /*
+         * 2026-12-14：`sql.contains("DROP TABLE IF EXISTS ...")` 这类**只读文本断言**
+         * 此前被判成违规（迁移测试因此变红）。它断言的是回滚脚本里写了什么，
+         * 并没有执行 DDL。这里按「方法名」精确豁免：只有 contains/doesNotContain/
+         * startsWith/endsWith/indexOf/matches 这类字符串检查调用才跳过，
+         * `jdbc.execute("DROP TABLE ...")` 不在其中，仍会被抓住。
+         */
+        return !TEXT_INSPECTION_CALL.matcher(code).find();
     }
 
     /** 单行判定（自证用例使用；块注释状态独立）。 */

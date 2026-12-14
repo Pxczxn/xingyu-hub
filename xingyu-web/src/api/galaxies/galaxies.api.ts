@@ -8,6 +8,14 @@ import type {
   GalaxyInvite,
   GalaxyInviteCandidate,
   GalaxyJoinRequest,
+  GalaxyLinkInvitePreview,
+  CreateLinkInvitePayload,
+  GalaxyWorkbenchSummary,
+  GalaxyWorkbenchOverview,
+  GalaxyAnnouncement,
+  GalaxyCollection,
+  GalaxyAuditLog,
+  GalaxyMemberBan,
   GalaxyMember,
   GalaxySummary,
   UpdateGalaxyPayload,
@@ -170,13 +178,34 @@ export const galaxiesApi = {
   listInvites: (slug: string, limit = 50): Promise<GalaxyInvite[]> =>
     apiRequest<GalaxyInvite[]>(
       `/api/v1/galaxies/${encodeURIComponent(slug)}/invites?limit=${encodeURIComponent(limit)}`,
+      { persistToken: false },
     ),
 
   createInvite: (slug: string, payload: { username: string; note?: string }): Promise<GalaxyInvite> =>
     apiRequest<GalaxyInvite>(`/api/v1/galaxies/${encodeURIComponent(slug)}/invites`, {
       method: "POST",
       body: payload,
+      persistToken: false,
     }),
+
+  createLinkInvite: (slug: string, payload: CreateLinkInvitePayload): Promise<GalaxyInvite> =>
+    apiRequest<GalaxyInvite>(`/api/v1/galaxies/${encodeURIComponent(slug)}/invites/link`, {
+      method: "POST",
+      body: payload,
+      persistToken: false,
+    }),
+
+  previewLinkInvite: (token: string): Promise<GalaxyLinkInvitePreview> =>
+    apiRequest<GalaxyLinkInvitePreview>(
+      `/api/v1/galaxy-invites/link/${encodeURIComponent(token)}`,
+      { persistToken: false },
+    ),
+
+  acceptLinkInvite: (token: string): Promise<GalaxySummary> =>
+    apiRequest<GalaxySummary>(
+      `/api/v1/galaxy-invites/link/${encodeURIComponent(token)}/accept`,
+      { method: "POST" },
+    ),
 
   revokeInvite: (slug: string, inviteId: string): Promise<void> =>
     apiRequest<void>(
@@ -215,4 +244,112 @@ export const galaxiesApi = {
       method: "POST",
       body: payload,
     }),
+  /* Phase 1 工作台与跨模块反链 */
+
+  listMyWorkbenches: (): Promise<GalaxyWorkbenchSummary[]> =>
+    apiRequest<GalaxyWorkbenchSummary[]>("/api/v1/me/galaxy-workbenches"),
+
+  getWorkbenchOverview: (slug: string): Promise<GalaxyWorkbenchOverview> =>
+    apiRequest<GalaxyWorkbenchOverview>(
+      `/api/v1/galaxies/${encodeURIComponent(slug)}/workbench/overview`,
+    ),
+
+  pauseGalaxy: (slug: string, reason?: string): Promise<void> =>
+    apiRequest<void>(`/api/v1/galaxies/${encodeURIComponent(slug)}/pause`, {
+      method: "POST",
+      body: reason ? { reason } : undefined,
+    }),
+
+  resumeGalaxy: (slug: string): Promise<void> =>
+    apiRequest<void>(`/api/v1/galaxies/${encodeURIComponent(slug)}/resume`, {
+      method: "POST",
+    }),
+
+  dissolveGalaxy: (slug: string, recentAuthId: string, reason?: string): Promise<void> =>
+    apiRequest<void>(`/api/v1/galaxies/${encodeURIComponent(slug)}/dissolve`, {
+      method: "POST",
+      headers: { "X-Recent-Auth": recentAuthId },
+      body: reason ? { reason } : undefined,
+    }),
+
+  updateMemberRoleV2: (slug: string, userId: string, role: string): Promise<void> =>
+    apiRequest<void>(
+      `/api/v1/galaxies/${encodeURIComponent(slug)}/members/${encodeURIComponent(userId)}/role-v2`,
+      { method: "PATCH", body: { role } },
+    ),
+
+  listBans: (slug: string, limit = 50): Promise<GalaxyMemberBan[]> =>
+    apiRequest<GalaxyMemberBan[]>(
+      `/api/v1/galaxies/${encodeURIComponent(slug)}/bans?limit=${encodeURIComponent(limit)}`,
+    ),
+
+  banMember: (
+    slug: string,
+    payload: { userId: string; reason: string; durationDays?: number },
+  ): Promise<GalaxyMemberBan> =>
+    apiRequest<GalaxyMemberBan>(`/api/v1/galaxies/${encodeURIComponent(slug)}/bans`, {
+      method: "POST",
+      body: payload,
+    }),
+
+  unbanMember: (slug: string, userId: string): Promise<void> =>
+    apiRequest<void>(
+      `/api/v1/galaxies/${encodeURIComponent(slug)}/bans/${encodeURIComponent(userId)}`,
+      { method: "DELETE" },
+    ),
+
+  listAnnouncements: (slug: string, limit = 20): Promise<GalaxyAnnouncement[]> =>
+    apiRequest<GalaxyAnnouncement[]>(
+      `/api/v1/galaxies/${encodeURIComponent(slug)}/announcements?limit=${encodeURIComponent(limit)}`,
+    ),
+
+  createAnnouncement: (
+    slug: string,
+    payload: { title: string; body: string; pinned?: boolean; visibility?: "PUBLIC" | "INTERNAL" },
+  ): Promise<GalaxyAnnouncement> =>
+    apiRequest<GalaxyAnnouncement>(
+      `/api/v1/galaxies/${encodeURIComponent(slug)}/announcements`,
+      { method: "POST", body: payload },
+    ),
+
+  listCollections: (slug: string, limit = 20): Promise<GalaxyCollection[]> =>
+    apiRequest<GalaxyCollection[]>(
+      `/api/v1/galaxies/${encodeURIComponent(slug)}/collections?limit=${encodeURIComponent(limit)}`,
+    ),
+
+  createCollection: (
+    slug: string,
+    payload: { title: string; description?: string; visibility?: "PUBLIC" | "INTERNAL" },
+  ): Promise<GalaxyCollection> =>
+    apiRequest<GalaxyCollection>(
+      `/api/v1/galaxies/${encodeURIComponent(slug)}/collections`,
+      { method: "POST", body: payload },
+    ),
+
+  withdrawSubmission: (slug: string, submissionId: string): Promise<void> =>
+    apiRequest<void>(
+      `/api/v1/galaxies/${encodeURIComponent(slug)}/content-submissions/${encodeURIComponent(submissionId)}/withdraw`,
+      { method: "POST" },
+    ),
+
+  removeCuratedByAuthor: (slug: string, contentId: string): Promise<void> =>
+    apiRequest<void>(
+      `/api/v1/galaxies/${encodeURIComponent(slug)}/content/${encodeURIComponent(contentId)}/by-author`,
+      { method: "DELETE" },
+    ),
+
+  listAuditLogs: (slug: string, limit = 50): Promise<GalaxyAuditLog[]> =>
+    apiRequest<GalaxyAuditLog[]>(
+      `/api/v1/galaxies/${encodeURIComponent(slug)}/audit-logs?limit=${encodeURIComponent(limit)}`,
+    ),
+
+  listAffiliatedGalaxies: (
+    objectType: "ARTICLE" | "SERIES",
+    objectId: string,
+  ): Promise<GalaxySummary[]> =>
+    apiRequest<GalaxySummary[]>(
+      objectType === "ARTICLE"
+        ? `/api/v1/articles/${encodeURIComponent(objectId)}/galaxies`
+        : `/api/v1/series/${encodeURIComponent(objectId)}/galaxies`,
+    ),
 };

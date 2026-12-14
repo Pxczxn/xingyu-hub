@@ -18,52 +18,136 @@
     </header>
 
     <n-card :bordered="false" class="page-list-card galaxies-list-card">
-      <div class="page-list-body">
-        <n-space class="toolbar-row" :size="12" align="center">
-          <n-select
-            v-model:value="selectedSlug"
-            :options="galaxyOptions"
-            placeholder="选择星系"
-            style="width: 260px"
-            @update:value="loadContent"
-          />
-          <n-tag v-if="selectedGalaxy?.official" type="info" :bordered="false">官方星系</n-tag>
-          <n-tag v-if="selectedGalaxy?.joinMode === 'APPROVAL'" type="warning" :bordered="false">
-            需申请加入
-          </n-tag>
-          <n-text v-if="selectedGalaxy?.memberCount != null" depth="3">
-            {{ selectedGalaxy.memberCount }} 名成员
-          </n-text>
-          <n-button secondary :disabled="!selectedGalaxy" @click="openEdit">编辑资料</n-button>
-          <n-button type="primary" :disabled="!selectedGalaxy" @click="showAdd = true">
-            <template #icon>
-              <n-icon><AddOutline /></n-icon>
-            </template>
-            关联内容
-          </n-button>
-          <n-button :disabled="!selectedGalaxy" @click="openReview">
-            待审推荐
+      <n-tabs v-model:value="activeTab" type="line" animated>
+        <n-tab-pane name="content" tab="星系与内容">
+          <div class="page-list-body">
+            <n-space class="toolbar-row" :size="12" align="center">
+              <n-select
+                v-model:value="selectedSlug"
+                :options="galaxyOptions"
+                placeholder="选择星系"
+                style="width: 260px"
+                @update:value="loadContent"
+              />
+              <n-tag v-if="selectedGalaxy?.official" type="info" :bordered="false">官方星系</n-tag>
+              <n-tag v-if="selectedGalaxy?.joinMode === 'APPROVAL'" type="warning" :bordered="false">
+                需申请加入
+              </n-tag>
+              <n-text v-if="selectedGalaxy?.memberCount != null" depth="3">
+                {{ selectedGalaxy.memberCount }} 名成员
+              </n-text>
+              <n-button secondary :disabled="!selectedGalaxy" @click="openEdit">编辑资料</n-button>
+              <n-button type="primary" :disabled="!selectedGalaxy" @click="showAdd = true">
+                <template #icon>
+                  <n-icon><AddOutline /></n-icon>
+                </template>
+                关联内容
+              </n-button>
+              <n-button :disabled="!selectedGalaxy" @click="openReview">
+                待审推荐
+                <n-tag
+                  v-if="pendingSubmissions.length"
+                  size="small"
+                  type="warning"
+                  :bordered="false"
+                  style="margin-left: 6px"
+                >
+                  {{ pendingSubmissions.length }}
+                </n-tag>
+              </n-button>
+            </n-space>
+
+            <n-data-table
+              v-if="content.length || loading"
+              v-bind="tableListProps(tableScroll)"
+          :columns="columns"
+          :data="content"
+          :loading="loading"
+        />
+            <EmptyState v-else title="暂未关联内容" description="选择星系后，可将文章或星册关联到这里，形成完整的公开内容版图。" />
+          </div>
+        </n-tab-pane>
+
+        <n-tab-pane name="applications">
+          <template #tab>
+            <span>建系申请审批</span>
             <n-tag
-              v-if="pendingSubmissions.length"
+              v-if="creationApplications.length"
               size="small"
               type="warning"
               :bordered="false"
               style="margin-left: 6px"
             >
-              {{ pendingSubmissions.length }}
+              {{ creationApplications.length }}
             </n-tag>
-          </n-button>
-        </n-space>
+          </template>
+          <div class="page-list-body">
+            <n-data-table
+              v-if="creationApplications.length || appsLoading"
+              v-bind="tableListProps(960)"
+              :columns="applicationColumns"
+              :data="creationApplications"
+              :loading="appsLoading"
+              :row-key="(row: GalaxyCreationApplication) => row.id"
+            />
+            <EmptyState
+              v-else
+              title="暂无待审建系申请"
+              description="社区星友提交的创建星系申请会显示在这里。"
+              style="padding: 40px 0"
+            />
+          </div>
+        </n-tab-pane>
 
-        <n-data-table
-          v-if="content.length || loading"
-          v-bind="tableListProps(tableScroll)"
-          :columns="columns"
-          :data="content"
-          :loading="loading"
-        />
-        <EmptyState v-else title="暂未关联内容" description="选择星系后，可将文章或系列关联到这里，形成完整的公开内容版图。" />
-      </div>
+        <n-tab-pane name="members" tab="入群审批与成员">
+          <div class="page-list-body">
+            <n-space class="toolbar-row" :size="12" align="center">
+              <n-select
+                v-model:value="selectedSlug"
+                :options="galaxyOptions"
+                placeholder="选择星系"
+                style="width: 260px"
+                @update:value="loadContent"
+              />
+              <n-button secondary :disabled="!selectedGalaxy" @click="loadJoinRequestsAndMembers">
+                刷新
+              </n-button>
+            </n-space>
+
+            <n-divider title-placement="left" style="margin: 12px 0">待审入群申请</n-divider>
+            <n-data-table
+              v-if="joinRequests.length || membersLoading"
+              v-bind="tableListProps(760)"
+              :columns="joinRequestColumns"
+              :data="joinRequests"
+              :loading="membersLoading"
+              :row-key="(row: GalaxyJoinRequest) => row.id"
+            />
+            <EmptyState
+              v-else
+              title="暂无待审入群申请"
+              description="该星系当前没有待处理的入群申请。"
+              style="padding: 24px 0"
+            />
+
+            <n-divider title-placement="left" style="margin: 16px 0 12px">成员列表（只读核查）</n-divider>
+            <n-data-table
+              v-if="members.length || membersLoading"
+              v-bind="tableListProps(640)"
+              :columns="memberColumns"
+              :data="members"
+              :loading="membersLoading"
+              :row-key="(row: GalaxyMember) => row.userId"
+            />
+            <EmptyState
+              v-else
+              title="暂无成员"
+              description="当前星系暂无成员记录。"
+              style="padding: 24px 0"
+            />
+          </div>
+        </n-tab-pane>
+      </n-tabs>
     </n-card>
 
     <n-modal v-model:show="showAdd" preset="card" title="关联星系内容" style="width: 480px">
@@ -157,6 +241,24 @@
       </template>
     </n-modal>
 
+    <n-modal v-model:show="showAppReject" preset="card" title="拒绝建系申请" style="width: 440px">
+      <p style="margin: 0 0 10px; color: #52525b">请填写拒绝理由，申请人将收到站内通知。</p>
+      <n-input
+        v-model:value="appRejectReason"
+        type="textarea"
+        :rows="3"
+        maxlength="200"
+        show-count
+        placeholder="例如：星系定位与现有官方星系高度重叠，建议先在现有星系参与共建"
+      />
+      <template #footer>
+        <n-space justify="end">
+          <n-button @click="showAppReject = false">取消</n-button>
+          <n-button type="error" :loading="appRejecting" @click="confirmAppReject">确认拒绝</n-button>
+        </n-space>
+      </template>
+    </n-modal>
+
     <RecordDetailDrawer v-model:show="showDetail" :title="detailTitle" :fields="detailFields" />
   </div>
 </template>
@@ -165,7 +267,15 @@
 import { computed, onMounted, ref } from 'vue'
 import { useMessage, type DataTableColumns, type FormInst, type FormRules } from 'naive-ui'
 import { AddOutline } from '@vicons/ionicons5'
-import { galaxyApi, type Galaxy, type GalaxyContent, type GalaxyContentSubmission } from '@/api/galaxies'
+import {
+  galaxyApi,
+  type Galaxy,
+  type GalaxyContent,
+  type GalaxyContentSubmission,
+  type GalaxyCreationApplication,
+  type GalaxyJoinRequest,
+  type GalaxyMember
+} from '@/api/galaxies'
 import RecordDetailDrawer from '@/components/community/RecordDetailDrawer.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { useContentDetailDrawer } from '@/composables/useCommunityDrawers'
@@ -180,6 +290,17 @@ import {
 import { colLayout, tableListProps, tableScrollFromColumns } from '@/utils/table-layout'
 
 const message = useMessage()
+const activeTab = ref<'content' | 'applications' | 'members'>('content')
+const creationApplications = ref<GalaxyCreationApplication[]>([])
+const appsLoading = ref(false)
+const showAppReject = ref(false)
+const appRejecting = ref(false)
+const appRejectReason = ref('')
+const appRejectTarget = ref<GalaxyCreationApplication | null>(null)
+const joinRequests = ref<GalaxyJoinRequest[]>([])
+const members = ref<GalaxyMember[]>([])
+const membersLoading = ref(false)
+
 const loading = ref(false)
 const saving = ref(false)
 const contentFormRef = ref<FormInst | null>(null)
@@ -336,6 +457,7 @@ async function loadContent() {
     content.value = await galaxyApi.listContent(selectedSlug.value)
     // 待审数量决定工具栏徽标，与内容列表一起刷新；失败只影响徽标，不打断内容。
     void loadSubmissions()
+    void loadJoinRequestsAndMembers()
   } catch {
     message.error('星系内容暂时无法加载')
   } finally {
@@ -499,7 +621,151 @@ async function saveGalaxy() {
   }
 }
 
-onMounted(loadGalaxies)
+const applicationColumns: DataTableColumns<GalaxyCreationApplication> = [
+  { title: '星系名称', key: 'name', ...colLayout('title', { width: 140 }) },
+  { title: '别名 (slug)', key: 'slug', width: 130 },
+  {
+    title: '申请人',
+    key: 'applicantUsername',
+    width: 140,
+    render: (row) => row.applicantDisplayName || row.applicantUsername
+  },
+  {
+    title: '入群模式',
+    key: 'joinMode',
+    width: 110,
+    render: (row) => (row.joinMode === 'APPROVAL' ? '需申请' : '自由加入')
+  },
+  { title: '申请理由', key: 'reason', ...colLayout('summary', { width: 220 }) },
+  { title: '提交时间', key: 'createdAt', ...colLayout('date'), render: (row) => renderDateTime(row.createdAt) },
+  {
+    title: '操作',
+    key: 'actions',
+    ...colLayout('action2', { width: 130 }),
+    render: (row) =>
+      renderTableActionCell([
+        renderTableActionButton('通过', () => approveApplication(row), { type: 'primary' }),
+        renderTableActionButton('拒绝', () => openAppReject(row), { type: 'error' })
+      ])
+  }
+]
+
+const joinRequestColumns: DataTableColumns<GalaxyJoinRequest> = [
+  {
+    title: '申请人',
+    key: 'applicantUsername',
+    width: 160,
+    render: (row) => row.applicantDisplayName || row.applicantUsername
+  },
+  { title: '申请附言', key: 'note', ...colLayout('summary', { width: 260 }) },
+  { title: '申请时间', key: 'createdAt', ...colLayout('date'), render: (row) => renderDateTime(row.createdAt) },
+  {
+    title: '操作',
+    key: 'actions',
+    ...colLayout('action2', { width: 130 }),
+    render: (row) =>
+      renderTableActionCell([
+        renderTableActionButton('通过', () => approveJoin(row), { type: 'primary' }),
+        renderTableActionButton('拒绝', () => rejectJoin(row), { type: 'error' })
+      ])
+  }
+]
+
+const memberColumns: DataTableColumns<GalaxyMember> = [
+  { title: '用户名', key: 'username', width: 160 },
+  { title: '昵称', key: 'displayName', width: 160, render: (row) => row.displayName || '—' },
+  { title: '角色', key: 'role', width: 110 },
+  { title: '加入时间', key: 'joinedAt', ...colLayout('date'), render: (row) => renderDateTime(row.joinedAt) }
+]
+
+async function loadApplications() {
+  appsLoading.value = true
+  try {
+    creationApplications.value = await galaxyApi.listCreationApplications()
+  } catch {
+    message.error('建系申请列表暂时无法加载')
+  } finally {
+    appsLoading.value = false
+  }
+}
+
+async function approveApplication(row: GalaxyCreationApplication) {
+  try {
+    await galaxyApi.approveCreationApplication(row.id)
+    message.success(`已通过建系申请「${row.name}」`)
+    await Promise.all([loadApplications(), loadGalaxies()])
+  } catch {
+    message.error('审批失败，请刷新后重试')
+  }
+}
+
+function openAppReject(row: GalaxyCreationApplication) {
+  appRejectTarget.value = row
+  appRejectReason.value = ''
+  showAppReject.value = true
+}
+
+async function confirmAppReject() {
+  if (!appRejectTarget.value) return
+  const reason = appRejectReason.value.trim()
+  if (!reason) {
+    message.warning('请填写拒绝理由')
+    return
+  }
+  appRejecting.value = true
+  try {
+    await galaxyApi.rejectCreationApplication(appRejectTarget.value.id, reason)
+    message.success('已拒绝该建系申请')
+    showAppReject.value = false
+    await loadApplications()
+  } catch {
+    message.error('操作失败，请刷新后重试')
+  } finally {
+    appRejecting.value = false
+  }
+}
+
+async function loadJoinRequestsAndMembers() {
+  if (!selectedGalaxy.value || !selectedSlug.value) return
+  membersLoading.value = true
+  try {
+    const [reqs, mems] = await Promise.all([
+      galaxyApi.listJoinRequests(selectedGalaxy.value.id),
+      galaxyApi.listMembers(selectedSlug.value)
+    ])
+    joinRequests.value = reqs
+    members.value = mems
+  } catch {
+    message.error('入群申请或成员列表暂时无法加载')
+  } finally {
+    membersLoading.value = false
+  }
+}
+
+async function approveJoin(row: GalaxyJoinRequest) {
+  try {
+    await galaxyApi.approveJoinRequest(row.id)
+    message.success('已通过入群申请')
+    await Promise.all([loadJoinRequestsAndMembers(), loadGalaxies()])
+  } catch {
+    message.error('审批失败，请刷新后重试')
+  }
+}
+
+async function rejectJoin(row: GalaxyJoinRequest) {
+  try {
+    await galaxyApi.rejectJoinRequest(row.id)
+    message.success('已拒绝入群申请')
+    await loadJoinRequestsAndMembers()
+  } catch {
+    message.error('操作失败，请刷新后重试')
+  }
+}
+
+onMounted(() => {
+  void loadGalaxies()
+  void loadApplications()
+})
 </script>
 
 <style scoped lang="scss">

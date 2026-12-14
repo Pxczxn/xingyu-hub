@@ -102,6 +102,9 @@ export type GalaxyInvite = {
   galaxySlug: string | null;
   galaxyName: string | null;
   inviteType: string;
+  token?: string | null;
+  maxUses?: number;
+  usedCount?: number;
   inviterUserId: string;
   inviterUsername: string | null;
   inviterDisplayName: string | null;
@@ -148,6 +151,122 @@ export type GalaxyCreationApplication = {
   createdGalaxyId: string | null;
   createdAt: string;
   resolvedAt: string | null;
+};
+
+export type CreateLinkInvitePayload = {
+  maxUses?: number;
+  expiresInHours?: number;
+  note?: string;
+};
+
+export type GalaxyLinkInvitePreview = {
+  inviteId: string;
+  galaxyId: string;
+  galaxySlug: string;
+  galaxyName: string;
+  galaxyDescription: string | null;
+  galaxyCoverUrl: string | null;
+  official: boolean;
+  memberCount: number;
+  inviterName: string;
+  note: string | null;
+  status: string;
+  token?: string | null;
+  maxUses: number;
+  usedCount: number;
+  expiresAt: string | null;
+  usable: boolean;
+  alreadyMember: boolean;
+};
+
+export type GalaxyWorkbenchSummary = {
+  galaxyId: string;
+  slug: string;
+  name: string;
+  coverUrl: string | null;
+  official: boolean;
+  status: string;
+  myRole: string;
+  openTodoCount: number;
+};
+
+export type GalaxyTodoItem = {
+  id: string;
+  galaxyId: string;
+  todoType: string;
+  priority: string;
+  sourceId: string;
+  title: string;
+  dueAt: string | null;
+  status: string;
+  createdAt: string;
+};
+
+export type GalaxyAnnouncement = {
+  id: string;
+  galaxyId: string;
+  authorId: string;
+  title: string;
+  body: string;
+  pinned: boolean;
+  visibility: string;
+  status: string;
+  createdAt: string;
+};
+
+export type GalaxyCollection = {
+  id: string;
+  galaxyId: string;
+  title: string;
+  description: string | null;
+  coverUrl: string | null;
+  visibility: string;
+  sortOrder: number;
+  createdAt: string;
+};
+
+export type GalaxyAuditLog = {
+  id: string;
+  galaxyId: string;
+  actorType: string;
+  actorId: string;
+  action: string;
+  targetType: string;
+  targetId: string;
+  beforeJson: string | null;
+  afterJson: string | null;
+  reason: string | null;
+  createdAt: string;
+};
+
+export type GalaxyMemberBan = {
+  id: string;
+  galaxyId: string;
+  userId: string;
+  operatorId: string;
+  reason: string;
+  expiresAt: string | null;
+  status: string;
+  createdAt: string;
+};
+
+export type GalaxyWorkbenchOverview = {
+  galaxyId: string;
+  slug: string;
+  name: string;
+  description: string | null;
+  coverUrl: string | null;
+  official: boolean;
+  status: string;
+  defaultLicense: string;
+  myRole: string;
+  capabilities: string[];
+  memberCount: number;
+  contentCount: number;
+  pendingJoinRequests: number;
+  pendingSubmissions: number;
+  todos: GalaxyTodoItem[];
+  announcements: GalaxyAnnouncement[];
 };
 
 export type CreateGalaxyApplicationPayload = {

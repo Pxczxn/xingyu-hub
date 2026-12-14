@@ -697,6 +697,31 @@ public class SeriesService {
                 .toList();
     }
 
+    /**
+     * 公开目录只列「已发布」的章节。
+     *
+     * 过去这里复用 {@code toChapterViews(chapters, false)}：没有正式版（search_document
+     * 里没有对应 ARTICLE）的章节，title 是 null，但条目仍然留在列表里。前端只能拿
+     * 「第 N 章」兜底，点进去又因为 reader 取不到 published_revision 直接 404 ——
+     * 目录上有一章、点开什么都没有的「幽灵章节」。
+     *
+     * 作者视角（{@link #toView}）继续保留全量，因为作者需要看见草稿章节。
+     */
+    private List<SeriesChapterView> toPublicChapterViews(List<SeriesChapter> chapters) {
+        if (chapters.isEmpty()) {
+            return List.of();
+        }
+        List<String> articleIds = chapters.stream().map(SeriesChapter::getArticleId).distinct().toList();
+        Map<String, SearchDocument> documents = new HashMap<>();
+        for (SearchDocument document : searchDocumentMapper.listByTypeAndIds("ARTICLE", articleIds)) {
+            documents.putIfAbsent(document.getObjectId(), document);
+        }
+        return chapters.stream()
+                .filter(chapter -> documents.containsKey(chapter.getArticleId()))
+                .map(chapter -> toChapterView(chapter, documents.get(chapter.getArticleId()), null))
+                .toList();
+    }
+
     private Map<String, WorkingDraft> loadDrafts(List<String> articleIds) {
         if (articleIds.isEmpty()) {
             return Map.of();
@@ -752,7 +777,7 @@ public class SeriesService {
                 .description(series.getDescription())
                 .category(series.getCategory())
                 .coverUrl(series.getCoverUrl())
-                .chapters(toChapterViews(chapters, false))
+                .chapters(toPublicChapterViews(chapters))
                 .author(toPublicIdentity(profile))
                 .hasSubscribed(hasSubscribed)
                 .build();

@@ -3,8 +3,11 @@ package top.pxczxn.xingyu.community.mapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import top.pxczxn.xingyu.community.entity.GalaxyContentSubmission;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
+import java.time.Instant;
 import java.util.List;
 
 @Mapper
@@ -51,4 +54,45 @@ public interface GalaxyContentSubmissionMapper extends BaseMapper<GalaxyContentS
             LIMIT #{limit}
             """)
     List<GalaxyContentSubmission> listByGalaxyAndStatus(String galaxyId, String status, int limit);
+
+    @Update("""
+            UPDATE galaxy_content_submission
+            SET status = 'APPROVED', resolved_by = #{resolvedBy}, resolved_at = #{resolvedAt}
+            WHERE id = #{id} AND status = 'PENDING'
+            """)
+    int approveIfPending(
+            @Param("id") String id,
+            @Param("resolvedBy") String resolvedBy,
+            @Param("resolvedAt") Instant resolvedAt);
+
+    @Update("""
+            UPDATE galaxy_content_submission
+            SET status = 'REJECTED',
+                reject_reason = #{rejectReason},
+                resolved_by = #{resolvedBy},
+                resolved_at = #{resolvedAt}
+            WHERE id = #{id} AND status = 'PENDING'
+            """)
+    int rejectIfPending(
+            @Param("id") String id,
+            @Param("rejectReason") String rejectReason,
+            @Param("resolvedBy") String resolvedBy,
+            @Param("resolvedAt") Instant resolvedAt);
+
+    @Update("""
+            UPDATE galaxy_content_submission
+            SET status = 'EXPIRED', resolved_at = #{now}
+            WHERE status = 'PENDING' AND expires_at IS NOT NULL AND expires_at < #{now}
+            """)
+    int expirePendingBefore(@Param("now") Instant now);
+
+    @Update("""
+            UPDATE galaxy_content_submission
+            SET status = 'WITHDRAWN', resolved_at = #{now}
+            WHERE id = #{id} AND submitter_id = #{submitterId} AND status = 'PENDING'
+            """)
+    int withdrawIfPending(
+            @Param("id") String id,
+            @Param("submitterId") String submitterId,
+            @Param("now") Instant now);
 }

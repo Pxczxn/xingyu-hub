@@ -229,3 +229,10 @@ xingyu-uniapp/unpackage/
 
 # 个人交接文档
 /docs/交接文档/
+
+# ---------- 运行期 / 评审临时产物（2026-12-14 上线前检查 G-01） ----------
+# Redis 持久化转储：本地运行产物，绝不入库（内部可能含会话数据）。
+/dump.rdb
+sql/dump.rdb
+# 设计评审用的截图资产（16 张 PNG，约 1MB）；如要长期保留请移到 docs/assets 并显式入库。
+xingyu-web/docs/review-assets/

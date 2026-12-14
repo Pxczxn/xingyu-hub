@@ -21,6 +21,7 @@ import type { ProfileDetail } from "@/api/users/users.types";
 import { PageState } from "@/components/shared/PageState";
 import { Button } from "@/components/ui/button";
 import { SeriesCover } from "@/components/visual/SeriesCover";
+import { GalaxyAffiliationCard } from "@/features/galaxies/components/GalaxyAffiliationCard";
 import { useAuth } from "@/features/auth/auth.store";
 import { cn } from "@/lib/cn";
 
@@ -307,7 +308,7 @@ export function PublicSeriesDetailPage() {
               </div>
 
               <div className="min-w-0 flex-1">
-                <h1 className="text-h1 leading-tight text-primary">{series.title}</h1>
+                <h1 className="text-h1 leading-tight text-primary break-words">{series.title}</h1>
 
                 <p className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-caption text-muted-foreground">
                   <Link
@@ -542,6 +543,8 @@ export function PublicSeriesDetailPage() {
               </p>
             ) : null}
           </section>
+
+          <GalaxyAffiliationCard objectType="SERIES" objectId={series.id} />
 
           {/* 单卡双区：TA 的其他系列 + 继续探索 */}
           <section className="overflow-hidden rounded-card border border-border/70 bg-card">

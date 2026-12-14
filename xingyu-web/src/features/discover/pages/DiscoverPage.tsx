@@ -36,7 +36,9 @@ const RANK_INITIAL_VISIBLE = 10;
 type BoardState = { items: ContentSummary[]; loading: boolean; error: boolean };
 const EMPTY_BOARD: BoardState = { items: [], loading: true, error: false };
 
-/* 榜单页的排序口径子集：精选是编辑池、兴趣是私人口味，都不是"榜"。 */
+/*
+ * 榜单页的排序口径子集：精选是编辑池、兴趣是私人口味，都不是"榜"。
+ */
 const RANK_SORT_OPTIONS = [
   ["hot", "最热"],
   ["latest", "最新"],
@@ -348,15 +350,16 @@ function DiscoverFeedSkeleton() {
 }
 
 /*
- * `title` / `description` 可覆写：榜单 Tab（/topics）2026-12-08 起整页复用这条
- * 发现流——用户拍板"直接沿用文章 Tab 的东西"，不再自创榜单结构。两个 Tab 的
- * 区别只剩口径：文章 Tab 强制 type=ARTICLE，榜单 Tab 是无 type 的混合流
- * （文章+动态+系列同场，类型徽章照常显示）。
+ * `title` / `description` 可覆写：榜单页（/rank）2026-12-08 起整页复用这条
+ * 发现流——用户拍板"直接沿用文章 Tab 的东西"，不再自创榜单结构。
  *
  * `variant="ranking"`（2026-12-08 P0 定稿）：榜单是独立的数据架构——三榜
  * （文章/动态/系列）各自发 type 请求、封顶 Top N、口径收敛为 最热|最新；
  * 混合流 effect 与无限滚动在榜单变体下不运行。文章/动态不再从混流 filter
  * （一条 limit 20 的混流让两组榜互相挤占配额）。话题筛选只传给文章榜。
+ *
+ * 2026-12-14：`variant="ranking"` 的落点是 /rank（TopicsPage），`/topics`
+ * 已还给话题目录页——本注释此前还把榜单写在 /topics 上，与路由相反。
  */
 export function DiscoverPage({
   title = "发现",
@@ -375,13 +378,24 @@ export function DiscoverPage({
   /*
    * 话题只归类文章：后端 `listDiscoverFiltered` 在带 topic 时硬编码
    * `object_type = 'ARTICLE'`（话题关联表只有 `article_topic`），所以
-   * `?topic=x&type=MOMENT` 永远返回空列表。把这种残留组合解释成「该话题内的全部文章」，
-   * 而不是把「数据模型不支持」显示成「暂无符合筛选条件的内容」。
+   * `?topic=x&type=MOMENT` 永远返回空列表。
+   *
+   * 2026-12-14 修正：这种情况过去是「静默改写」——type 被置空、URL 里的 type
+   * 还会被一个 effect 悄悄删掉，用户明明在「星册」Tab 选了话题，页面无声变成
+   * 「话题内的文章」，自己的选择被系统抹掉且没有任何解释。现在口径明确写成
+   * ARTICLE，并在列表上方给一条可读的说明与出口；URL 保持原样，分享出去的
+   * 链接不会把同一个无效组合再带给别人。
    */
   const topicOverridesType = Boolean(topic) && (parsedType === "MOMENT" || parsedType === "SERIES");
-  const type: DiscoverInput["type"] = topicOverridesType ? undefined : parsedType;
+  const type: DiscoverInput["type"] = topicOverridesType ? "ARTICLE" : parsedType;
   const rawSort = searchParams.get("sort");
   /* URL 里的 sort 只认已知值；未知值当最新（不把拼错的参数显示成另一种排序）。 */
+  /*
+   * 「兴趣」对游客是有身份门槛的一档（后端无 viewer 时回 AUTH_REQUIRED）。
+   * 2026-12-14 复查确认：这一档**保留**在排序条里，因为页面为它配了明确的
+   * 「登录后查看兴趣相关 / 去登录」空态——这是被读懂的权限，不是静默失败。
+   * （隐藏它反而让游客找不到这个功能，且会让 deep link 与 UI 不一致。）
+   */
   const sort: DiscoverSort =
     rawSort === "featured" || rawSort === "interest" || rawSort === "hot" ? rawSort : "latest";
   const discoverInput = useCallback(
@@ -538,20 +552,6 @@ export function DiscoverPage({
       active = false;
     };
   }, []);
-
-  // 清掉 URL 里残留的「话题 + 动态/系列」组合：页面已经按“话题内文章”加载，
-  // 地址栏再留着 type 会让分享出去的链接把同一个无效组合带给别人。
-  useEffect(() => {
-    if (!topicOverridesType) return;
-    setSearchParams(
-      (previous) => {
-        const next = new URLSearchParams(previous);
-        next.delete("type");
-        return next;
-      },
-      { replace: true },
-    );
-  }, [topicOverridesType, setSearchParams]);
 
   const changeFilter = (key: "topic", value: string) => {
     const current = topic;
@@ -755,6 +755,30 @@ export function DiscoverPage({
           aria-busy={loading || loadingMore}
         >
           <div className="min-w-0">
+          {/*
+           * 「话题 + 星册/动态」的唯一提示。这段组合在数据模型上不成立
+           * （话题表只关联文章），页面按「该话题内的文章」展示，但必须说出来
+           * ——过去它被静默改写，读者只会觉得自己选的东西丢了。
+           * 出口是清掉话题（保留原来的分类），而不是让人退回上一页。
+           */}
+          {topicOverridesType ? (
+            <div
+              role="status"
+              className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border border-border bg-surface-sunken/60 px-4 py-3 text-meta text-foreground-soft"
+            >
+              <span>
+                话题只归类文章：「{topics.find((item) => item.slug === topic)?.name ?? topic}
+                」里没有{parsedType === "SERIES" ? "星册" : "此刻"}，下面展示的是该话题下的文章。
+              </span>
+              <button
+                type="button"
+                onClick={() => changeFilter("topic", "")}
+                className="focus-ring rounded-sm font-medium text-accent-strong hover:underline"
+              >
+                清除话题，看全部{parsedType === "SERIES" ? "星册" : "此刻"}
+              </button>
+            </div>
+          ) : null}
           {variant === "feed" &&
           !topic &&
           sort !== "hot" &&

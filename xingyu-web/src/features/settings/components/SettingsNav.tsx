@@ -17,14 +17,17 @@ import { cn } from "@/lib/cn";
  * Only pages that genuinely exist are listed. Deliberately absent (and NOT shown
  * as disabled/"coming soon" entries — an entry that leads nowhere is worse than
  * no entry):
- *   - 修改密码      backend has NO self-service set-password endpoint. Only
- *                  `/me/password/force-change`, which is the forced-change path
- *                  shown when `mustChangePassword` is set, and the
- *                  `password-recovery` / `password-reset` mail flow. Neither is a
- *                  "change my password from settings" endpoint.
  *   - 通知设置      backend has no notification-preferences endpoint.
  *   - 安全事件      backend WRITES `auth_security_event` rows but exposes no
  *                  endpoint to READ them back.
+ *
+ * ⚠️ CORRECTED 2026-12-14: this comment used to claim that 修改密码 has "NO
+ * self-service set-password endpoint". That was wrong — `POST /me/password/change`
+ * exists (CommunityMeController), and the 密码 item below has been calling it
+ * all along. A stale comment inside the file that renders the nav is the worst
+ * place to keep a wrong fact: the next person reads it and removes a working
+ * page. The claim was true at some earlier point (only `force-change` and the
+ * mail reset flow existed), which is how it survived.
  *
  * ⚠️ CORRECTED in Phase 3H: this comment previously claimed that 修改邮箱 is
  * gated behind "an email verification link (human gate)" and that 数据导出 has

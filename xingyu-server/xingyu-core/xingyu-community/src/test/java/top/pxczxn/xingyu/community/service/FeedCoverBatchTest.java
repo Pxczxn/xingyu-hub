@@ -35,7 +35,7 @@ class FeedCoverBatchTest {
     private final GalaxyMapper galaxies = mock(GalaxyMapper.class);
     private final GalaxyContentMapper galaxyContents = mock(GalaxyContentMapper.class);
     private final GalaxyService galaxy = new GalaxyService(
-            galaxies, null, null, galaxyContents, null, null, null, null, documents, covers, enrichment);
+            galaxies, null, null, galaxyContents, null, null, null, null, null, null, null, null, documents, covers, enrichment, null);
 
     @Test
     void searchHomeAndGalaxyUseOneCoverBatch() {

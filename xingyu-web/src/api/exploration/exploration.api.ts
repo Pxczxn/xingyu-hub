@@ -24,7 +24,7 @@
  * Consequence for the UI: this page is NOT routed for guests (RequireAuth), so
  * in practice the header is always sent. If a session expires mid-view, the
  * user sees "登录状态已过期" — which is the RIGHT thing to show. We do not paper
- * over the 500 with a fake message. See LEGACY-DELTA §三·补16.
+ * over the 500 with a fake message.
  */
 import { apiRequest } from "@/api/client";
 import type { ExploreDomain, UserExplore } from "./exploration.types";

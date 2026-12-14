@@ -8,8 +8,12 @@ import top.pxczxn.xingyu.community.dto.GalaxyJoinRequestView;
 import top.pxczxn.xingyu.community.dto.GalaxyMemberView;
 import top.pxczxn.xingyu.community.dto.GalaxyView;
 import top.pxczxn.xingyu.community.context.CommunityAuthContext;
+import top.pxczxn.xingyu.community.galaxy.service.GalaxyMembershipService;
 import top.pxczxn.xingyu.community.service.GalaxyService;
+import org.springframework.web.bind.annotation.RequestHeader;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import top.pxczxn.xingyu.community.dto.CreateLinkInviteRequest;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -30,6 +34,7 @@ import java.util.Map;
 public class CommunityGalaxyController {
 
     private final GalaxyService galaxyService;
+    private final GalaxyMembershipService galaxyMembershipService;
 
     @GetMapping
     public List<GalaxyView> list() {
@@ -202,13 +207,16 @@ public class CommunityGalaxyController {
         return ResponseEntity.noContent().build();
     }
 
-    /** 成员治理：转让星主（仅星主）。 */
+    /** 成员治理：转让星主（仅星主，强制 X-Recent-Auth）。 */
     @PostMapping("/{slug}/transfer-owner")
     public ResponseEntity<Void> transferOwner(
             @PathVariable String slug,
+            @RequestHeader(value = "X-Recent-Auth", required = false) String recentAuthId,
             @RequestBody(required = false) Map<String, String> body) {
-        galaxyService.transferOwner(
+        galaxyMembershipService.transferOwnerWithReauth(
                 CommunityAuthContext.requireUser(),
+                CommunityAuthContext.requireSession(),
+                recentAuthId,
                 slug,
                 body == null ? null : body.get("userId"));
         return ResponseEntity.noContent().build();
@@ -242,6 +250,19 @@ public class CommunityGalaxyController {
                 slug,
                 body == null ? null : body.get("username"),
                 body == null ? null : body.get("note"));
+    }
+
+    /** 主动邀请：生成站外邀请链接（LINK）。 */
+    @PostMapping("/{slug}/invites/link")
+    public GalaxyInviteView createLinkInvite(
+            @PathVariable String slug,
+            @Valid @RequestBody(required = false) CreateLinkInviteRequest body) {
+        return galaxyService.createLinkInvite(
+                CommunityAuthContext.requireUser(),
+                slug,
+                body == null ? null : body.maxUses(),
+                body == null ? null : body.expiresInHours(),
+                body == null ? null : body.note());
     }
 
     /** 主动邀请：撤销待处理邀请。 */

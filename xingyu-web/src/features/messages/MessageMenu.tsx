@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Bookmark, ChevronLeft, Mail, PenLine, Search } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
-import { setMessagePanelFocus, subscribeMessagePanel } from "./message-panel-focus";
+import { setMessagePanelFocus } from "./message-panel-focus";
 import { conversationLabel, type ChatMessage, type Conversation } from "@/api/messages/messages.types";
 import { HeaderMenu } from "@/components/shared/HeaderMenu";
 import { useChatSocket } from "@/features/chat/chat-socket.context";
@@ -17,7 +17,12 @@ import { ConversationThreadPage } from "./pages/ConversationThreadPage";
  * One column, three steps: the list, a new conversation, then the thread.
  * Sending, attachments and recall stay in ConversationThreadPage. Search lives
  * in this card too. Saved messages stay on their own route.
- * `/messages`, `/messages/:id` and `/messages/search` only open this card.
+ *
+ * 2026-12-14: `/messages`, `/messages/:conversationId` and `/messages/search`
+ * are REAL pages again (MailboxPage / SearchMessagesPage). This card used to be
+ * reached by a route component that handed its target here and navigated away,
+ * which left the address bar disagreeing with the screen. The card is now only
+ * the quick look from the header; the footer links to the full mailbox.
  */
 
 type PanelView = "list" | "compose" | "thread" | "search";
@@ -44,27 +49,6 @@ export function MessageMenu() {
 
   const onThreadReady = useCallback((conversation: Conversation) => {
     setActive(conversation);
-  }, []);
-
-  useEffect(() => {
-    return subscribeMessagePanel((target) => {
-      setOpen(true);
-      setLocator(target.locator);
-      if (target.view === "search") {
-        setSearchQuery(target.query ?? "");
-        setActive(null);
-        setView("search");
-        return;
-      }
-      if (!target.conversationId) {
-        setActive(null);
-        setView("list");
-        return;
-      }
-      const known = conversationsRef.current?.find((item) => item.id === target.conversationId);
-      setActive(known ?? stubConversation(target.conversationId));
-      setView("thread");
-    });
   }, []);
 
   useEffect(() => {
@@ -157,6 +141,14 @@ export function MessageMenu() {
             >
               <Bookmark className="h-3.5 w-3.5" aria-hidden />
               收藏
+            </Link>
+            {/* 完整私信箱的入口：卡片是"看一眼"，页面才是能刷新/收藏的地方。 */}
+            <Link
+              to="/messages"
+              onClick={() => setOpen(false)}
+              className="focus-ring ml-auto rounded-sm text-meta text-muted-foreground hover:text-foreground hover:underline"
+            >
+              全部私信
             </Link>
           </div>
         ) : null

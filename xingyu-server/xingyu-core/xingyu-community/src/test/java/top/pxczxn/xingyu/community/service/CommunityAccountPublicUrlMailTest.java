@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.test.util.ReflectionTestUtils;
 import top.pxczxn.xingyu.community.entity.CommunityUser;
 import top.pxczxn.xingyu.community.mapper.AuthSecurityEventMapper;
@@ -49,6 +50,16 @@ class CommunityAccountPublicUrlMailTest {
         EmailService emailService = mock(EmailService.class);
         AuthSecurityEventMapper securityEventMapper = mock(AuthSecurityEventMapper.class);
 
+        /*
+         * 找回密码现在会同时在 Redis 里写「6 位验证码」与「尝试次数」两个 key
+         * （服务端 15 分钟 TTL）。这里必须给出可用的 opsForValue，否则 NPE 会
+         * 在发信前打断流程——测试原本只关心链接域名，不代表可以跳过这一步。
+         */
+        StringRedisTemplate redis = mock(StringRedisTemplate.class);
+        @SuppressWarnings("unchecked")
+        ValueOperations<String, String> values = mock(ValueOperations.class);
+        when(redis.opsForValue()).thenReturn(values);
+
         CommunityUser user = new CommunityUser();
         user.setId("user-1");
         user.setEmail("reader@example.com");
@@ -72,13 +83,14 @@ class CommunityAccountPublicUrlMailTest {
                 configHelper,
                 mock(CaptchaService.class),
                 mock(SmsServiceFactory.class),
-                mock(StringRedisTemplate.class),
+                redis,
                 new ObjectMapper(),
                 mock(top.pxczxn.xingyu.community.identity.CommunityIdentityService.class));
 
         service.requestPasswordRecovery("reader@example.com");
         ArgumentCaptor<String> resetLink = ArgumentCaptor.forClass(String.class);
-        verify(emailService).sendPasswordResetLink(eq("reader@example.com"), resetLink.capture());
+        /* 重置邮件现在是三参（收件人 / 链接 / 6 位验证码）。 */
+        verify(emailService).sendPasswordResetLink(eq("reader@example.com"), resetLink.capture(), anyString());
         assertThat(resetLink.getValue())
                 .startsWith("https://pxczxn.top/reset-password?token=")
                 .doesNotContain("localhost")

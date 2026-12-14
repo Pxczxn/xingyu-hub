@@ -518,6 +518,7 @@ function InvitesPanel({ slug }: { slug: string }) {
   const [note, setNote] = useState("");
   const [sending, setSending] = useState(false);
   const [invites, setInvites] = useState<GalaxyInvite[]>([]);
+  const [inviteSubmitting, setInviteSubmitting] = useState(false);
   const [loadingInvites, setLoadingInvites] = useState(true);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -714,11 +715,37 @@ function InvitesPanel({ slug }: { slug: string }) {
         ) : null}
       </div>
 
-      <div className="rounded-card border border-dashed border-border/70 bg-card/60 p-4">
-        <p className="text-sm font-medium text-primary">站外邀请链接（即将支持）</p>
-        <p className="mt-1 text-meta text-muted-foreground">
-          后续将支持生成带有效期与使用次数上限的站外邀请链接，方便分享到外部社群。
-        </p>
+      <div className="rounded-card border border-border/70 bg-card p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-medium text-primary">站外邀请链接</p>
+            <p className="mt-0.5 text-meta text-muted-foreground">
+              生成带有效期与使用次数上限的分享链接，星友登录后可直接加入星系。
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={inviteSubmitting}
+            onClick={() => {
+              setInviteSubmitting(true);
+              void galaxiesApi
+                .createLinkInvite(slug, { maxUses: 10, expiresInHours: 168 })
+                .then((created) => {
+                  setInvites((current) => [created, ...current]);
+                  if (created.token && typeof navigator !== "undefined" && navigator.clipboard) {
+                    const url = `${window.location.origin}/galaxy-invites/${created.token}`;
+                    void navigator.clipboard.writeText(url).catch(() => {});
+                  }
+                })
+                .catch(() => {})
+                .finally(() => setInviteSubmitting(false));
+            }}
+          >
+            {inviteSubmitting ? "生成中…" : "生成邀请链接"}
+          </Button>
+        </div>
       </div>
 
       <div className="space-y-2">
@@ -730,8 +757,10 @@ function InvitesPanel({ slug }: { slug: string }) {
         ) : (
           <ul className="divide-y divide-border rounded-card border border-border/70 bg-card">
             {invites.map((item) => {
-              const targetName =
-                item.inviteeDisplayName || item.inviteeUsername || "星友";
+              const isLink = item.inviteType === "LINK";
+              const targetName = isLink
+                ? "站外邀请链接"
+                : item.inviteeDisplayName || item.inviteeUsername || "星友";
               return (
                 <li
                   key={item.id}
@@ -743,6 +772,11 @@ function InvitesPanel({ slug }: { slug: string }) {
                       <span className="rounded-full bg-surface-sunken px-2 py-0.5 text-caption text-muted-foreground">
                         {statusLabel[item.status] ?? item.status}
                       </span>
+                      {isLink ? (
+                        <span className="text-caption tabular-nums text-muted-foreground">
+                          已用 {item.usedCount ?? 0} / {item.maxUses ?? 1} 次
+                        </span>
+                      ) : null}
                       {formatRelativeTime(item.createdAt) ? (
                         <span className="text-caption tabular-nums text-muted-foreground">
                           {formatRelativeTime(item.createdAt)}
@@ -753,17 +787,34 @@ function InvitesPanel({ slug }: { slug: string }) {
                       <p className="mt-1 text-meta text-muted-foreground">{item.note}</p>
                     ) : null}
                   </div>
-                  {item.status === "PENDING" ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={revokingId === item.id}
-                      onClick={() => void handleRevoke(item.id)}
-                    >
-                      撤销
-                    </Button>
-                  ) : null}
+                  <div className="flex items-center gap-2">
+                    {isLink && item.token && item.status === "PENDING" ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          if (typeof navigator !== "undefined" && navigator.clipboard && item.token) {
+                            const url = `${window.location.origin}/galaxy-invites/${item.token}`;
+                            void navigator.clipboard.writeText(url).catch(() => {});
+                          }
+                        }}
+                      >
+                        复制链接
+                      </Button>
+                    ) : null}
+                    {item.status === "PENDING" ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={revokingId === item.id}
+                        onClick={() => void handleRevoke(item.id)}
+                      >
+                        撤销
+                      </Button>
+                    ) : null}
+                  </div>
                 </li>
               );
             })}

@@ -132,7 +132,8 @@ class CommunityAccountMailLogRedactionTest {
     @Test
     void passwordResetFailureLogsDoNotContainRawTokenOrLink() {
         doThrow(new RuntimeException("reset failed token=" + RAW_TOKEN_MARKER))
-                .when(emailService).sendPasswordResetLink(anyString(), anyString());
+                /* 三参版本才是服务实际调用的那个（收件人 / 链接 / 验证码），两参桩不会命中。 */
+                .when(emailService).sendPasswordResetLink(anyString(), anyString(), anyString());
 
         service.requestPasswordRecovery(RECIPIENT);
 

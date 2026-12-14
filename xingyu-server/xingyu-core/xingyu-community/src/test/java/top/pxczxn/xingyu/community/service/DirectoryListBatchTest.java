@@ -30,7 +30,7 @@ class DirectoryListBatchTest {
     private final GalaxyMapper galaxies = mock(GalaxyMapper.class);
     private final GalaxyMemberMapper members = mock(GalaxyMemberMapper.class);
     private final GalaxyService galaxyService = new GalaxyService(
-            galaxies, null, members, null, null, null, null, null, null, null, null);
+            galaxies, null, members, null, null, null, null, null, null, null, null, null, null, null, null, null);
 
     @Test
     void joinRequestsAndGalaxiesLoadOnce() {

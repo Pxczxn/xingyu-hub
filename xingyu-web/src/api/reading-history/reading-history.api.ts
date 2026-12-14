@@ -8,8 +8,8 @@
  *
  * A DIFFERENT path, `GET /api/v1/me/history`, does NOT exist — it 500s (no
  * handler, no matching guard). The two strings look alike but are not the same
- * route, and an earlier doc revision (`LEGACY-DELTA` §三·补3) wrongly concluded
- * from the 500 that "reading history is absent from the backend". It is not.
+ * route, and an earlier doc revision wrongly concluded from the 500 that
+ * "reading history is absent from the backend". It is not.
  * Legacy's own `getHistory()` calls THIS path (`community-api.ts:940`).
  *
  * Contract (read from `CommunityMeController:201` + `ReadingService.readingHistory`):

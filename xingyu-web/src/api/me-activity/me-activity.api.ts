@@ -21,7 +21,7 @@ import { MY_ACTIVITY_LIMIT } from "./me-activity.types";
  * ⚠️ Do not "restore" a `/me/history` client under the impression it is the
  * reading-history endpoint. `GET /me/history` is a DIFFERENT, non-existent
  * route: it 500s (no handler, no matching guard). The two names are similar;
- * the routes are not the same. See LEGACY-DELTA §三·补3 §1b.
+ * the routes are not the same.
  */
 export const myLikesApi = {
   list: (limit: number = MY_ACTIVITY_LIMIT): Promise<MyLikeView[]> =>

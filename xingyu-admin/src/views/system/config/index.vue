@@ -1775,7 +1775,9 @@ function applyEmailTemplateDefaults() {
     if (typeof text !== 'string') continue
     let next = text
     for (const [from, to] of rewrites) {
-      if (next.includes(from)) next = next.replaceAll(from, to)
+      // `String.prototype.replaceAll` 需要 ES2021 lib；本项目 tsconfig 目标是更低版本，
+      // 用 split/join 等价替换，避免依赖编译目标。
+      if (next.includes(from)) next = next.split(from).join(to)
     }
     configs.emailTemplate[key] = next
   }

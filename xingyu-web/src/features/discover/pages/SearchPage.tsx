@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { discoverApi } from "@/api/discover/discover.api";
 import type { SearchSort } from "@/api/discover/discover.types";
+import { topicsApi } from "@/api/topics/topics.api";
+import type { TopicSummary } from "@/api/topics/topics.types";
 import type { ContentSummary } from "@/api/common.types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -77,6 +79,37 @@ export function SearchPage() {
   /* Bumping the key replays the search effect — the retry mechanism for the
      error branch below. The effect keeps its per-run `active` guard. */
   const [reloadKey, setReloadKey] = useState(0);
+
+  /*
+   * 空查询不该是一间空房间（2026-12-14）。
+   *
+   * `/search` 未带 q 时原来只渲染一个通用空态，从头部搜索框点进来（或从
+   * 收藏夹打开 /search）就是一句话都没有的一屏，没有任何可走的方向。
+   * 这里给一扇门：热门话题（按内容量取前 8）。只在没有关键词时取，因此不会
+   * 给每次搜索多挂一个请求；接口失败就退回原来的空态，不新增错误面。
+   */
+  const [hotTopics, setHotTopics] = useState<TopicSummary[]>([]);
+
+  useEffect(() => {
+    if (query) return;
+    let active = true;
+    topicsApi
+      .getTopics()
+      .then((data) => {
+        if (!active) return;
+        setHotTopics(
+          [...data]
+            .sort((a, b) => (b.contentCount ?? 0) - (a.contentCount ?? 0))
+            .slice(0, 8),
+        );
+      })
+      .catch(() => {
+        if (active) setHotTopics([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [query]);
 
   useEffect(() => {
     setDraft(query);
@@ -189,7 +222,44 @@ export function SearchPage() {
       </div>
 
       {/* empty query */}
-      {!query ? <PageState kind="empty" /> : null}
+      {!query ? (
+        hotTopics.length > 0 ? (
+          <section
+            aria-labelledby="search-hot-topics"
+            className="rounded-card border border-border/70 bg-card p-5"
+          >
+            <h2 id="search-hot-topics" className="text-card font-semibold text-primary">
+              热门话题
+            </h2>
+            <p className="mt-1 text-meta text-muted-foreground">
+              还没想好搜什么？从一个话题进去看看，或者直接在上面的搜索框里输入关键词。
+            </p>
+            <ul className="mt-3 flex list-none flex-wrap gap-2 p-0">
+              {hotTopics.map((topic) => (
+                <li key={topic.slug}>
+                  <Link
+                    to={`/topics/${encodeURIComponent(topic.slug)}`}
+                    className="focus-ring inline-flex items-center gap-1 rounded-full border border-border px-3 py-1 text-caption text-foreground-soft transition-colors hover:border-border-strong hover:text-foreground"
+                  >
+                    {topic.name}
+                    {typeof topic.contentCount === "number" ? (
+                      <span className="tabular-nums text-foreground-subtle">
+                        {topic.contentCount}
+                      </span>
+                    ) : null}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : (
+          <PageState
+            kind="empty"
+            title="输入关键词开始搜索"
+            description="可以搜文章、星册、此刻和星友。也可以从首页的话题或榜单逛起。"
+          />
+        )
+      ) : null}
 
       {query && loading ? <PageState kind="loading" /> : null}
       {query && !loading && error ? (

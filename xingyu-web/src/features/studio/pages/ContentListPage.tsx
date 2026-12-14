@@ -9,6 +9,7 @@ import { MY_MOMENTS_LIMIT, type MomentView } from "@/api/moments/moments.types";
 import { TableFrame } from "@/components/layout";
 import { PageState } from "@/components/shared/PageState";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { SubmitToGalaxyModal } from "@/features/galaxies/components/SubmitToGalaxyModal";
 import { StudioContentSubTabs } from "@/features/studio/components/StudioSubTabs";
 import { cn } from "@/lib/cn";
 import { formatRelativeTime } from "@/lib/relative-time";
@@ -106,6 +107,7 @@ export function ContentListPage() {
   const [trash, setTrash] = useState<TrashItem[]>([]);
   const [trashPhase, setTrashPhase] = useState<LoadPhase>("loading");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [galaxyTarget, setGalaxyTarget] = useState<{ id: string; title: string } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [restoring, setRestoring] = useState(false);
   const [query, setQuery] = useState("");
@@ -474,6 +476,20 @@ export function ContentListPage() {
                         >
                           版本历史
                         </Link>
+                        {article.status?.toUpperCase() === "PUBLISHED" ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setGalaxyTarget({
+                                id: article.id,
+                                title: article.title || "未命名文章",
+                              })
+                            }
+                            className="focus-ring rounded-sm text-meta text-muted-foreground hover:text-accent-strong hover:underline"
+                          >
+                            推荐到星系
+                          </button>
+                        ) : null}
                         {canTrash(article) ? (
                           <button
                             type="button"
@@ -493,6 +509,15 @@ export function ContentListPage() {
           )}
         </section>
       )}
+      <SubmitToGalaxyModal
+        open={Boolean(galaxyTarget)}
+        onOpenChange={(open) => {
+          if (!open) setGalaxyTarget(null);
+        }}
+        objectType="ARTICLE"
+        objectId={galaxyTarget?.id ?? ""}
+        objectTitle={galaxyTarget?.title}
+      />
     </div>
   );
 }

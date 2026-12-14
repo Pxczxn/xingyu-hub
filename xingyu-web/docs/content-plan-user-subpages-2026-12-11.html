@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>用户子页面 · 内容规划（社区化）</title>
+<style>
+  :root{--ink:#14161a;--ink-2:#3b4048;--ink-3:#6b7280;--line:#e6e7e9;--line-2:#f1f2f3;
+    --paper:#fff;--wash:#f7f8f9;--accent:#1f6feb;--accent-wash:#eaf1fe;
+    --social:#7c3aed;--social-wash:#f3eefe;--create:#0f7b52;--create-wash:#ecfdf5;
+    --tool:#b45309;--tool-wash:#fff7ed;--radius:10px;
+    --font:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  *{box-sizing:border-box} html{scroll-behavior:smooth}
+  body{margin:0;background:var(--wash);color:var(--ink);font-family:var(--font);font-size:14.5px;line-height:1.7;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+  header{background:var(--ink);color:#fff;padding:52px 0 40px;margin-bottom:36px}
+  .kicker{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#8aa4c8;margin:0 0 12px}
+  h1{font-size:32px;line-height:1.3;font-weight:650;margin:0 0 12px;letter-spacing:-.01em}
+  header p{color:#c7cdd6;max-width:74ch;margin:0;font-size:14px}
+  .legend{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
+  .lg{font-size:12px;padding:5px 11px;border-radius:100px;border:1px solid #3a4150;color:#c3cad5}
+  .lg.s{border-color:#7c3aed;color:#cbb6f7}.lg.c{border-color:#0f7b52;color:#9ae0c4}.lg.t{border-color:#b45309;color:#f7cf9e}
+  section{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:28px 30px;margin-bottom:20px}
+  h2{font-size:20px;font-weight:650;margin:0 0 4px;letter-spacing:-.005em;display:flex;align-items:center;gap:10px}
+  .sub{color:var(--ink-3);font-size:13px;margin:0 0 20px}
+  .page{border:1px solid var(--line);border-radius:8px;padding:18px 20px;margin:16px 0}
+  .page.social{border-left:3px solid var(--social)}.page.create{border-left:3px solid var(--create)}.page.tool{border-left:3px solid var(--tool)}
+  .page h3{margin:0 0 2px;font-size:15px;font-weight:650;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .page .route{font-family:var(--mono);font-size:11px;color:var(--ink-3);font-weight:400}
+  .badge{font-size:10.5px;padding:2px 8px;border-radius:100px;font-weight:600}
+  .badge.s{background:var(--social-wash);color:var(--social)}.badge.c{background:var(--create-wash);color:var(--create)}.badge.t{background:var(--tool-wash);color:var(--tool)}
+  .row{display:grid;grid-template-columns:96px 1fr;gap:6px 14px;margin-top:12px;font-size:13.5px}
+  .row .k{color:var(--ink-3);font-size:12.5px;padding-top:2px}
+  .row .v{color:var(--ink-2)}
+  .row .v strong{color:var(--ink);font-weight:600}
+  .add{background:var(--accent-wash);border-radius:6px;padding:9px 12px;margin-top:10px;font-size:13px;color:var(--ink-2)}
+  .add b{color:var(--accent)}
+  .wire{margin-top:12px;background:var(--wash);border:1px solid var(--line-2);border-radius:6px;padding:12px 14px;
+    font-family:var(--mono);font-size:11.5px;line-height:1.65;color:var(--ink-2);white-space:pre;overflow-x:auto}
+  .principle{border-left:3px solid var(--accent);background:var(--accent-wash);padding:16px 20px;border-radius:0 var(--radius) var(--radius) 0;margin:20px 0}
+  table{width:100%;border-collapse:collapse;font-size:13px;margin-top:14px}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:11.5px;color:var(--ink-3);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+  code{font-family:var(--mono);font-size:12px;background:var(--wash);padding:1px 5px;border-radius:4px}
+  .footer{text-align:center;color:var(--ink-3);font-size:12px;padding:28px 0 56px}
+  @media(max-width:640px){h1{font-size:25px}section{padding:20px 16px}.row{grid-template-columns:1fr;gap:2px}.row .k{padding-top:6px}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <p class="kicker">Content plan · community-shaped</p>
+  <h1>用户子页面 · 内容规划</h1>
+  <p>范围：用户菜单四组共 16 个子页面。目标不是修饰界面，而是回答每一页「放什么内容、按什么顺序放、如何让它成为社区的一部分而不是一份账户记录」。证据来自 2026-12-11 登录态真实渲染的 DOM 与截图。</p>
+  <div class="legend">
+    <span class="lg s">关系型 · 内容围绕人</span>
+    <span class="lg c">创作型 · 内容围绕作品</span>
+    <span class="lg t">工具型 · 内容围绕任务</span>
+  </div>
+</div></header>
+
+<div class="wrap">
+
+<section>
+  <h2>规划原则</h2>
+  <div class="principle">
+    这 16 页现在共同的毛病：<strong>只呈现「我的记录」，不呈现「关系」</strong>。社区感来自三样东西——内容有作者、有回应、有去处。每一页都应至少补上其中一样：让条目带着人（谁写的）、带着回应（谁喜欢/评论）、带着去处（点进去能到哪）。
+  </div>
+  <table>
+    <thead><tr><th>类型</th><th>内容主轴</th><th>页面</th><th>规划方向</th></tr></thead>
+    <tbody>
+      <tr><td>关系型</td><td>人 + 互动</td><td>粉丝、关注、喜欢、评论、成长、徽章、星系、活动</td><td>把统计数字换成"谁、发生了什么、什么时候"，加入作者与回应</td></tr>
+      <tr><td>创作型</td><td>作品 + 状态</td><td>我的内容、此刻、收藏夹、书架</td><td>从表格行换成内容卡，展示摘要与数据，草稿可就地续写</td></tr>
+      <tr><td>工具型</td><td>任务 + 结果</td><td>举报、申诉、指南、设置</td><td>保持清晰克制，但补上主行动入口和状态说明</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2><span class="badge s">关系</span>社交与成长组</h2>
+  <p class="sub">这八页最有潜力变成社区——因为数据本身是关系，只是现在被写成了统计。</p>
+
+  <div class="page social">
+    <h3>我的粉丝 <span class="route">/me/followers</span></h3>
+    <div class="row"><div class="k">现在</div><div class="v">"共 0 位"+ 关注/粉丝两个 Tab + 空态文案。有数据时预计是用户行列表。</div></div>
+    <div class="row"><div class="k">缺什么</div><div class="v">粉丝页本来是<strong>社区关系最强的一页</strong>，现在却没有"为什么关注你"的语境；列表项若只有头像昵称，跟通讯录没区别。</div></div>
+    <div class="add"><b>规划：</b>列表项加「关注时间 + 你的一件作品被他喜欢/评论」的关注缘由；顶部数据条之外加一行"最近新增关注"；空态给「去发表作品」按钮。</div>
+    <div class="wire">共 12 位 · 本月 +3
+[头像] 林间   关注你 12 天前 · 喜欢过你的《慢信与旧车站》   [回看]
+[头像] xiaoyu 关注你 3 天前  · 你们都在「星语写作季」       [回看]
+────────────────────────────
+空态：还没有粉丝 → [发布第一件作品]</div>
+  </div>
+
+  <div class="page social">
+    <h3>我的关注 <span class="route">/me/following</span></h3>
+    <div class="row"><div class="k">现在</div><div class="v">与粉丝页同构复用（正确做法），"共 0 位"+ 空态。</div></div>
+    <div class="add"><b>规划：</b>列表项展示对方<strong>最近一条公开内容摘要</strong>，让这一页变成"我关的人最近在做什么"——这是社区的入口，不是联系人清单。加"按最近更新排序"。</div>
+  </div>
+
+  <div class="page social">
+    <h3>我的喜欢 <span class="route">/me/likes</span></h3>
+    <div class="row"><div class="k">现在</div><div class="v">真实截图：一条内容卡（此刻 · 摘要 · 时间）+ 侧栏"点赞概览/最近点赞"。内容有，但<strong>没人</strong>——看不到是谁写的。</div></div>
+    <div class="add"><b>规划：</b>列表项加作者头像与名字（可点进主页）；把"取消点赞后移除"的说明移入 Tooltip 而非长期占正文；侧栏"涉及类型 1"这种统计价值低，换成"你最近关注的话题"。</div>
+    <div class="wire">[此刻] 收音机里有人在念信…         1 天前
+       @林间 · 3 人喜欢 · 2 条评论        [查看]
+────────────────────────────
+侧栏：最近互动的人 / 你常喜欢的话题</div>
+  </div>
+
+  <div class="page social">
+    <h3>我的评论 <span class="route">/me/comments</span></h3>
+    <div class="row"><div class="k">现在</div><div class="v">真实 DOM：三条评论，"那很久了 / 谢谢，看到了 / 优秀"，评论于某内容、类型（此刻/文章）、时间。信息其实很全。</div></div>
+    <div class="add"><b>规划：</b>补上内容的<strong>作者</strong>和评论的<strong>互动状态</strong>（收到回复就标出来）；把"优秀"这类短评论保留为原文但给出上下文预览；空态按钮改成"去参与讨论"→ 推荐一篇可评论的内容，而非只有 /discover 链接。</div>
+  </div>
+
+  <div class="page social">
+    <h3>成长记录 <span class="route">/me/growth</span></h3>
+    <div class="row"><div class="k">现在</div><div class="v">信息最全：创作数据 6 项、徽章进度、最近阅读、最近评论、侧栏概览。但排列成"报表"，读起来像年度总结而非社区身份。</div></div>
+    <div class="add"><b>规划：</b>重新分两块——「你留下的」(作品/评论/喜欢/阅读) 和「社区给你的」(粉丝/徽章/被喜欢)。把"最近阅读""最近评论"从侧栏提到主列并带内容卡，让成长页有"回头看自己轨迹"的故事感；分段错误态是资产，保留。</div>
+  </div>
+
+  <div class="page social">
+    <h3>徽章成就 <span class="route">/me/badges</span></h3>
+    <div class="row"><div class="k">现在</div><div class="v">3 列网格、点亮/未点亮、解锁条件说明、进度 3/5。视觉最完整，保留。</div></div>
+    <div class="add"><b>规划：</b>内容层面补两样：每枚徽章加"何时获得"或"还差多少"；未点亮徽章给可点击的<strong>达成路径</strong>（"拥有 5 篇以上文章 → 去创作"），把静态陈列变成行动引导。</div>
+  </div>
+
+  <div class="page social">
+    <h3>我的星系 <span class="route">/me/galaxies</span></h3>
+    <div class="row"><div class="k">现在</div><div class="v">截图：1 张星系卡（名字/官方标/7 位成员/查看星系），顶部三个数字。像一个订阅列表，<strong>完全看不出这是社区圈子</strong>。</div></div>
+    <div class="add"><b>规划：</b>卡片里加入星系<strong>最近动态</strong>（新帖标题、活跃成员头像）和"你在其中的身份"；把"浏览全部星系"做成有内容预览的推荐位，而不只是一个文字链接。星系是天然的社区单元，这一页最该像社区。</div>
+  </div>
+
+  <div class="page social">
+    <h3>我的活动 <span class="route">/me/events</span></h3>
+    <div class="row"><div class="k">现在</div><div class="v">投稿 Tab（待审核/已通过/未通过）、投稿概览、推荐活动、审核说明。内容结构完整。</div></div>
+    <div class="add"><b>规划：</b>投稿卡片加活动封面与主视觉，让"参加过的活动"有记忆点；"推荐活动"改成带图卡 + 报名截止；把审核状态做成带时间的进度条而非静态标签。</div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="badge c">创作</span>内容与收藏组</h2>
+
+  <div class="page create">
+    <h3>我的内容 <span class="route">/studio/content</span></h3>
+    <div class="row"><div class="k">现在</div><div class="v">表格：标题 / 状态 / 更新时间 / 操作（编辑·版本历史·移入回收站），顶部四档统计。典型后台表格。</div></div>
+    <div class="add"><b>规划：</b>保留表格效率，但每行加<strong>数据列</strong>（阅读、喜欢、评论）——作者需要知道作品在社区里的表现；草稿行加"继续写"主按钮；危险操作收进更多菜单。让这一页从"文件管理"变成"作品运营"。</div>
+  </div>
+
+  <div class="page create">
+    <h3>我的此刻 <span class="route">/me/moments</span></h3>
+    <div class="row"><div class="k">现在</div><div class="v">空态 + 概览（已发布/获得喜欢/粉丝/已发布文章）+ 创作足迹说明。空态文案已经很好。</div></div>
+    <div class="add"><b>规划：</b>有数据时按社区动态流排版（内容 + 图 + 喜欢/评论数），而不是列表行；"获得喜欢"要能点进去看是谁喜欢；空态按钮就地给"发布此刻"。</div>
+  </div>
+
+  <div class="page create">
+    <h3>收藏夹 <span class="route">/me/collections</span></h3>
+    <div class="row"><div class="k">现在</div><div class="v">按可见范围分组（所有人可查看·0 项 / 仅自己可见·1 项），新建走弹窗。信息清楚。</div></div>
+    <div class="add"><b>规划：</b>收藏夹卡片加<strong>封面拼贴</strong>（收藏内容的缩略图）和"最近收藏"；公开收藏夹显示访客数/被收藏数，让"整理收藏"变成"公开展示品味"的社区行为。</div>
+  </div>
+
+  <div class="page create">
+    <h3>我的书架 <span class="route">/me/bookshelf</span></h3>
+    <div class="row"><div class="k">现在</div><div class="v">星册卡片（XINGYU SERIES 眉标 / 标题 / 描述 / 更新时间）+ 侧栏在架数与最近更新。有内容感。</div></div>
+    <div class="add"><b>规划：</b>卡片加"读到第几章"或"上次读的内容"，把书架变成<strong>阅读进度的社区化呈现</strong>；侧栏"最近更新"已好，保留。</div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="badge t">工具</span>治理与指南组</h2>
+
+  <div class="page tool">
+    <h3>我的举报 / 我的申诉 <span class="route">/reports · /appeals</span></h3>
+    <div class="row"><div class="k">现在</div><div class="v">Tab + 记录列表，空态给"查看社区规则"链接，但创建路由真实存在却不给入口。</div></div>
+    <div class="add"><b>规划：</b>空态加主按钮「新建举报 / 新建申诉」；有数据时把状态做成<strong>时间轴</strong>（已提交 → 处理中 → 已裁定），让"跟进处理进展"这句描述真的成立。</div>
+  </div>
+
+  <div class="page tool">
+    <h3>星语指南 <span class="route">/guide</span></h3>
+    <div class="row"><div class="k">现在</div><div class="v">静态三段：初识星语 / 创作与星系 / 社区公约。侧栏是标题而非目录。</div></div>
+    <div class="add"><b>规划：</b>侧栏改成可跳转目录；每段末尾加"下一步"行动（去创作 / 加入星系 / 阅读完整公约），让指南成为社区的新手引导路径。</div>
+  </div>
+
+  <div class="page tool">
+    <h3>设置 <span class="route">/settings</span></h3>
+    <div class="row"><div class="k">现在</div><div class="v">资料 / 邮箱 / 密码 / 隐私 / 屏蔽 / API Token / 数据导出 / 停用账号，含阅读偏好实时预览。结构完整，保留。</div></div>
+    <div class="add"><b>规划：</b>唯一建议——"主页预览"里加一个"查看公开主页 → /u/{username}"的链接，把设置页和社区身份页连起来，别让用户在这里迷路。</div>
+  </div>
+</section>
+
+<section>
+  <h2>落地优先级</h2>
+  <table>
+    <thead><tr><th>序</th><th>页面</th><th>内容动作</th><th>收益</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>喜欢 / 评论 / 粉丝 / 关注</td><td>列表项补作者、互动缘由、内容摘要</td><td>四页同时从"记录"变"关系"，社区感提升最直接</td></tr>
+      <tr><td>2</td><td>星系 / 我的内容</td><td>星系加动态、内容加互动数据</td><td>激活两个核心社区单元</td></tr>
+      <tr><td>3</td><td>成长 / 徽章</td><td>按"你留下的 / 社区给你的"重组，徽章给达成路径</td><td>把报表变成身份故事</td></tr>
+      <tr><td>4</td><td>举报 / 申诉 / 指南</td><td>补主按钮与状态时间轴、目录</td><td>工具页补全入口，成本最低</td></tr>
+    </tbody>
+  </table>
+  <p class="sub" style="margin-top:18px">说明：本规划是内容层方案，与视觉评审（字号/边框/空态组件）和 IA 重组（菜单分组）是三个独立层次，可分别推进。落地前建议先与品牌语言规范 v1.1 对齐命名用词。</p>
+</section>
+
+<div class="footer">星语社区 · 用户子页面内容规划 · 2026-12-11</div>
+</div>
+</body>
+</html>

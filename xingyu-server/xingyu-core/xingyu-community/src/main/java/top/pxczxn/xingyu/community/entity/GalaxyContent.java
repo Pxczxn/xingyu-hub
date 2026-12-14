@@ -15,5 +15,6 @@ public class GalaxyContent {
     private String objectType;
     private String objectId;
     private Boolean pinned;
+    private String sourceType;
     private Instant createdAt;
 }

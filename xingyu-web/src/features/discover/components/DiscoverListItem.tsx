@@ -1,11 +1,20 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { Link } from "react-router-dom";
 import { Bookmark, Heart, MessageSquare } from "lucide-react";
 import type { ContentSummary } from "@/api/common.types";
+import { contentHref } from "@/components/shared/ContentCard";
 import { cn } from "@/lib/cn";
 import { formatDateTime, formatRelativeTime } from "@/lib/relative-time";
 
 /*
- * 发现列表的一行。整行可点，打开阅读层；没有单独的「阅读全文」按钮。
+ * 发现列表的一行。整行可点：普通左键在发现页就地打开阅读层，其余点击交回浏览器。
+ *
+ * 2026-12-14：这一行此前是 `<div role="button">`。可点、可聚焦、键盘可用，但
+ * **不是链接**：⌘/Ctrl 点击开不了新标签，右键没有「复制链接」，中键也无效——
+ * 读者想"留着待会儿看"时，唯一的路是先进抽屉再点一次「查看详情」。
+ * 现在外层是真正的 `<Link>`：普通左键 preventDefault 后仍走就地阅读（本页的
+ * 产品选择），带修饰键的点击 / 中键 / 右键菜单完全不拦。读屏也会念「链接」，
+ * 而不是「按钮」——它本来就把人带到一篇内容去。
  */
 
 interface DiscoverListItemProps {
@@ -92,15 +101,19 @@ export function DiscoverListItem({
     item.objectType === "SERIES" ? "星册" : item.objectType === "MOMENT" ? "此刻" : "文章";
 
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={onToggleExpand}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          onToggleExpand();
-        }
+    <Link
+      to={contentHref(item)}
+      /*
+       * 只有「干净的左键」被改写成就地展开。修饰键点击、非主键点击、
+       * 以及已被前序处理器 preventDefault 的点击一律不动，浏览器按链接的
+       * 默认行为处理（新标签 / 新窗口 / 复制链接）。
+       */
+      onClick={(event: ReactMouseEvent<HTMLAnchorElement>) => {
+        if (event.defaultPrevented) return;
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        if (event.button !== 0) return;
+        event.preventDefault();
+        onToggleExpand();
       }}
       className={cn(
         "discover-row group -mx-3 flex cursor-pointer items-start gap-6 rounded-card px-3 py-5 text-left transition-colors hover:bg-surface-sunken/60 focus-ring",
@@ -108,7 +121,7 @@ export function DiscoverListItem({
       )}
     >
       <div className="min-w-0 flex-1">
-        <h3 className="text-h3 text-primary">{item.title}</h3>
+        <h3 className="text-h3 text-primary break-words">{item.title}</h3>
         {item.summary ? (
           <p className="discover-summary mt-2 line-clamp-2 text-meta leading-6 text-muted-foreground">
             {item.summary}
@@ -209,6 +222,6 @@ export function DiscoverListItem({
           />
         </div>
       ) : null}
-    </div>
+    </Link>
   );
 }

@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router-dom";
-import { BarChart3, Gauge, Library, Settings2, type LucideIcon } from "lucide-react";
+import { BarChart3, Gauge, Library, Settings2, Users, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
 
 type NavItem = {
@@ -38,6 +38,17 @@ const STUDIO_NAV: ReadonlyArray<NavItem> = [
     isActive: (pathname) =>
       pathname.startsWith("/studio/categories") ||
       pathname.startsWith("/studio/collaboration"),
+  },
+  /*
+   * 2026-12-14：`/studio/collaboration` 此前在全站没有任何站内入口——路由、
+   * 页面、写入接口（POST /collaboration/invites）都在，只能靠手输 URL 打开。
+   * 协作邀请是创作区的常规动作，给它一个导航项，而不是继续当孤岛。
+   */
+  {
+    label: "协作邀请",
+    to: "/studio/collaboration",
+    icon: Users,
+    isActive: (pathname) => pathname.startsWith("/studio/collaboration"),
   },
 ];
 

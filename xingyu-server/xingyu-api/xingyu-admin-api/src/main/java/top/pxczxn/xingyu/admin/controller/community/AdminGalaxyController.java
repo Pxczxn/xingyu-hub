@@ -7,8 +7,11 @@ import top.pxczxn.xingyu.community.dto.GalaxyCreationApplicationView;
 import top.pxczxn.xingyu.community.dto.GalaxyMemberView;
 import top.pxczxn.xingyu.community.dto.GalaxyJoinRequestView;
 import top.pxczxn.xingyu.community.dto.GalaxyView;
+import top.pxczxn.xingyu.community.dto.RejectReasonRequest;
+import top.pxczxn.xingyu.community.galaxy.service.GalaxyDirectoryService;
 import top.pxczxn.xingyu.community.service.GalaxyService;
 import cn.dev33.satoken.stp.StpUtil;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,6 +32,7 @@ import java.util.Map;
 public class AdminGalaxyController {
 
     private final GalaxyService galaxyService;
+    private final GalaxyDirectoryService galaxyDirectoryService;
 
     @GetMapping
     public Result<List<GalaxyView>> list() {
@@ -115,10 +119,10 @@ public class AdminGalaxyController {
     @PostMapping("/content-submissions/{submissionId}/reject")
     public Result<Void> rejectContentSubmission(
             @PathVariable String submissionId,
-            @RequestBody(required = false) Map<String, Object> body) {
+            @Valid @RequestBody RejectReasonRequest body) {
         galaxyService.rejectContentSubmissionForAdmin(
                 submissionId,
-                body == null ? null : String.valueOf(body.get("reason")),
+                body.reason(),
                 String.valueOf(StpUtil.getLoginId()));
         return Result.ok();
     }
@@ -142,11 +146,42 @@ public class AdminGalaxyController {
     @PostMapping("/applications/{applicationId}/reject")
     public Result<Void> rejectCreationApplication(
             @PathVariable String applicationId,
-            @RequestBody(required = false) Map<String, Object> body) {
+            @Valid @RequestBody RejectReasonRequest body) {
         galaxyService.rejectCreationApplicationForAdmin(
                 applicationId,
-                body == null ? null : String.valueOf(body.get("reason")),
+                body.reason(),
                 String.valueOf(StpUtil.getLoginId()));
+        return Result.ok();
+    }
+
+    @PostMapping("/{galaxyId}/freeze")
+    public Result<Void> freeze(
+            @PathVariable String galaxyId,
+            @Valid @RequestBody RejectReasonRequest body) {
+        galaxyDirectoryService.freezeGalaxyForAdmin(galaxyId, String.valueOf(StpUtil.getLoginId()), body.reason());
+        return Result.ok();
+    }
+
+    @PostMapping("/{galaxyId}/unfreeze")
+    public Result<Void> unfreeze(
+            @PathVariable String galaxyId,
+            @RequestBody(required = false) Map<String, String> body) {
+        galaxyDirectoryService.unfreezeGalaxyForAdmin(
+                galaxyId,
+                String.valueOf(StpUtil.getLoginId()),
+                body == null ? null : body.get("reason"));
+        return Result.ok();
+    }
+
+    @PatchMapping("/{galaxyId}/slug")
+    public Result<Void> updateSlug(
+            @PathVariable String galaxyId,
+            @RequestBody Map<String, String> body) {
+        galaxyDirectoryService.updateSlugForAdmin(
+                galaxyId,
+                body == null ? null : body.get("slug"),
+                String.valueOf(StpUtil.getLoginId()),
+                body == null ? null : body.get("reason"));
         return Result.ok();
     }
 }

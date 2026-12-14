@@ -12,6 +12,7 @@ import top.pxczxn.xingyu.community.dto.GalaxyCreationApplicationView;
 import top.pxczxn.xingyu.community.dto.GalaxyCreationEligibilityView;
 import top.pxczxn.xingyu.community.dto.GalaxyInviteCandidateView;
 import top.pxczxn.xingyu.community.dto.GalaxyInviteView;
+import top.pxczxn.xingyu.community.dto.GalaxyLinkInvitePreviewView;
 import top.pxczxn.xingyu.community.dto.GalaxyJoinRequestView;
 import top.pxczxn.xingyu.community.dto.GalaxyView;
 import top.pxczxn.xingyu.community.entity.Article;
@@ -45,6 +46,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -60,6 +62,7 @@ public class GalaxyService {
     private final GalaxyContentMapper contentMapper;
     private final GalaxyContentSubmissionMapper submissionMapper;
     private final GalaxyInviteMapper inviteMapper;
+    private final GalaxyInviteStateHelper inviteStateHelper;
     private final GalaxyCreationApplicationMapper applicationMapper;
     private final ArticleMapper articleMapper;
     private final SeriesMapper seriesMapper;
@@ -184,12 +187,12 @@ public class GalaxyService {
         if (galaxy == null) {
             throw new ContractException(ErrorCode.NOT_FOUND);
         }
+        if (joinRequestMapper.transitionStatusIfPending(request.getId(), "APPROVED") == 0) {
+            throw new ContractException(ErrorCode.CONFLICT, "该申请已处理，请刷新后重试");
+        }
         CommunityUser applicant = new CommunityUser();
         applicant.setId(request.getUserId());
         joinDirect(applicant, galaxy);
-        request.setStatus("APPROVED");
-        request.setResolvedAt(Instant.now());
-        joinRequestMapper.updateById(request);
     }
 
     @Transactional
@@ -198,9 +201,9 @@ public class GalaxyService {
         if (request == null || !"PENDING".equals(request.getStatus())) {
             throw new ContractException(ErrorCode.NOT_FOUND);
         }
-        request.setStatus("REJECTED");
-        request.setResolvedAt(Instant.now());
-        joinRequestMapper.updateById(request);
+        if (joinRequestMapper.transitionStatusIfPending(request.getId(), "REJECTED") == 0) {
+            throw new ContractException(ErrorCode.CONFLICT, "该申请已处理，请刷新后重试");
+        }
     }
 
     public List<GalaxyJoinRequestView> listPendingJoinRequestsForAdmin(String galaxyId, int limit) {
@@ -230,12 +233,12 @@ public class GalaxyService {
         if (request == null || !galaxy.getId().equals(request.getGalaxyId()) || !"PENDING".equals(request.getStatus())) {
             throw new ContractException(ErrorCode.NOT_FOUND);
         }
+        if (joinRequestMapper.transitionStatusIfPending(request.getId(), "APPROVED") == 0) {
+            throw new ContractException(ErrorCode.CONFLICT, "该申请已处理，请刷新后重试");
+        }
         CommunityUser applicant = new CommunityUser();
         applicant.setId(request.getUserId());
         joinDirect(applicant, galaxy);
-        request.setStatus("APPROVED");
-        request.setResolvedAt(Instant.now());
-        joinRequestMapper.updateById(request);
         notificationService.notifyGalaxyEvent(
                 request.getUserId(),
                 user.getId(),
@@ -251,9 +254,9 @@ public class GalaxyService {
         if (request == null || !galaxy.getId().equals(request.getGalaxyId()) || !"PENDING".equals(request.getStatus())) {
             throw new ContractException(ErrorCode.NOT_FOUND);
         }
-        request.setStatus("REJECTED");
-        request.setResolvedAt(Instant.now());
-        joinRequestMapper.updateById(request);
+        if (joinRequestMapper.transitionStatusIfPending(request.getId(), "REJECTED") == 0) {
+            throw new ContractException(ErrorCode.CONFLICT, "该申请已处理，请刷新后重试");
+        }
         String trimmed = trimToNull(reason);
         String body = trimmed == null
                 ? "你申请加入星系「" + galaxy.getName() + "」未通过审核"
@@ -568,10 +571,9 @@ public class GalaxyService {
             content.setCreatedAt(Instant.now());
             contentMapper.insert(content);
         }
-        submission.setStatus("APPROVED");
-        submission.setResolvedBy(operatorId);
-        submission.setResolvedAt(Instant.now());
-        submissionMapper.updateById(submission);
+        if (submissionMapper.approveIfPending(submission.getId(), operatorId, Instant.now()) == 0) {
+            throw new ContractException(ErrorCode.CONFLICT, "该推荐已处理，请刷新后重试");
+        }
     }
 
     /** 审核拒绝：必须给理由（作者要能从状态里知道为什么被拒），不改动 galaxy_content。 */
@@ -585,11 +587,9 @@ public class GalaxyService {
         if (trimmed.length() > 200) {
             throw new ContractException(ErrorCode.VALIDATION_FAILED, "拒绝理由不能超过 200 字");
         }
-        submission.setStatus("REJECTED");
-        submission.setRejectReason(trimmed);
-        submission.setResolvedBy(operatorId);
-        submission.setResolvedAt(Instant.now());
-        submissionMapper.updateById(submission);
+        if (submissionMapper.rejectIfPending(submission.getId(), trimmed, operatorId, Instant.now()) == 0) {
+            throw new ContractException(ErrorCode.CONFLICT, "该推荐已处理，请刷新后重试");
+        }
     }
 
     public List<GalaxyContentSubmissionView> listPendingContentSubmissionsForManager(
@@ -833,9 +833,128 @@ public class GalaxyService {
         if (!"PENDING".equals(invite.getStatus())) {
             throw new ContractException(ErrorCode.CONFLICT, "该邀请已处理，无法撤销");
         }
-        invite.setStatus("REVOKED");
-        invite.setResolvedAt(Instant.now());
-        inviteMapper.updateById(invite);
+        if (inviteMapper.transitionStatusIfPending(invite.getId(), "REVOKED", Instant.now()) == 0) {
+            throw new ContractException(ErrorCode.CONFLICT, "该邀请已处理，无法撤销");
+        }
+    }
+
+    /** 主动邀请：生成站外邀请链接（LINK）。 */
+    @Transactional
+    public GalaxyInviteView createLinkInvite(
+            CommunityUser user,
+            String slug,
+            Integer maxUses,
+            Integer expiresInHours,
+            String note) {
+        Galaxy galaxy = requireGalaxy(slug);
+        requireManager(galaxy, user);
+        int effectiveMaxUses = maxUses == null ? 10 : Math.max(1, Math.min(maxUses, 200));
+        int effectiveHours = expiresInHours == null ? 168 : Math.max(1, Math.min(expiresInHours, 720));
+        Instant now = Instant.now();
+
+        GalaxyInvite invite = new GalaxyInvite();
+        invite.setId(TokenSupport.newId());
+        invite.setGalaxyId(galaxy.getId());
+        invite.setInviterId(user.getId());
+        invite.setInviteType("LINK");
+        invite.setToken(TokenSupport.newVerificationToken());
+        invite.setNote(trimToNull(note));
+        invite.setMaxUses(effectiveMaxUses);
+        invite.setUsedCount(0);
+        invite.setStatus("PENDING");
+        invite.setExpiresAt(now.plus(effectiveHours, ChronoUnit.HOURS));
+        invite.setCreatedAt(now);
+        inviteMapper.insert(invite);
+
+        return toInviteViews(List.of(invite), Map.of(galaxy.getId(), galaxy)).get(0);
+    }
+
+    /** 公开预览站外邀请链接（游客可用）。 */
+    public GalaxyLinkInvitePreviewView previewLinkInvite(CommunityUser viewer, String token) {
+        String trimmed = trimToNull(token);
+        if (trimmed == null) {
+            throw new ContractException(ErrorCode.NOT_FOUND, "邀请链接不存在");
+        }
+        GalaxyInvite invite = inviteMapper.findLinkByToken(trimmed);
+        if (invite == null) {
+            throw new ContractException(ErrorCode.NOT_FOUND, "邀请链接不存在");
+        }
+        Galaxy galaxy = galaxyMapper.selectById(invite.getGalaxyId());
+        if (galaxy == null) {
+            throw new ContractException(ErrorCode.NOT_FOUND, "星系不存在");
+        }
+        Instant now = Instant.now();
+        String effectiveStatus = invite.getStatus();
+        if ("PENDING".equals(effectiveStatus)
+                && invite.getExpiresAt() != null
+                && invite.getExpiresAt().isBefore(now)) {
+            inviteStateHelper.markExpired(invite.getId(), now);
+            effectiveStatus = "EXPIRED";
+        }
+        int maxUses = invite.getMaxUses() == null ? 1 : invite.getMaxUses();
+        int usedCount = invite.getUsedCount() == null ? 0 : invite.getUsedCount();
+        boolean usable = "PENDING".equals(effectiveStatus) && usedCount < maxUses;
+        boolean alreadyMember = viewer != null
+                && memberMapper.findByGalaxyAndUser(galaxy.getId(), viewer.getId()) != null;
+        long memberCount = memberMapper.countByGalaxyId(galaxy.getId());
+        CommunityProfile inviterProfile = profileMapper.findByUserId(invite.getInviterId());
+        String inviterName = inviterProfile == null
+                ? "星系管理员"
+                : (trimToNull(inviterProfile.getDisplayName()) != null
+                        ? trimToNull(inviterProfile.getDisplayName())
+                        : (trimToNull(inviterProfile.getUsername()) != null
+                                ? trimToNull(inviterProfile.getUsername())
+                                : "星系管理员"));
+
+        return GalaxyLinkInvitePreviewView.builder()
+                .inviteId(invite.getId())
+                .galaxyId(galaxy.getId())
+                .galaxySlug(galaxy.getSlug())
+                .galaxyName(galaxy.getName())
+                .galaxyDescription(galaxy.getDescription())
+                .galaxyCoverUrl(galaxy.getCoverUrl())
+                .official(Boolean.TRUE.equals(galaxy.getOfficial()))
+                .memberCount(memberCount)
+                .inviterName(inviterName)
+                .note(invite.getNote())
+                .status(effectiveStatus)
+                .maxUses(maxUses)
+                .usedCount(usedCount)
+                .expiresAt(invite.getExpiresAt())
+                .usable(usable)
+                .alreadyMember(alreadyMember)
+                .build();
+    }
+
+    /** 兑换站外邀请链接并加入星系。 */
+    @Transactional
+    public GalaxyView acceptLinkInvite(CommunityUser user, String token) {
+        String trimmed = trimToNull(token);
+        if (trimmed == null) {
+            throw new ContractException(ErrorCode.NOT_FOUND, "邀请链接不存在");
+        }
+        GalaxyInvite invite = inviteMapper.findLinkByToken(trimmed);
+        if (invite == null) {
+            throw new ContractException(ErrorCode.NOT_FOUND, "邀请链接不存在");
+        }
+        Galaxy galaxy = galaxyMapper.selectById(invite.getGalaxyId());
+        if (galaxy == null) {
+            throw new ContractException(ErrorCode.NOT_FOUND, "星系不存在");
+        }
+        if (memberMapper.findByGalaxyAndUser(galaxy.getId(), user.getId()) != null) {
+            return joinDirect(user, galaxy);
+        }
+        Instant now = Instant.now();
+        if ("PENDING".equals(invite.getStatus())
+                && invite.getExpiresAt() != null
+                && invite.getExpiresAt().isBefore(now)) {
+            inviteStateHelper.markExpired(invite.getId(), now);
+            throw new ContractException(ErrorCode.CONFLICT, "该邀请链接已过期");
+        }
+        if (inviteMapper.consumeLinkUseIfAvailable(invite.getId(), now) == 0) {
+            throw new ContractException(ErrorCode.CONFLICT, "邀请链接已失效或已达使用上限");
+        }
+        return joinDirect(user, galaxy);
     }
 
     public List<GalaxyInviteView> listMyPendingInvites(CommunityUser user, int limit) {
@@ -861,22 +980,19 @@ public class GalaxyService {
         if (!"PENDING".equals(invite.getStatus())) {
             throw new ContractException(ErrorCode.CONFLICT, "该邀请已失效");
         }
-        if (invite.getExpiresAt() != null && invite.getExpiresAt().isBefore(Instant.now())) {
-            invite.setStatus("EXPIRED");
-            invite.setResolvedAt(Instant.now());
-            inviteMapper.updateById(invite);
+        Instant now = Instant.now();
+        if (invite.getExpiresAt() != null && invite.getExpiresAt().isBefore(now)) {
+            inviteStateHelper.markExpired(invite.getId(), now);
             throw new ContractException(ErrorCode.CONFLICT, "该邀请已过期");
         }
         Galaxy galaxy = galaxyMapper.selectById(invite.getGalaxyId());
         if (galaxy == null) {
             throw new ContractException(ErrorCode.NOT_FOUND);
         }
-        GalaxyView view = joinDirect(user, galaxy);
-        invite.setUsedCount((invite.getUsedCount() == null ? 0 : invite.getUsedCount()) + 1);
-        invite.setStatus("ACCEPTED");
-        invite.setResolvedAt(Instant.now());
-        inviteMapper.updateById(invite);
-        return view;
+        if (inviteMapper.acceptDirectIfPending(invite.getId(), now) == 0) {
+            throw new ContractException(ErrorCode.CONFLICT, "邀请状态已变更，请刷新后重试");
+        }
+        return joinDirect(user, galaxy);
     }
 
     @Transactional
@@ -888,9 +1004,9 @@ public class GalaxyService {
         if (!"PENDING".equals(invite.getStatus())) {
             throw new ContractException(ErrorCode.CONFLICT, "该邀请已失效");
         }
-        invite.setStatus("DECLINED");
-        invite.setResolvedAt(Instant.now());
-        inviteMapper.updateById(invite);
+        if (inviteMapper.transitionStatusIfPending(invite.getId(), "DECLINED", Instant.now()) == 0) {
+            throw new ContractException(ErrorCode.CONFLICT, "邀请状态已变更，请刷新后重试");
+        }
     }
 
     // ------------------------------------------------------------------
@@ -985,8 +1101,12 @@ public class GalaxyService {
         if (galaxyMapper.findBySlug(app.getSlug()) != null) {
             throw new ContractException(ErrorCode.CONFLICT, "星系别名已被占用");
         }
+        String newGalaxyId = TokenSupport.newId();
+        if (applicationMapper.approveIfPending(app.getId(), newGalaxyId, operatorId, Instant.now()) == 0) {
+            throw new ContractException(ErrorCode.CONFLICT, "该申请已处理，请刷新后重试");
+        }
         Galaxy galaxy = new Galaxy();
-        galaxy.setId(TokenSupport.newId());
+        galaxy.setId(newGalaxyId);
         galaxy.setSeedKey(app.getSlug());
         galaxy.setSlug(app.getSlug());
         galaxy.setName(app.getName());
@@ -1003,12 +1123,6 @@ public class GalaxyService {
         owner.setRole("OWNER");
         owner.setJoinedAt(Instant.now());
         memberMapper.insert(owner);
-
-        app.setStatus("APPROVED");
-        app.setCreatedGalaxyId(galaxy.getId());
-        app.setResolvedBy(operatorId);
-        app.setResolvedAt(Instant.now());
-        applicationMapper.updateById(app);
 
         notificationService.notifyGalaxyEvent(
                 app.getApplicantId(),
@@ -1028,11 +1142,9 @@ public class GalaxyService {
         if (trimmed.length() > 200) {
             throw new FieldContractException("reason", "拒绝理由不能超过 200 字");
         }
-        app.setStatus("REJECTED");
-        app.setRejectReason(trimmed);
-        app.setResolvedBy(operatorId);
-        app.setResolvedAt(Instant.now());
-        applicationMapper.updateById(app);
+        if (applicationMapper.rejectIfPending(app.getId(), trimmed, operatorId, Instant.now()) == 0) {
+            throw new ContractException(ErrorCode.CONFLICT, "该申请已处理，请刷新后重试");
+        }
 
         notificationService.notifyGalaxyEvent(
                 app.getApplicantId(),
@@ -1069,6 +1181,9 @@ public class GalaxyService {
                     .galaxySlug(g == null ? null : g.getSlug())
                     .galaxyName(g == null ? null : g.getName())
                     .inviteType(row.getInviteType())
+                    .token("LINK".equals(row.getInviteType()) ? row.getToken() : null)
+                    .maxUses(row.getMaxUses())
+                    .usedCount(row.getUsedCount())
                     .inviterUserId(row.getInviterId())
                     .inviterUsername(inviter == null ? null : inviter.getUsername())
                     .inviterDisplayName(inviter == null ? null : inviter.getDisplayName())

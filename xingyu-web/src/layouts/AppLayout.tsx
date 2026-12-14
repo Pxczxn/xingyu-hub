@@ -69,13 +69,16 @@ import { cn } from "@/lib/cn";
  */
 
 /*
- * 一级导航只有三条：首页 / 发现 / 星系。
+ * 一级导航共四条：首页 / 此刻 / 发现 / 星系。
+ *
  * 2026-12-08：发现的第一落点从裸 /discover（无高亮 Tab 的混合流，与文章 Tab
- * 高度重复）改为 /topics 榜单页——内容门户的第一屏应该是榜。P1 二次收敛：
- * 榜单正式路径是 /rank，/topics 还给话题目录页，「发现」随之指向 /rank。
- * 话题、系列、创作者从发现页的分类进入，仍保留各自路由。
+ * 高度重复）改为榜单页——内容门户的第一屏应该是榜。P1 二次收敛：榜单正式路径
+ * 是 /rank，/topics 还给话题目录页，「发现」随之指向 /rank（本文件此前注释已
+ * 这么写、代码却仍指向 /discover?type=ARTICLE，2026-12-14 对齐为 /rank）。
+ * 文章、星册、创作者、活动从发现页的分类 Tab 进入，仍保留各自路由。
  * 动态留在 /moments，指南在页脚和账户菜单。
- * 「发现」高亮覆盖它统领的列表：/discover、/rank、/topics、/series、/creators。
+ * 「发现」高亮覆盖它统领的列表：/discover、/rank、/series、/creators、/events
+ * 以及话题目录 /topics。
  */
 const NAV_ITEMS: {
   label: string;
@@ -92,7 +95,7 @@ const NAV_ITEMS: {
   },
   {
     label: "发现",
-    to: "/discover?type=ARTICLE",
+    to: "/rank",
     icon: Compass,
     active: (pathname) =>
       pathname === "/discover" ||
@@ -133,6 +136,12 @@ function SearchForm({
   onSubmitted?: () => void;
 }) {
   const navigate = useNavigate();
+  /*
+   * 头部搜索是 40px，移动抽屉里是 44px（触摸目标）。高度留在 `heightClass`
+   * 里按需给，而不是两处都写 —— 同时挂 `h-10 h-11` 只是让样式表顺序决定
+   * 谁赢，读代码的人看不出最终是哪一个。
+   */
+  const heightClass = inputClassName?.includes("h-") ? undefined : "h-10";
 
   return (
     <form
@@ -157,7 +166,8 @@ function SearchForm({
         aria-label="搜索"
         className={cn(
           "w-full",
-          "h-10 rounded-lg border border-input bg-surface-sunken/80 pl-9 pr-3 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus-visible:border-accent-line focus-visible:bg-card focus-visible:ring-2 focus-visible:ring-ring",
+          heightClass,
+          "rounded-lg border border-input bg-surface-sunken/80 pl-9 pr-3 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus-visible:border-accent-line focus-visible:bg-card focus-visible:ring-2 focus-visible:ring-ring",
           inputClassName,
         )}
       />
@@ -534,8 +544,10 @@ export function AppLayout() {
                * lives one level deeper so it survives that rule; two X's in
                * the same corner would just stack.
                *
-               * Search sits above the destinations. Focus still lands on the first
-               * nav link, so opening the menu does not raise the on-screen keyboard.
+               * Search sits above the destinations (the drawer carries its own
+               * search field, h-11 for a touch target). Focus still lands on the
+               * first nav link, so opening the menu does not raise the on-screen
+               * keyboard.
                */}
               <SheetContent
                 ref={navContentRef}
@@ -560,7 +572,22 @@ export function AppLayout() {
                     <X className="h-5 w-5" aria-hidden />
                   </button>
 
-                  <nav aria-label="移动端导航" className="mt-12 space-y-2">
+                  {/*
+                   * 移动端搜索（2026-12-14 补回）。头部搜索框是
+                   * `hidden md:block`，768px 以下本来一个搜索入口都没有；
+                   * 而这段注释上一行长期写着「Search sits above the
+                   * destinations」——描述的是一版已被删掉的实现，抽屉里其实
+                   * 只有导航和创作。
+                   *
+                   * 放在导航之前：抽屉是导航面板，但搜索是"我要找某样东西"
+                   * 的第一反应，排在四条目的地前面不会被埋没；焦点仍落在
+                   * 第一个导航链接上，所以打开抽屉不会弹起软键盘。
+                   */}
+                  <div className="mt-4">
+                    <SearchForm inputClassName="h-11" onSubmitted={() => setNavOpen(false)} />
+                  </div>
+
+                  <nav aria-label="移动端导航" className="mt-5 space-y-2">
                     {NAV_ITEMS.map((item) => {
                       const Icon = item.icon;
                       const active = item.active(location.pathname);

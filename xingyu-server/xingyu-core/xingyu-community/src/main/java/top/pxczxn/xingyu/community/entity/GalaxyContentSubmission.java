@@ -27,6 +27,8 @@ public class GalaxyContentSubmission {
     private String status;
     private String rejectReason;
     private String resolvedBy;
+    private Instant expiresAt;
+    private String closedReason;
     private Instant createdAt;
     private Instant resolvedAt;
 }

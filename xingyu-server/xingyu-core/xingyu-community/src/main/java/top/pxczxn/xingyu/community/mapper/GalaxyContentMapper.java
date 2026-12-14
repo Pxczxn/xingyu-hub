@@ -3,6 +3,7 @@ package top.pxczxn.xingyu.community.mapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import top.pxczxn.xingyu.community.entity.GalaxyContent;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 import java.util.List;
@@ -45,4 +46,11 @@ public interface GalaxyContentMapper extends BaseMapper<GalaxyContent> {
             WHERE gc.galaxy_id = #{galaxyId} AND sd.removed_at IS NULL
             """)
     long countByGalaxyId(String galaxyId);
+
+    @Select("""
+            SELECT gc.* FROM galaxy_content gc
+            WHERE gc.object_type = #{objectType} AND gc.object_id = #{objectId}
+            ORDER BY gc.created_at DESC
+            """)
+    List<GalaxyContent> listByObject(@Param("objectType") String objectType, @Param("objectId") String objectId);
 }

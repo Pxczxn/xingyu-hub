@@ -43,4 +43,8 @@ public class GalaxyView {
     String myRole;
     /** 当前登录用户是否有待审入群申请；仅详情端点且已登录时填充，其余为 null。 */
     Boolean pendingJoinRequest;
+    /** V075: ACTIVE / PAUSED / FROZEN / DISSOLVED */
+    String status;
+    /** V075: 默认版权协议模板 */
+    String defaultLicense;
 }

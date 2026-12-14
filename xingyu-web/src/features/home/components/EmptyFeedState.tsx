@@ -45,7 +45,7 @@ const CONTENT: Record<
   },
   "following-guest": {
     icon: Users,
-    title: "登录后可见关注动态",
+    title: "登录后可见关注的人",
     description: "关注感兴趣的创作者，第一时间获取他们的最新内容。",
     actions: [
       { label: "登录", to: "/login", variant: "primary" },
@@ -54,8 +54,8 @@ const CONTENT: Record<
   },
   "following-empty": {
     icon: Users,
-    title: "还没有关注动态",
-    description: "关注创作者后，他们的最新内容会出现在这里。",
+    title: "关注的人还没有发布此刻",
+    description: "关注创作者后，他们的此刻会出现在这里。",
     actions: [
       { label: "探索创作者", to: "/creators", variant: "primary", icon: Users },
       { label: "浏览推荐内容", to: "/discover", variant: "secondary", icon: Compass },

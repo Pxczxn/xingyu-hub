@@ -1,28 +1,18 @@
 /*
- * Which conversation the header card is showing right now, and a way for a
- * route to ask that card to open.
+ * Which conversation the header card is showing right now.
  *
- * The shell skips a toast for a message the reader is already looking at.
- * `/messages` and `/messages/:id` hand their target here, then leave, so the
- * card is the mailbox.
+ * The shell skips a message toast for the conversation the reader is already
+ * looking at, and the two mailbox surfaces (the header card, the /messages
+ * page) both publish what they have open here.
+ *
+ * 2026-12-14：这里原本还有一套 requestMessagePanel/subscribeMessagePanel 的
+ * "交接"机制，专供 `/messages` 打开头部卡片：路由页把目标推过去，自己则
+ * navigate 离开（首次访问直接回首页）。它使 URL 与内容不一致——刷新、收藏、
+ * 分享全部失效。`/messages` 现在渲染真实页面（MailboxPage），交接机制没有
+ * 存在的理由，已随之删除。
  */
 
-export type MessageLocator = { id: string; sequence: number };
-
-export type MessagePanelView = "list" | "thread" | "search";
-
-export type MessagePanelTarget = {
-  conversationId: string | null;
-  locator: MessageLocator | null;
-  view: MessagePanelView;
-  query: string | null;
-  token: number;
-};
-
 let focusedConversationId: string | null = null;
-let latest: MessagePanelTarget | null = null;
-let token = 0;
-const listeners = new Set<(target: MessagePanelTarget) => void>();
 
 export function setMessagePanelFocus(conversationId: string | null): void {
   focusedConversationId = conversationId;
@@ -33,35 +23,5 @@ export function getMessagePanelFocus(): string | null {
 }
 
 export function resetMessagePanel(): void {
-  latest = null;
-  token = 0;
   focusedConversationId = null;
-}
-
-export function requestMessagePanel(input: {
-  conversationId?: string | null;
-  locator?: MessageLocator | null;
-  view?: MessagePanelView;
-  query?: string | null;
-}): void {
-  const query = input.query?.trim() ? input.query.trim() : null;
-  const next: MessagePanelTarget = {
-    conversationId: input.conversationId ?? null,
-    locator: input.locator ?? null,
-    view: input.view ?? (input.conversationId ? "thread" : "list"),
-    query,
-    token: ++token,
-  };
-  latest = next;
-  for (const listener of listeners) listener(next);
-}
-
-export function subscribeMessagePanel(
-  listener: (target: MessagePanelTarget) => void,
-): () => void {
-  listeners.add(listener);
-  if (latest) listener(latest);
-  return () => {
-    listeners.delete(listener);
-  };
 }

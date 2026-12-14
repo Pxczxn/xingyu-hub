@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>用户菜单子页面 · 视觉设计评审（实测版）</title>
+<style>
+  :root{
+    --ink:#14161a;--ink-2:#3b4048;--ink-3:#6b7280;--line:#e6e7e9;--line-2:#f0f1f2;
+    --paper:#ffffff;--wash:#f7f8f9;--accent:#1f6feb;--accent-wash:#eaf1fe;
+    --warn:#b45309;--warn-wash:#fff7ed;--good:#0f7b52;--good-wash:#ecfdf5;
+    --bad:#b42318;--bad-wash:#fef3f2;--radius:10px;
+    --font:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--wash);color:var(--ink);font-family:var(--font);
+    font-size:15px;line-height:1.75;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+  header.masthead{background:var(--ink);color:#fff;padding:56px 0 44px;margin-bottom:44px}
+  .masthead .kicker{font-family:var(--mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;
+    color:#8aa4c8;margin:0 0 14px}
+  .masthead h1{font-size:34px;line-height:1.3;font-weight:650;margin:0 0 14px;letter-spacing:-.01em}
+  .masthead p.lede{color:#c7cdd6;font-size:15px;max-width:70ch;margin:0 0 22px}
+  .masthead .meta{display:flex;flex-wrap:wrap;gap:10px}
+  .chip{font-size:12px;padding:5px 11px;border:1px solid #3a4150;border-radius:100px;color:#c3cad5}
+  .chip strong{color:#fff;font-weight:600}
+  .chip.hi{border-color:var(--accent);background:rgba(31,111,235,.16);color:#a9ccff}
+
+  section{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);
+    padding:30px 32px;margin-bottom:22px}
+  h2{font-size:21px;font-weight:650;margin:0 0 6px;letter-spacing:-.005em}
+  h2 .n{font-family:var(--mono);font-size:13px;color:var(--accent);margin-right:10px;font-weight:600}
+  h3{font-size:16px;font-weight:650;margin:26px 0 10px}
+  .sub{color:var(--ink-3);font-size:13.5px;margin:0 0 22px}
+  p{margin:0 0 12px}
+  a{color:var(--accent)}
+
+  .verdict{border-left:3px solid var(--accent);background:var(--accent-wash);
+    padding:18px 22px;border-radius:0 var(--radius) var(--radius) 0;margin:22px 0}
+  .verdict strong{font-weight:650}
+
+  .scores{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:22px 0 4px}
+  .score{border:1px solid var(--line);border-radius:8px;padding:14px 16px;background:var(--paper)}
+  .score .label{font-size:12.5px;color:var(--ink-3)}
+  .score .val{font-family:var(--mono);font-size:24px;font-weight:600;margin-top:4px;line-height:1}
+  .score .val small{font-size:13px;color:var(--ink-3);font-weight:400}
+  .score.good .val{color:var(--good)} .score.warn .val{color:var(--warn)} .score.bad .val{color:var(--bad)}
+
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(228px,1fr));gap:14px;margin-top:20px}
+  .card{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--paper)}
+  .card .shot{display:block;width:100%;height:auto;background:#fff;border-bottom:1px solid var(--line-2)}
+  .card .body{padding:11px 13px 13px}
+  .card .top{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+  .card .name{font-size:13.5px;font-weight:650}
+  .card .route{font-family:var(--mono);font-size:10.5px;color:var(--ink-3)}
+  .card .note{font-size:12.5px;color:var(--ink-2);margin-top:7px;line-height:1.6}
+  .tag{display:inline-block;font-size:10.5px;padding:2px 7px;border-radius:100px;font-weight:600;margin-left:6px;vertical-align:1px}
+  .tag.ok{background:var(--good-wash);color:var(--good)}
+  .tag.warn{background:var(--warn-wash);color:var(--warn)}
+  .tag.bad{background:var(--bad-wash);color:var(--bad)}
+
+  .finding{border:1px solid var(--line);border-radius:8px;padding:20px 22px;margin:18px 0}
+  .finding.p1{border-left:3px solid var(--bad)}
+  .finding.p2{border-left:3px solid var(--warn)}
+  .finding.price{border-left:3px solid var(--good)}
+  .finding h3{margin:0 0 6px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .sev{font-family:var(--mono);font-size:10.5px;padding:3px 8px;border-radius:4px;font-weight:700;letter-spacing:.03em}
+  .sev.p1{background:var(--bad-wash);color:var(--bad)}
+  .sev.p2{background:var(--warn-wash);color:var(--warn)}
+  .sev.price{background:var(--good-wash);color:var(--good)}
+  .evidence{margin-top:14px;padding:12px 14px;background:var(--wash);border-radius:6px;
+    font-family:var(--mono);font-size:12px;color:var(--ink-2);line-height:1.8}
+  .evidence b{color:var(--ink);font-weight:600}
+  .fix{margin-top:12px;padding:12px 14px;background:var(--accent-wash);border-radius:6px;font-size:13.5px}
+  .fix b{color:var(--accent)}
+
+  .pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+  .pair figure{margin:0;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .pair img{width:100%;display:block}
+  .pair figcaption{padding:9px 12px;font-size:12px;color:var(--ink-2);border-top:1px solid var(--line-2)}
+
+  table{width:100%;border-collapse:collapse;margin:16px 0;font-size:13.5px}
+  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:12px;color:var(--ink-3);font-weight:600;text-transform:uppercase;letter-spacing:.04em;
+    background:var(--wash)}
+  td:first-child{font-weight:600}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+  .dot.g{background:var(--good)}.dot.y{background:var(--warn)}.dot.r{background:var(--bad)}
+
+  ol,ul{padding-left:22px;margin:10px 0} li{margin-bottom:7px}
+  .footer{text-align:center;color:var(--ink-3);font-size:12px;padding:32px 0 60px}
+  @media(max-width:640px){.masthead h1{font-size:26px}section{padding:22px 18px}.pair{grid-template-columns:1fr}}
+  @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <div class="wrap">
+    <p class="kicker">Design review · measured</p>
+    <h1>用户菜单子页面 · 视觉设计评审</h1>
+    <p class="lede">评审对象为头部账户菜单「内容 / 社交 / 成长 / 治理」四组共 16 个路由页。本版以测试账号登录后的真实渲染为准，逐页抓取 DOM 与截图，并对可疑像素做了程序化取样——不是源码推断。</p>
+    <div class="meta">
+      <span class="chip hi"><strong>实测版</strong> · 16/16 页登录态渲染</span>
+      <span class="chip">抓取时间 <strong>2026-12-11 15:41</strong></span>
+      <span class="chip">视口 <strong>1440×1000</strong></span>
+      <span class="chip">账号 <strong>xchen</strong></span>
+      <span class="chip">配套 <strong>design-review-user-menu-pages-2026-12-11.md</strong>（源码审计版）</span>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+<section id="summary">
+  <h2><span class="n">00</span>一句话结论</h2>
+  <p>这 16 页共享一套成熟、克制、token 化的骨架系统，<strong>下限很高</strong>——没有一页是失控的，文字口径统一、对齐精准、错误态诚实。真正的问题不在某页好坏，而在两处：一套为「社区创作」设计的产品，视觉上却读不出任何社区气质；以及在用户最需要被引导的空态时刻，系统集体失语。</p>
+  <div class="scores">
+    <div class="score good"><div class="label">骨架与对齐</div><div class="val">8<small>/10</small></div></div>
+    <div class="score warn"><div class="label">色彩与边界</div><div class="val">7<small>/10</small></div></div>
+    <div class="score bad"><div class="label">排版层级</div><div class="val">6<small>/10</small></div></div>
+    <div class="score bad"><div class="label">空态引导</div><div class="val">5<small>/10</small></div></div>
+    <div class="score good"><div class="label">文案质量</div><div class="val">8<small>/10</small></div></div>
+  </div>
+</section>
+
+<section id="identity">
+  <h2><span class="n">01</span>设计判断：一套没有气质的好系统</h2>
+  <p class="sub">这是本版评审与源码审计版最大的分歧点——它无法从代码里读出来，只能从 16 张截图并排看出来。</p>
+  <div class="verdict"><strong>产品叫「星语」，页面却像后台。</strong> 星系、星册、此刻、星坊、徽章、创作足迹——这套命名有一个完整而诗意的宇宙/书写隐喻，是产品最稀缺的资产。但界面是一水的中性灰白 + 系统图标 + 细线卡片，和任意一款 SaaS 后台可以互换。命名体系在讲故事，视觉体系没有接话。</div>
+  <p>这不是要求加星星装饰——那是最廉价的解法。问题在于这套系统把所有的力气都花在「不出错」上，没有任何一处地方敢用力。按设计准则，<strong>把大胆花在一个地方，其余保持安静</strong>。现在的状态是全部安静。</p>
+  <p>最值得用力的位置是每页顶部的 masthead：它是 16 页唯一重复出现的、占据首屏视觉重心的元素。目前它只是一行标题 + 一行灰色说明。让这里承载「星语」的字形气质（字重、字距、或一处专属的排版处理），就能用一处改动把 16 页同时从「通用」拉回「专属」，而不触碰任何业务布局。</p>
+</section>
+
+<section id="atlas">
+  <h2><span class="n">02</span>16 页实测速览</h2>
+  <p class="sub">每格为 1440×1000 登录态真实截图。标记为本次评审的视觉判断：<span class="tag ok">稳</span> 可保留 · <span class="tag warn">注意</span> 有可改进点 · <span class="tag bad">重点</span> 需优先处理。</p>
+  <div class="grid">
+
+    <div class="card"><img class="shot" src="review-assets/shot-content.png" alt="内容管理页截图" loading="lazy"><div class="body"><div class="top"><span class="name">内容管理<span class="tag bad">重点</span></span><span class="route">/studio/content</span></div><div class="note">唯一的异类：表格操作列 + 红色「移入回收站」，与其余 15 页语言不同。</div></div></div>
+
+    <div class="card"><img class="shot" src="review-assets/shot-collections.png" alt="我的收藏夹页截图" loading="lazy"><div class="body"><div class="top"><span class="name">收藏夹<span class="tag ok">稳</span></span><span class="route">/me/collections</span></div><div class="note">紧凑行流干净，可见范围说明到位。新建走弹窗，无独立页。</div></div></div>
+
+    <div class="card"><img class="shot" src="review-assets/shot-bookshelf.png" alt="我的书架页截图" loading="lazy"><div class="body"><div class="top"><span class="name">书架<span class="tag warn">注意</span></span><span class="route">/me/bookshelf</span></div><div class="note">星册卡片与侧栏关系清楚；「XINGYU SERIES」眉标是全站少见的有性格细节。</div></div></div>
+
+    <div class="card"><img class="shot" src="review-assets/shot-moments.png" alt="我的此刻页截图" loading="lazy"><div class="body"><div class="top"><span class="name">我的此刻<span class="tag bad">重点</span></span><span class="route">/me/moments</span></div><div class="note">概览数值最小且被 justify-between 拉散；空态无就地发布按钮。</div></div></div>
+
+    <div class="card"><img class="shot" src="review-assets/shot-galaxies.png" alt="我的星系页截图" loading="lazy"><div class="body"><div class="top"><span class="name">我的星系<span class="tag warn">注意</span></span><span class="route">/me/galaxies</span></div><div class="note">入口卡片有内容；空态文案仅为指引，缺少「去发现」动作。</div></div></div>
+
+    <div class="card"><img class="shot" src="review-assets/shot-followers.png" alt="我的粉丝页截图" loading="lazy"><div class="body"><div class="top"><span class="name">粉丝<span class="tag warn">注意</span></span><span class="route">/me/followers</span></div><div class="note">「共 0 位」+ 关注/粉丝切换清楚。空态文案好，但没有按钮。</div></div></div>
+
+    <div class="card"><img class="shot" src="review-assets/shot-following.png" alt="我的关注页截图" loading="lazy"><div class="body"><div class="top"><span class="name">关注<span class="tag warn">注意</span></span><span class="route">/me/following</span></div><div class="note">与粉丝页同构复用（正确做法）；空态提示去探索页，却没有链接。</div></div></div>
+
+    <div class="card"><img class="shot" src="review-assets/shot-likes.png" alt="我的喜欢页截图" loading="lazy"><div class="body"><div class="top"><span class="name">我的喜欢<span class="tag warn">注意</span></span><span class="route">/me/likes</span></div><div class="note">概览数值 36px，全站最大——与「此刻」的 14px 形成三档落差。</div></div></div>
+
+    <div class="card"><img class="shot" src="review-assets/shot-comments.png" alt="我的评论页截图" loading="lazy"><div class="body"><div class="top"><span class="name">我的评论<span class="tag ok">稳</span></span><span class="route">/me/comments</span></div><div class="note">有真实数据，行流节奏好；「评论于…（此刻）」的类型标注清楚。</div></div></div>
+
+    <div class="card"><img class="shot" src="review-assets/shot-growth.png" alt="成长记录页截图" loading="lazy"><div class="body"><div class="top"><span class="name">成长记录<span class="tag ok">稳</span></span><span class="route">/me/growth</span></div><div class="note">信息密度最高但秩序最好。五路数据分区降级，分段错误态是范本。</div></div></div>
+
+    <div class="card"><img class="shot" src="review-assets/shot-events.png" alt="我的活动页截图" loading="lazy"><div class="body"><div class="top"><span class="name">我的活动<span class="tag ok">稳</span></span><span class="route">/me/events</span></div><div class="note">投稿状态标签清楚；「推荐活动」区结构完整，侧栏说明到位。</div></div></div>
+
+    <div class="card"><img class="shot" src="review-assets/shot-badges.png" alt="徽章成就页截图" loading="lazy"><div class="body"><div class="top"><span class="name">徽章成就<span class="tag ok">稳</span></span><span class="route">/me/badges</span></div><div class="note">16 页里视觉最完整：3 列网格、点亮/未点亮胶囊、锁图标，状态语义一目了然。</div></div></div>
+
+    <div class="card"><img class="shot" src="review-assets/shot-reports.png" alt="我的举报页截图" loading="lazy"><div class="body"><div class="top"><span class="name">我的举报<span class="tag bad">重点</span></span><span class="route">/reports</span></div><div class="note">空态只给「查看社区规则」次级链接，没有「新建举报」主入口。</div></div></div>
+
+    <div class="card"><img class="shot" src="review-assets/shot-appeals.png" alt="我的申诉页截图" loading="lazy"><div class="body"><div class="top"><span class="name">我的申诉<span class="tag bad">重点</span></span><span class="route">/appeals</span></div><div class="note">同上：/appeals/new 真实存在，空态却不给入口。</div></div></div>
+
+    <div class="card"><img class="shot" src="review-assets/shot-guide.png" alt="星语指南页截图" loading="lazy"><div class="body"><div class="top"><span class="name">星语指南<span class="tag warn">注意</span></span><span class="route">/guide</span></div><div class="note">轻页，未走骨架；作为静态指南尚可，但侧栏是标题而非目录。</div></div></div>
+
+    <div class="card"><img class="shot" src="review-assets/shot-settings.png" alt="设置页截图" loading="lazy"><div class="body"><div class="top"><span class="name">设置<span class="tag ok">稳</span></span><span class="route">/settings</span></div><div class="note">左侧导航 + 分组表单，布局稳定；8 个子页共享壳，一致性好。</div></div></div>
+
+  </div>
+</section>
+
+<section id="findings">
+  <h2><span class="n">03</span>跨页问题（按优先级）</h2>
+  <p class="sub">优先级依据「覆盖面 × 用户感知」，而非单页瑕疵大小。</p>
+
+  <div class="finding p1">
+    <h3><span class="sev p1">P1</span>空态集体失语：给了文案，没给门</h3>
+    <p>实测 16 页中有 6 页首屏即空态（收藏夹、粉丝、关注、星系、举报、申诉）。这些页的文案写得很好——主动、口语、说清了「下一步会发生什么」——但<strong>全部止步于文字，没有一个就地行动按钮</strong>。空态应该是行动的邀请，现在是一句没有门的邀请。</p>
+    <p>最严重的三处：<code>/reports</code> 与 <code>/appeals</code> 的创建路由真实存在（<code>/reports/new</code>、<code>/appeals/new</code>），空态却只给「查看社区规则」这种读文档的次级路径；<code>/me/moments</code> 说「发布第一条此刻后，它会出现在这里」，按钮却在页头，用户读到空态时视线已在页面中下部，要回滚才能操作。</p>
+    <div class="evidence"><b>实测 DOM 文案：</b><br>
+      followers → "还没有粉丝 / 发布内容并参与讨论，会有人关注你的。"<br>
+      following → "还没有关注任何人 / 在探索页找到感兴趣的创作者，关注后会出现在这里。"<br>
+      reports → "暂无举报记录 / … / 查看社区规则"<br>
+      moments → "还没有此刻 / 发布第一条此刻后，它会出现在这里。"</div>
+    <div class="fix"><b>建议：</b>空态组件统一提供 <code>action</code> prop（文案 + 链接）。这 4 页分别传入「新建举报」→ <code>/reports/new</code>、「新建申诉」→ <code>/appeals/new</code>、「去探索」→ <code>/discover</code>、「发布此刻」→ 发布入口。一处组件改动覆盖 4+ 页，投入产出比最高。</div>
+  </div>
+
+  <div class="finding p1">
+    <h3><span class="sev p1">P1</span>概览数值三档并存，扫描节奏被打断</h3>
+    <p>同样叫「概览」的数据区，数值字号在 14 / 18 / 36px 三档间无规律切换。这不只是「不统一」——概览数字是这套系统里最接近仪表盘的元素，用户切页时眼睛要不断重新校准「哪个数字重要」。更糟的是 <code>/me/moments</code> 用 <code>justify-between</code> 把标签与数值推到卡片两端，数值不成列，在一张宽卡里彻底散掉。</p>
+    <div class="pair">
+      <figure><img src="review-assets/shot-likes.png" alt="点赞概览 36px 数值" loading="lazy"><figcaption>/me/likes — 概览数值 36px，视觉权重最高</figcaption></figure>
+      <figure><img src="review-assets/shot-moments.png" alt="此刻概览 14px 数值" loading="lazy"><figcaption>/me/moments — 同为概览，14px 且两端拉散</figcaption></figure>
+    </div>
+    <div class="evidence"><b>实测 DOM 类名：</b>点赞 <code>text-metric leading-none</code>（36px）· 书架/星系/活动 <code>text-title</code>（18px）· 此刻 <code>text-meta</code>（14px）+ <code>justify-between</code></div>
+    <div class="fix"><b>建议：</b>抽取共享 <code>OverviewStats</code>，统一为「标签在上、数值在下」的纵向堆叠——这是 <code>FollowListPage</code> 与 <code>MyLikesPage</code> 已有的正确形态，占多数。让 <code>MyMomentsPage</code> 改用同一组件，三档收敛为一档。</div>
+  </div>
+
+  <div class="finding p2">
+    <h3><span class="sev p2">P2</span>卡片边界过淡，白底白卡几乎融合</h3>
+    <p>空态卡、概览卡普遍用一条极淡的灰线勾边，在白底上几乎看不见。设计意图是克制，实际效果是「容器是否存在」变得不确定——边界承担的是信息分组，不是装饰，淡到看不见就失去了功能。</p>
+    <div class="evidence"><b>像素实测：</b><code>/me/moments</code> 卡片边 x=97 取色 <b>#EBEBEB (235,235,235)</b>，对白底约 <b>1.19:1</b>；<code>/me/comments</code> 同位置 #F1F1F1，更淡。</div>
+    <div class="fix"><b>建议：</b>token 自承 <code>--border</code> 主要用于 divider，此处被当作卡片边。要么提高卡片专用边框的明度差，要么改用极轻阴影建立容器感——二选一，但全站统一。</div>
+  </div>
+
+  <div class="finding p2">
+    <h3><span class="sev p2">P2</span>「我的内容」是全站唯一的异类</h3>
+    <p>它是四组菜单里用户最可能第一个点开的入口，却是唯一不走 <code>ArchetypeFrame</code> 的页面：独立 Workbench 壳、表格式操作列、红色「移入回收站」直接暴露在一级操作区。在一套以灰黑为主的克制系统里，这几个红字格外刺眼。密集信息本身合理（这是工作台），但视觉语言应当与其余 15 页同源。</p>
+    <div class="evidence"><b>实测 DOM：</b>表头「标题 / 状态 / 更新时间 / 操作」，每行操作列 <code>编辑 · 版本历史 · 移入回收站</code>；源码为 784 行单体文件。</div>
+    <div class="fix"><b>建议：</b>拆为列表组件 + 过滤栏 + 批量操作；危险操作降级为图标 + hover 提示或收进「更多」，把红色留给确认对话框。</div>
+  </div>
+
+  <div class="finding p2">
+    <h3><span class="sev p2">P2</span>菜单 IA：抽象分组名 + 二级嵌套</h3>
+    <p>回到用户截图本身：四行抽象名词 + 右箭头，无内容预览；每组还要再 hover 展开一次。找「徽章」的用户不会先想到「成长」，找「举报」的不会先想到「治理」。四步路径（点头像 → 找组 → hover → 找项）对高频项太长。</p>
+    <div class="fix"><b>建议：</b>把「我的内容 / 我的此刻 / 设置」三个高频项提到一级平铺；分组改用用户目标词（「成长与成就」「反馈与申诉」）；右侧箭头弱化到 <code>text-muted-foreground</code>，现在它与正文同为 #111827，抢了文字的视觉权重。</div>
+  </div>
+
+  <div class="finding price">
+    <h3><span class="sev price">资产</span>这些是本版确认的设计资产，改版时不要动</h3>
+    <ul>
+      <li><strong>骨架系统</strong>：<code>ArchetypeFrame</code> 的 SK/H/D/R 四维声明，让 16 页在信息密度差异极大的情况下仍保持秩序——这是这套系统真正的基建。</li>
+      <li><strong>分段错误态</strong>：<code>/me/growth</code> 五路数据各自降级（「暂时无法读取徽章状态，因此这里不显示任何徽章。」），把「哪里坏了、为什么空着」讲清楚，是全站最成熟的错误处理。</li>
+      <li><strong>诚实降级</strong>：<code>/me/badges</code> 对未知徽章说「列表里有本页还不认识的徽章，已原样展示」，不假装完整。</li>
+      <li><strong>文案纪律</strong>：实测 16 页可见文案破折号 0 处；「每一条公开此刻会沉淀为你在星语社区的交流轨迹，此刻发布后即可公开阅读，删除后会从此刻页消失。」把数据生命周期讲透，是教科书级的说明文案。</li>
+      <li><strong>徽章页状态语义</strong>：点亮 / 未点亮胶囊 + 锁图标，一眼可读，建议作为其他状态型页面的模板。</li>
+    </ul>
+  </div>
+</section>
+
+<section id="actions">
+  <h2><span class="n">04</span>行动顺序</h2>
+  <table>
+    <thead><tr><th>序</th><th>动作</th><th>覆盖</th><th>性质</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>空态组件加 <code>action</code> prop，4 页接入创建/探索入口</td><td>4+ 页</td><td><span class="dot g"></span>组件级，一次改完</td></tr>
+      <tr><td>2</td><td>抽取 <code>OverviewStats</code>，数值字号与排布收敛</td><td>6 页</td><td><span class="dot g"></span>组件级，一次改完</td></tr>
+      <tr><td>3</td><td>masthead 注入品牌字形处理，让「星语」可读出来</td><td>16 页</td><td><span class="dot y"></span>一处用力，全局生效</td></tr>
+      <tr><td>4</td><td>菜单高频项平铺 + 分组改名 + 箭头弱化</td><td>入口层</td><td><span class="dot y"></span>IA 调整，需确认词表</td></tr>
+      <tr><td>5</td><td>卡片边框/阴影全站统一；内容管理页拆分并降级危险操作</td><td>2 类</td><td><span class="dot r"></span>逐页打磨</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="method">
+  <h2><span class="n">05</span>证据与置信度</h2>
+  <p>本版与源码审计版（<code>design-review-user-menu-pages-2026-12-11.md</code>）互为补充：那一版基于源码声明值，14 页标注低置信度；本版把 16 页全部提升为<strong>实测置信度</strong>。</p>
+  <ul>
+    <li><strong>渲染</strong>：测试账号 xchen 登录态，CDP 驱动 Chrome headless，逐页导航并等待 SPA 稳定，16/16 页 <code>document.readyState=complete</code>、各有 1 个 <code>&lt;main&gt;</code>、骨架残留 0。</li>
+    <li><strong>证据留存</strong>：每页 DOM 文本 + 1440×1000 截图，存于 <code>xingyu-web/docs/review-assets/</code>；机器摘要 <code>.workbuddy/audit-capture/summary.json</code>。</li>
+    <li><strong>像素取样</strong>：卡片边框取色经 Pillow 程序化读取，非目测。</li>
+    <li><strong>边界</strong>：只覆盖 1440px 桌面视口与已登录账号 xchen 的数据状态；移动端断点、未登录态、有数据态的密集列表仍未逐一验证。结论中的「空态」判断基于该账号当前数据。</li>
+  </ul>
+</section>
+
+<div class="footer">星语社区 · 用户菜单子页面视觉评审 · 实测版 · 2026-12-11</div>
+
+</div>
+</body>
+</html>

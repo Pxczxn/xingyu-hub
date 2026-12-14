@@ -84,7 +84,12 @@ const GROUPS: MenuGroup[] = [
     items: [
       { label: "我的举报", to: "/reports" },
       { label: "我的申诉", to: "/appeals" },
-      { label: "推荐反馈", to: "/guide" },
+      /*
+       * 2026-12-14：「推荐反馈」此前指向 /guide（指南目录），与页脚同名入口
+       * （/feedback/recommendations）不是同一个地方——同一个词两个目的地。
+       * 这里改成真实落点；指南仍在页脚，账户菜单不再替它引流。
+       */
+      { label: "推荐反馈", to: "/feedback/recommendations" },
     ],
   },
 ];
