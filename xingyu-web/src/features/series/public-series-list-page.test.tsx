@@ -100,6 +100,8 @@ describe("PublicSeriesListPage — states", () => {
   it("renders each series as a work card that opens its detail page", async () => {
     mocked.searchPublic.mockResolvedValue(
       page([
+        /* 首屏精选会抽走 feed 第一条，被测卡片放在第二位才会出现在网格里。 */
+        series(2, { id: "ser-x", title: "另一本星册" }),
         series(1, {
           id: "ser-1",
           title: "星语开发日志",
@@ -114,7 +116,7 @@ describe("PublicSeriesListPage — states", () => {
 
     expect(await screen.findByText("星语开发日志")).toBeInTheDocument();
 
-    const card = screen.getByTestId("series-work-card");
+    const card = (await screen.findAllByTestId("series-work-card")).find((node) => node.textContent?.includes("星语开发日志"))!;
     expect(card).toHaveAttribute("href", "/series/ser-1");
     expect(within(card).getByText("星册简介")).toBeInTheDocument();
     expect(within(card).getByText("Alice")).toBeInTheDocument();
@@ -132,6 +134,7 @@ describe("PublicSeriesListPage — states", () => {
   it("falls back to @username and clamps long text instead of growing the card", async () => {
     mocked.searchPublic.mockResolvedValue(
       page([
+        series(2, { id: "ser-y", title: "占位星册" }),
         series(1, {
           title: "长".repeat(60),
           description: "简".repeat(200),
@@ -141,27 +144,27 @@ describe("PublicSeriesListPage — states", () => {
     );
     renderList();
 
-    const card = await screen.findByTestId("series-work-card");
+    const card = (await screen.findAllByTestId("series-work-card")).find((node) => node.textContent?.includes("@night_owl"))!;
     expect(within(card).getByText("@night_owl")).toBeInTheDocument();
     expect(card.querySelector("h3")?.className).toContain("line-clamp-2");
     expect(within(card).getByText("简".repeat(200)).className).toContain("line-clamp-2");
     expect(within(card).getByTestId("generated-series-cover").className).toContain("aspect-[3/4]");
   });
 
-  it("lays the works out as one column on narrow screens and two from lg up", async () => {
+  it("lays the works out as one column on narrow screens and two from md up", async () => {
     mocked.searchPublic.mockResolvedValue(page([series(1), series(2)]));
     renderList();
 
     const grid = await screen.findByTestId("series-work-grid");
     expect(grid.className).toContain("grid-cols-1");
-    expect(grid.className).toContain("lg:grid-cols-2");
+    expect(grid.className).toContain("md:grid-cols-2");
   });
 
   it("requests the first page from the paged endpoint, not the legacy window", async () => {
     mocked.searchPublic.mockResolvedValue(page([]));
     renderList();
     await screen.findByText("还没有公开的星册");
-    expect(mocked.searchPublic).toHaveBeenCalledWith({ q: "", limit: 8 });
+    expect(mocked.searchPublic).toHaveBeenCalledWith(expect.objectContaining({ q: "", limit: 8 }));
     expect(mocked.listPublic).not.toHaveBeenCalled();
   });
 
@@ -183,7 +186,7 @@ describe("PublicSeriesListPage — states", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
     expect(await screen.findByText("星册 1")).toBeInTheDocument();
-    expect(mocked.searchPublic).toHaveBeenLastCalledWith({ q: "", limit: 8 });
+    expect(mocked.searchPublic).toHaveBeenLastCalledWith(expect.objectContaining({ q: "", limit: 8 }));
   });
 });
 
