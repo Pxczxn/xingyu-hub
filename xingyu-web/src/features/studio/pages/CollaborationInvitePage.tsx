@@ -24,6 +24,7 @@ import {
 import { StudioSettingsSubTabs } from "@/features/studio/components/StudioSubTabs";
 import { cn } from "@/lib/cn";
 import {
+  ACCEPTANCE_BOUNDARY_NOTE,
   INVITE_NOTE_MAX_LENGTH,
   absoluteInviteUrl,
   formatExpiry,
@@ -344,6 +345,16 @@ export function CollaborationInvitePage() {
             新建协作邀请
           </Button>
         </div>
+        {/*
+         * 权限边界必须出现在「创建之前」：接受方拿到的是协作编辑权，
+         * 送审与回收站仍归作者。先给这句话，再让人发链接。
+         */}
+        <p
+          data-testid="collaboration-boundary"
+          className="mt-3 rounded-control border border-border/60 bg-surface-sunken/50 px-3 py-2 text-caption leading-6 text-muted-foreground"
+        >
+          {ACCEPTANCE_BOUNDARY_NOTE}
+        </p>
       </section>
 
       {/* ── 我发起的有效邀请 ──────────────────────────────────────────── */}
