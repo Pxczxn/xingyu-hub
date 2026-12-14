@@ -8,10 +8,11 @@ import { AuthActionBar } from "@/features/auth/components/AuthActionBar";
 import { AuthCaptchaImage } from "@/features/auth/components/AuthCaptchaImage";
 import { AuthCard } from "@/features/auth/components/AuthCard";
 import { AuthFormError } from "@/features/auth/components/AuthFormError";
-import { Bookmark, PenLine, Users } from "lucide-react";
+import { Bookmark, ChevronRight, PenLine, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { PasswordInput } from "@/components/ui/password-input";
 import { getPublicConfig } from "@/lib/public-config";
 import {
@@ -59,6 +60,8 @@ export function RegisterPage() {
   const [passwordRules, setPasswordRules] = useState<PasswordPolicy | undefined>();
   // policy 拉不到时不再静默：页面在规则提示下方明说「正在用默认规则」。
   const [passwordPolicyFallback, setPasswordPolicyFallback] = useState(false);
+  /* 手机上卖点不进首屏：挂在主按钮下方，按需弹层查看。 */
+  const [benefitsOpen, setBenefitsOpen] = useState(false);
 
   async function loadCaptcha() {
     try {
@@ -238,7 +241,9 @@ export function RegisterPage() {
   ];
 
   return (
-    <ArchetypeFrame skeleton="SK5" header="shell" density="loose">
+    <ArchetypeFrame skeleton="SK6" header="shell" density="loose">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_296px]">
+      <div className="min-w-0">
       <AuthCard
         variant="banner"
         title="注册星语"
@@ -264,7 +269,7 @@ export function RegisterPage() {
           </div>
         }
       >
-        <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
             <Label htmlFor="email">邮箱</Label>
             <Input
@@ -281,7 +286,7 @@ export function RegisterPage() {
               required
             />
             <p className="text-meta text-muted-foreground">
-              用于登录与找回密码，注册后需要先验证。
+              用于登录与找回密码，注册后需验证。
             </p>
             {fieldErrors.email ? (
               <p id="email-error" role="alert" className="text-meta text-destructive">
@@ -305,7 +310,7 @@ export function RegisterPage() {
               required
             />
             <p className="text-meta text-muted-foreground">
-              只能使用小写字母、数字和下划线，注册后不可修改。
+              小写字母、数字、下划线，注册后不可改。
             </p>
             {fieldErrors.username ? (
               <p id="username-error" role="alert" className="text-meta text-destructive">
@@ -407,27 +412,81 @@ export function RegisterPage() {
           </AuthActionBar>
         </form>
 
-        <section
-          aria-labelledby="register-benefits"
-          className="rounded-control border border-border/60 bg-surface-sunken/60 px-4 py-4"
-        >
-          <h2 id="register-benefits" className="text-card font-medium text-primary">
-            加入星语后你可以
-          </h2>
-          <ul className="mt-3 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-3">
+      </AuthCard>
+
+      {/*
+       * 手机上三条卖点不进首屏：塞在表单下方会把主按钮推到第一屏之外，
+       * 读者得先滑过一段"劝说"才摸得到提交。改成主按钮下方的一个安静入口，
+       * 想先了解的人弹层看，不想看的人直接注册。
+       */}
+      <button
+        type="button"
+        onClick={() => setBenefitsOpen(true)}
+        className="focus-ring mt-4 flex w-full items-center justify-between gap-2 rounded-control border border-border/60 bg-card px-4 py-3 text-meta text-muted-foreground transition-colors hover:border-accent-line hover:text-accent-strong lg:hidden"
+      >
+        <span>加入星语后你可以做什么</span>
+        <ChevronRight className="h-4 w-4" aria-hidden />
+      </button>
+      </div>
+
+      {/* 桌面右栏：与表单并排，一屏内读完"凭什么填"。 */}
+      <aside
+        aria-labelledby="register-benefits"
+        className="hidden rounded-[20px] border border-border/70 bg-card p-5 lg:block"
+      >
+        <h2 id="register-benefits" className="text-card font-semibold text-primary">
+          加入星语后你可以
+        </h2>
+        <ul className="mt-4 flex list-none flex-col gap-4 p-0">
+          {benefits.map((item) => {
+            const Icon = item.icon;
+            return (
+              <li key={item.title} className="flex items-start gap-3">
+                <span
+                  className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-chip bg-accent-soft text-accent-strong ring-1 ring-accent-line/50"
+                  aria-hidden
+                >
+                  <Icon className="h-4 w-4" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-meta font-medium text-primary">{item.title}</span>
+                  <span className="mt-0.5 block text-caption leading-5 text-muted-foreground">
+                    {item.body}
+                  </span>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+        <p className="mt-5 border-t border-border/60 pt-4 text-caption leading-5 text-muted-foreground">
+          还在犹豫？
+          <Link to="/" className="focus-ring rounded-sm text-accent-strong underline-offset-4 hover:underline">
+            先逛逛社区
+          </Link>
+          ，随时回来注册。
+        </p>
+      </aside>
+      </div>
+
+      <Dialog open={benefitsOpen} onOpenChange={setBenefitsOpen}>
+        <DialogContent className="max-w-sm rounded-xl bg-card">
+          <DialogHeader>
+            <DialogTitle className="text-primary">加入星语后你可以</DialogTitle>
+          </DialogHeader>
+          <ul className="flex list-none flex-col gap-4 p-0">
             {benefits.map((item) => {
               const Icon = item.icon;
               return (
-                <li key={item.title} className="flex items-start gap-2.5">
+                <li key={item.title} className="flex items-start gap-3">
                   <span
-                    className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-chip bg-card text-accent-strong ring-1 ring-border/70"
+                    className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-chip bg-accent-soft text-accent-strong ring-1 ring-accent-line/50"
                     aria-hidden
                   >
                     <Icon className="h-4 w-4" />
                   </span>
                   <span className="min-w-0">
-                    <span className="block text-card font-medium text-primary">{item.title}</span>
-                    <span className="mt-0.5 block text-meta leading-5 text-muted-foreground">
+                    <span className="block text-meta font-medium text-primary">{item.title}</span>
+                    <span className="mt-0.5 block text-caption leading-5 text-muted-foreground">
                       {item.body}
                     </span>
                   </span>
@@ -435,8 +494,8 @@ export function RegisterPage() {
               );
             })}
           </ul>
-        </section>
-      </AuthCard>
+        </DialogContent>
+      </Dialog>
     </ArchetypeFrame>
   );
 }

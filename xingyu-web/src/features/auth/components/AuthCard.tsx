@@ -84,20 +84,6 @@ const CARD_DUST =
 const CARD_CONTROLS =
   "[&_input:not([type='checkbox'])]:h-11 [&_input:not([type='checkbox'])]:rounded-control [&_input:not([type='checkbox'])]:border-border [&_input:not([type='checkbox'])]:bg-background [&_input:not([type='checkbox'])]:px-3.5 [&_input:not([type='checkbox'])]:shadow-sm [&_button[type='submit']]:h-11 [&_button[type='submit']]:w-full [&_button[type='submit']]:text-body";
 
-function BrandMark() {
-  /* 装饰：页面身份已由 h1 说清楚，读屏不必再念一遍。 */
-  return (
-    <div aria-hidden className="mb-4 flex items-center gap-2">
-      <span className="grid h-7 w-7 place-items-center rounded-full bg-accent-soft text-caption text-accent-strong ring-1 ring-accent-line/60">
-        ✦
-      </span>
-      <span className="text-caption font-medium tracking-[0.28em] text-muted-foreground">
-        星语
-      </span>
-    </div>
-  );
-}
-
 export function AuthCard({
   title,
   description,
@@ -136,7 +122,6 @@ export function AuthCard({
         <div aria-hidden className={CARD_DUST} />
         <div className={cn("relative", CARD_CONTROLS)}>
           <header>
-            <BrandMark />
             {heading}
             {lede}
           </header>
@@ -156,9 +141,8 @@ export function AuthCard({
           className,
         )}
       >
-        <header className="motif-orbit relative isolate overflow-hidden border-b border-border/70 bg-surface-sunken px-6 py-6 md:px-7">
+        <header className="relative isolate overflow-hidden border-b border-border/70 bg-surface-sunken px-6 py-6 sm:motif-orbit md:px-7">
           <div className="relative z-10">
-            <BrandMark />
             {heading}
             {lede}
           </div>
@@ -182,7 +166,6 @@ export function AuthCard({
       <div aria-hidden className={CARD_DUST} />
       <div className={cn("relative", CARD_CONTROLS)}>
         <header className="border-b border-border/60 pb-5">
-          <BrandMark />
           {heading}
           {lede}
         </header>
