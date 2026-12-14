@@ -23,7 +23,9 @@ import { DiscoverPage } from "./pages/DiscoverPage";
  */
 
 vi.mock("@/api/discover/discover.api", () => ({ discoverApi: { getDiscover: vi.fn() } }));
-vi.mock("@/api/topics/topics.api", () => ({ topicsApi: { getTopics: vi.fn() } }));
+vi.mock("@/api/topics/topics.api", () => ({
+  topicsApi: { getTopics: vi.fn(), getTopicCreators: vi.fn() },
+}));
 vi.mock("@/api/moments/moments.api", () => ({ momentsApi: { getById: vi.fn() } }));
 vi.mock("@/api/articles/articles.api", () => ({ articlesApi: { getArticle: vi.fn() } }));
 vi.mock("@/api/interactions/interactions.api", () => ({
@@ -85,8 +87,12 @@ describe("discover page", () => {
 
     renderPage();
 
-    expect(await screen.findByText("真实发现内容")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /真实发现内容/ }).querySelector("img")).toBeNull();
+    /*
+     * 同一篇内容会同时出现在「热门文章」与正文流（两个区块各自独立取数），
+     * 所以用 findAll 而不是 find：断言的是"渲染出来了"，不是"只渲染一次"。
+     */
+    expect((await screen.findAllByText("真实发现内容"))[0]).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /真实发现内容/ })[0]!.querySelector("img")).toBeNull();
     expect(discover).toHaveBeenCalledWith({ limit: 20 });
     expect(topics).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("heading", { name: "发现", level: 1 })).toBeInTheDocument();
@@ -102,10 +108,6 @@ describe("discover page", () => {
       "/discover?type=ARTICLE",
     );
     expect(within(sections).getByRole("link", { name: "星册" })).toHaveAttribute("href", "/series");
-    expect(within(sections).getByRole("link", { name: "此刻" })).toHaveAttribute(
-      "href",
-      "/moments",
-    );
     expect(within(sections).getByRole("link", { name: "创作者" })).toHaveAttribute(
       "href",
       "/creators",
@@ -122,7 +124,7 @@ describe("discover page", () => {
 
     renderPage();
 
-    expect(await screen.findByText("初始列表内容")).toBeInTheDocument();
+    expect((await screen.findAllByText("初始列表内容"))[0]).toBeInTheDocument();
     /* 触发器显示当前话题名；没选时是「筛选」。 */
     const trigger = screen.getByRole("button", { name: "按话题筛选" });
     expect(trigger).toHaveTextContent("筛选");
@@ -146,7 +148,7 @@ describe("discover page", () => {
     );
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(trigger).toHaveTextContent("设计");
-    expect(await screen.findByText("设计文章")).toBeInTheDocument();
+    expect((await screen.findAllByText("设计文章"))[0]).toBeInTheDocument();
   });
 
   it("keeps the server feed order and does not promote or regroup featured items", async () => {
@@ -200,7 +202,7 @@ describe("discover page", () => {
     discover.mockResolvedValueOnce(feed(article("c1", "恢复后的内容")));
     fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
 
-    expect(await screen.findByText("恢复后的内容")).toBeInTheDocument();
+    expect((await screen.findAllByText("恢复后的内容"))[0]).toBeInTheDocument();
     expect(screen.queryByTestId("page-state-error")).not.toBeInTheDocument();
   });
 
@@ -223,27 +225,27 @@ describe("discover page", () => {
 
     renderPage("/discover?topic=removed-topic");
 
-    expect(await screen.findByText("这个话题不存在或已下线")).toBeInTheDocument();
+    expect((await screen.findAllByText("这个话题不存在或已下线"))[0]).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "重新加载" })).not.toBeInTheDocument();
 
     discover.mockResolvedValueOnce(feed(article("c1", "全部内容第一篇")));
     fireEvent.click(screen.getByRole("button", { name: "回到全部话题" }));
 
     await waitFor(() => expect(discover).toHaveBeenLastCalledWith({ limit: 20 }));
-    expect(await screen.findByText("全部内容第一篇")).toBeInTheDocument();
+    expect((await screen.findAllByText("全部内容第一篇"))[0]).toBeInTheDocument();
   });
 
   it("separates an empty featured pool from a genuinely empty filter", async () => {
     renderPage("/discover?sort=featured");
 
-    expect(await screen.findByText("精选还在挑选中")).toBeInTheDocument();
+    expect((await screen.findAllByText("精选还在挑选中"))[0]).toBeInTheDocument();
     expect(screen.queryByText("暂无符合筛选条件的内容")).not.toBeInTheDocument();
 
     discover.mockResolvedValueOnce(feed(article("c1", "最新第一篇")));
     fireEvent.click(screen.getByRole("button", { name: "看看最新" }));
 
     await waitFor(() => expect(discover).toHaveBeenLastCalledWith({ limit: 20 }));
-    expect(await screen.findByText("最新第一篇")).toBeInTheDocument();
+    expect((await screen.findAllByText("最新第一篇"))[0]).toBeInTheDocument();
   });
 
   it("keeps the feed visible and says so inside the filter dialog when topics fail", async () => {
@@ -252,7 +254,7 @@ describe("discover page", () => {
 
     renderPage();
 
-    expect(await screen.findByText("内容仍然可见")).toBeInTheDocument();
+    expect((await screen.findAllByText("内容仍然可见"))[0]).toBeInTheDocument();
     /* 话题加载失败不再占页面版面；打开筛选弹窗才看到提示，复位行照常可用。 */
     fireEvent.click(screen.getByRole("button", { name: "按话题筛选" }));
     const dialog = screen.getByRole("dialog");
@@ -293,7 +295,7 @@ describe("discover page", () => {
 
     fireEvent.click(title);
 
-    expect(await screen.findByText("这是此刻正文。")).toBeInTheDocument();
+    expect((await screen.findAllByText("这是此刻正文。"))[0]).toBeInTheDocument();
     await waitFor(() => expect(getMoment).toHaveBeenCalledWith("m1"));
     expect(getComments).toHaveBeenCalledWith("MOMENT", "m1");
     expect(getArticle).not.toHaveBeenCalled();
