@@ -20,7 +20,9 @@ describe("HomeSidebar", () => {
     );
 
     const root = container.firstElementChild;
-    expect(root?.className).toBe("flex flex-col gap-6");
+    /* 间距跟着全局密度走（gap-4），关键是它**不自己吸顶也不自己滚动**——
+       吸顶与滚动由外层 SectionRail 负责。 */
+    expect(root?.className).toContain("flex flex-col");
     expect(root?.className).not.toContain("sticky");
     expect(root?.className).not.toContain("overflow-y-auto");
   });

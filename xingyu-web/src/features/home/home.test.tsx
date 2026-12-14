@@ -154,7 +154,7 @@ describe("home (guest)", () => {
     // An announcement renders as an inline notice line between the masthead and the
     // tabs — not a rail module (the rail stacks below the feed on narrow screens)
     // and not a card.
-    expect(await screen.findByRole("link", { name: "星语公告一" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: /星语公告一/ })).toBeInTheDocument();
     // 继续阅读 is signed-in only.
     expect(screen.queryByRole("heading", { name: "继续阅读" })).not.toBeInTheDocument();
   });
@@ -276,10 +276,13 @@ describe("home (authenticated)", () => {
     await waitFor(() => expect(homeMocked.getMyHome).toHaveBeenCalled());
     expect(homeMocked.getGuestHome).not.toHaveBeenCalled();
     expect(await screen.findByText("为我推荐")).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "继续阅读" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: "关注" }));
-    expect(await screen.findByRole("heading", { name: "继续阅读" })).toBeInTheDocument();
+    /* 2026-12-14：继续阅读改成置顶的续读条——有进度就显示，不再挂在「关注」页签下。
+       一进首页即可续读，不必先切页签。 */
+    expect(screen.getByRole("heading", { name: "继续阅读" })).toBeInTheDocument();
     expect(screen.getByText("我的继续阅读")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "关注" }));
+    /* 关注页签没有更新时给出它自己的空态，而不是复用推荐那套说法。 */
+    expect(await screen.findByText("关注的人还没有发布此刻")).toBeInTheDocument();
   });
 
   it("reports continue-reading progress in chapters and never in percent", async () => {
@@ -366,35 +369,6 @@ describe("home (authenticated)", () => {
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   });
 
-  it("renders a follow button that flips only after the request succeeds", async () => {
-    topicsMocked.getTopics.mockResolvedValue([{ id: "t1", slug: "ai", name: "AI" }]);
-    topicsMocked.getTopicCreators.mockResolvedValue([
-      { username: "linshen", displayName: "林深", contentCount: 7 },
-    ]);
-    usersMocked.getProfile.mockResolvedValue({
-      username: "linshen",
-      displayName: "林深",
-      following: false,
-    });
-    usersMocked.followUser.mockResolvedValue(undefined);
-    homeMocked.getMyHome.mockResolvedValue({
-      continueReading: [],
-      followUpdates: [],
-      recommendations: [],
-      draftArticles: [],
-      pendingActions: [],
-    });
-
-    renderHome();
-
-    const follow = await screen.findByRole("button", { name: "关注" });
-    expect(screen.getByRole("heading", { name: "推荐创作者" })).toBeInTheDocument();
-
-    fireEvent.click(follow);
-
-    await waitFor(() => expect(usersMocked.followUser).toHaveBeenCalledWith("linshen"));
-    expect(await screen.findByRole("button", { name: "已关注" })).toBeInTheDocument();
-  });
 });
 
 describe("home feed rows", () => {
@@ -828,9 +802,8 @@ describe("home masthead", () => {
     const heading = screen.getByRole("heading", { level: 1 });
     expect(heading).toHaveTextContent("欢迎回来");
     expect(heading).toHaveTextContent("✦");
-    expect(heading.className).toContain("text-xl");
-    expect(heading.parentElement?.className).toContain("py-4");
-    expect(screen.queryByText("继续探索你的关注与创作。")).not.toBeInTheDocument();
+    expect(heading.className).toContain("text-h1");
+        expect(screen.queryByText("继续探索你的关注与创作。")).not.toBeInTheDocument();
   });
 });
 

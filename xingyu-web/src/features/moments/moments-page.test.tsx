@@ -101,6 +101,9 @@ function renderFeed() {
 beforeEach(() => {
   vi.clearAllMocks();
   guestAuth();
+  /* 宽屏会默认选中第一条，右栏 `MomentDetailPanel` 随即调 getById。
+     未桩的 mock 返回 undefined，`.then` 直接把整棵树炸掉 —— 之后所有查询都超时。 */
+  mocked.getById.mockResolvedValue(VIEW);
 });
 
 describe("MomentsPage", () => {
@@ -299,13 +302,18 @@ describe("MomentsPage", () => {
     expect(screen.queryByTestId("detail-page")).not.toBeInTheDocument();
   });
 
-  it("shows a placeholder panel before anything is selected", async () => {
+  it("shows a placeholder panel instead of auto-selecting on a narrow screen", async () => {
     signedInAuth();
     mocked.list.mockResolvedValue([COUNTED]);
+    /* 宽屏会默认选中第一条（右栏直接给全文）；窄屏没有右栏，必须停在占位提示。 */
+    const media = vi
+      .spyOn(window, "matchMedia")
+      .mockImplementation((query: string) => ({ matches: false, media: query }) as MediaQueryList);
     renderFeed();
     await screen.findByRole("button", { name: "5 次点赞" });
     expect(mocked.getById).not.toHaveBeenCalled();
     expect(screen.getByText(/从左侧选择一条此刻/)).toBeInTheDocument();
+    media.mockRestore();
   });
 
   it("links the author to their profile when the username is known", async () => {

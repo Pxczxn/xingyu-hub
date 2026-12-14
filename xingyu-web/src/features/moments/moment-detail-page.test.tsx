@@ -137,10 +137,10 @@ describe("MomentDetailPage", () => {
     expect(screen.getAllByRole("button", { name: "阅读设置" }).length).toBeGreaterThan(0);
   });
 
-  it("moves the comment thread into the right track at ≥1440", async () => {
+  it("moves the comment thread into the right track at ≥1280", async () => {
     mocked.getById.mockResolvedValue(VIEW);
     vi.spyOn(window, "matchMedia").mockImplementation((query: string) => {
-      const matches = query === "(min-width: 1440px)";
+      const matches = query === "(min-width: 1280px)";
       return {
         matches,
         media: query,
@@ -167,7 +167,7 @@ describe("MomentDetailPage", () => {
     vi.mocked(window.matchMedia).mockRestore();
   });
 
-  it("keeps the comment thread at the end of the body below 1440", async () => {
+  it("keeps the comment thread at the end of the body below 1280", async () => {
     mocked.getById.mockResolvedValue(VIEW);
     const { container } = renderDetail();
     await screen.findByText("今晚看见流星");
