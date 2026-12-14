@@ -476,7 +476,15 @@ export function PublicSeriesListPage() {
                     </p>
                   ) : null}
 
-                  {!feed.loading && !feed.error && gridItems.length > 0 ? (
+                  {/*
+                   * 网格与「加载更多」同一块渲染，但条件不能只看网格行数：
+                   * 首屏第一条会被「精选」抽走，只剩一条时网格是 0 行，可服务端
+                   * 明明还有下一页 —— 那样「加载更多」会跟着网格一起消失，
+                   * 读者永远翻不到第 2 页。有下一游标就必须给出口。
+                   */}
+                  {!feed.loading &&
+                  !feed.error &&
+                  (gridItems.length > 0 || feed.nextCursor || feed.loadMoreError) ? (
                     <>
                       <ul
                         data-testid="series-work-grid"

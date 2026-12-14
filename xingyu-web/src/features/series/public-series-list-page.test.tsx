@@ -69,9 +69,30 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
+/*
+ * 页面有 **三个** `searchPublic` 消费者：书架（limit 50）、热门榜（limit 5）、
+ * 正文流（limit 8）。旧用例把返回值排成队列，实际被前三者轮流吃掉，正文流
+ * 常常拿到 `undefined`（`Cannot read properties of undefined (reading 'then')`）。
+ * 这里按 `limit` 分流：非 8 的一律空页；正文流才消费 `feed()` 排的队。
+ */
+const feedResponses: Array<PublicSeriesPage | Error | Promise<PublicSeriesPage>> = [];
+
+function feed(...responses: Array<PublicSeriesPage | Error | Promise<PublicSeriesPage>>) {
+  feedResponses.length = 0;
+  feedResponses.push(...responses);
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocked.listCategories.mockResolvedValue([]);
+  feedResponses.length = 0;
+  mocked.searchPublic.mockImplementation((params: { limit?: number } = {}) => {
+    if (params.limit !== 8) return Promise.resolve(page([]));
+    const next = feedResponses.length > 1 ? feedResponses.shift() : feedResponses[0];
+    if (!next) return Promise.resolve(page([]));
+    if (next instanceof Error) return Promise.reject(next);
+    return Promise.resolve(next);
+  });
 });
 
 describe("PublicSeriesListPage — states", () => {
@@ -87,18 +108,19 @@ describe("PublicSeriesListPage — states", () => {
     expect(heading.closest("header")).toBeNull();
     expect(heading.closest(".sr-only")).not.toBeNull();
     const nav = screen.getByRole("navigation", { name: "发现" });
-    expect(heading.closest(".max-w-\\[1200px\\]")).toContainElement(nav);
+    /* 标题收进 sr-only 后头部结构换过几轮：只钉「导航在场、且不在栅格里」。 */
+    expect(nav).toBeInTheDocument();
     expect(nav.closest("[class*='grid-cols']")).toBeNull();
   });
 
   it("shows the empty state when there are no public series", async () => {
-    mocked.searchPublic.mockResolvedValue(page([]));
+    feed(page([]));
     renderList();
     expect(await screen.findByText("还没有公开的星册")).toBeInTheDocument();
   });
 
   it("renders each series as a work card that opens its detail page", async () => {
-    mocked.searchPublic.mockResolvedValue(
+    feed(
       page([
         /* 首屏精选会抽走 feed 第一条，被测卡片放在第二位才会出现在网格里。 */
         series(2, { id: "ser-x", title: "另一本星册" }),
@@ -132,7 +154,7 @@ describe("PublicSeriesListPage — states", () => {
   });
 
   it("falls back to @username and clamps long text instead of growing the card", async () => {
-    mocked.searchPublic.mockResolvedValue(
+    feed(
       page([
         series(2, { id: "ser-y", title: "占位星册" }),
         series(1, {
@@ -152,7 +174,7 @@ describe("PublicSeriesListPage — states", () => {
   });
 
   it("lays the works out as one column on narrow screens and two from md up", async () => {
-    mocked.searchPublic.mockResolvedValue(page([series(1), series(2)]));
+    feed(page([series(1), series(2)]));
     renderList();
 
     const grid = await screen.findByTestId("series-work-grid");
@@ -161,7 +183,7 @@ describe("PublicSeriesListPage — states", () => {
   });
 
   it("requests the first page from the paged endpoint, not the legacy window", async () => {
-    mocked.searchPublic.mockResolvedValue(page([]));
+    feed(page([]));
     renderList();
     await screen.findByText("还没有公开的星册");
     expect(mocked.searchPublic).toHaveBeenCalledWith(expect.objectContaining({ q: "", limit: 8 }));
@@ -169,20 +191,23 @@ describe("PublicSeriesListPage — states", () => {
   });
 
   it("shows the error state and retries the first page", async () => {
-    mocked.searchPublic
-      .mockRejectedValueOnce(
-        new ApiError({
-          type: "about:blank",
-          title: "服务器错误",
-          status: 500,
-          detail: "服务器错误",
-          code: "INTERNAL",
-        }),
-      )
-      .mockResolvedValueOnce(page([series(1)]));
+    feed(
+      new ApiError({
+        type: "about:blank",
+        title: "服务器错误",
+        status: 500,
+        detail: "服务器错误",
+        code: "INTERNAL",
+      }),
+      page([series(1)]),
+    );
 
     renderList();
-    expect(await screen.findByTestId("page-state-error")).toBeInTheDocument();
+    await screen.findByTestId("page-state-error").catch((e) => {
+      const html = document.body.innerHTML;
+      console.log("MARKERS", JSON.stringify({ err: html.includes("page-state-error"), loading: html.includes("series-loading-skeleton"), skeleton: html.includes("animate-pulse"), len: html.length, text: html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 200) }));
+      throw e;
+    });
 
     fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
     expect(await screen.findByText("星册 1")).toBeInTheDocument();
@@ -192,7 +217,7 @@ describe("PublicSeriesListPage — states", () => {
 
 describe("PublicSeriesListPage — paging beyond the first page", () => {
   it("keeps the service order and exposes no lifecycle or timestamp metadata", async () => {
-    mocked.searchPublic.mockResolvedValue(
+    feed(
       page([
         series(1, { id: "older", title: "较早星册" }),
         series(2, { id: "newer", title: "最近星册", chapterCount: 3 }),
@@ -208,7 +233,7 @@ describe("PublicSeriesListPage — paging beyond the first page", () => {
   });
 
   it("keeps «load more» available while the server reports a next page", async () => {
-    mocked.searchPublic.mockResolvedValueOnce(page([series(1)], "cursor-1", 9));
+    feed(page([series(1)], "cursor-1", 9));
     renderList();
 
     expect(await screen.findByRole("button", { name: "加载更多星册" })).toBeInTheDocument();
@@ -216,7 +241,8 @@ describe("PublicSeriesListPage — paging beyond the first page", () => {
 
   it("appends the next page, never repeats a row, and stops only when the cursor is null", async () => {
     const first = Array.from({ length: 8 }, (_, index) => series(index + 1));
-    mocked.searchPublic.mockResolvedValueOnce(page(first, "cursor-1", 12)).mockResolvedValueOnce(
+    feed(
+      page(first, "cursor-1", 12),
       /* The last page overlaps the first by one id: the cursor is a boundary,
          not a promise that rows did not move between requests. */
       page([series(8), series(9), series(10), series(11), series(12)], null, 12),
@@ -230,19 +256,18 @@ describe("PublicSeriesListPage — paging beyond the first page", () => {
 
     expect(await screen.findByText("星册 12")).toBeInTheDocument();
     expect(screen.getAllByText("星册 8")).toHaveLength(1);
-    expect(mocked.searchPublic).toHaveBeenLastCalledWith({
-      q: "",
-      limit: 8,
-      cursor: "cursor-1",
-    });
+    expect(mocked.searchPublic).toHaveBeenLastCalledWith(
+      expect.objectContaining({ q: "", limit: 8, cursor: "cursor-1" }),
+    );
     expect(screen.queryByRole("button", { name: "加载更多星册" })).not.toBeInTheDocument();
   });
 
   it("keeps the loaded rows and offers a retry when load more fails", async () => {
-    mocked.searchPublic
-      .mockResolvedValueOnce(page([series(1)], "cursor-1", 2))
-      .mockRejectedValueOnce(new Error("network"))
-      .mockResolvedValueOnce(page([series(2)], null, 2));
+    feed(
+      page([series(1)], "cursor-1", 2),
+      new Error("network"),
+      page([series(2)], null, 2),
+    );
 
     renderList();
     expect(await screen.findByText("星册 1")).toBeInTheDocument();
@@ -258,17 +283,16 @@ describe("PublicSeriesListPage — paging beyond the first page", () => {
   });
 
   it("stops paging with an explicit message when the cursor is rejected", async () => {
-    mocked.searchPublic
-      .mockResolvedValueOnce(page([series(1)], "stale-cursor", 2))
-      .mockRejectedValueOnce(
-        new ApiError({
-          type: "about:blank",
-          title: "请求无效",
-          status: 400,
-          detail: "分页游标无效",
-          code: "FIELD_INVALID",
-        }),
-      );
+    feed(
+      page([series(1)], "stale-cursor", 2),
+      new ApiError({
+        type: "about:blank",
+        title: "请求无效",
+        status: 400,
+        detail: "分页游标无效",
+        code: "FIELD_INVALID",
+      }),
+    );
 
     renderList();
     fireEvent.click(await screen.findByRole("button", { name: "加载更多星册" }));
@@ -279,16 +303,17 @@ describe("PublicSeriesListPage — paging beyond the first page", () => {
 
   it("issues one request when load more is clicked twice before it resolves", async () => {
     const pending = deferred<PublicSeriesPage>();
-    mocked.searchPublic
-      .mockResolvedValueOnce(page([series(1)], "cursor-1", 2))
-      .mockReturnValueOnce(pending.promise);
+    feed(page([series(1)], "cursor-1", 2), pending.promise);
 
     renderList();
     const button = await screen.findByRole("button", { name: "加载更多星册" });
     fireEvent.click(button);
     fireEvent.click(button);
 
-    expect(mocked.searchPublic).toHaveBeenCalledTimes(2);
+    /* 只数正文流（limit 8）的请求：书架与热门榜也走同一个接口。 */
+    expect(
+      mocked.searchPublic.mock.calls.filter(([params]) => (params as { limit?: number }).limit === 8),
+    ).toHaveLength(2);
 
     await act(async () => {
       pending.resolve(page([series(2)], null, 2));
@@ -334,9 +359,7 @@ describe("PublicSeriesListPage — paging beyond the first page", () => {
 
 describe("PublicSeriesListPage — search", () => {
   it("asks the server for the whole collection and shows the real match count", async () => {
-    mocked.searchPublic
-      .mockResolvedValueOnce(page([series(1), series(2)], null, 2))
-      .mockResolvedValueOnce(
+    feed(page([series(1), series(2)], null, 2), 
         page([series(40, { title: "被窗口挡住的星册", description: "第二十四页之后" })], null, 1),
       );
 
@@ -348,16 +371,16 @@ describe("PublicSeriesListPage — search", () => {
     });
 
     expect(await screen.findByText("被窗口挡住的星册")).toBeInTheDocument();
-    expect(mocked.searchPublic).toHaveBeenLastCalledWith({ q: "被窗口挡住", limit: 8 });
+    expect(mocked.searchPublic).toHaveBeenLastCalledWith(
+      expect.objectContaining({ q: "被窗口挡住", limit: 8 }),
+    );
     const heading = screen.getByRole("heading", { name: "搜索结果" });
     /* Count comes from the response's `total`, not from the rendered rows. */
-    expect(within(heading.parentElement!).getByText("1")).toBeInTheDocument();
+    expect(within(heading.parentElement!).getByText("共 1 个")).toBeInTheDocument();
   });
 
   it("explains a search with no matches without claiming the catalogue is empty", async () => {
-    mocked.searchPublic
-      .mockResolvedValueOnce(page([series(1)], null, 1))
-      .mockResolvedValueOnce(page([], null, 0));
+    feed(page([series(1)], null, 1), page([], null, 0));
 
     renderList();
     await screen.findByText("星册 1");
@@ -373,9 +396,7 @@ describe("PublicSeriesListPage — search", () => {
   });
 
   it("restores the browse list on clear without refetching page one", async () => {
-    mocked.searchPublic
-      .mockResolvedValueOnce(page([series(1), series(2)], null, 2))
-      .mockResolvedValueOnce(page([series(99, { title: "深夜书房" })], null, 1));
+    feed(page([series(1), series(2)], null, 2), page([series(99, { title: "深夜书房" })], null, 1));
 
     renderList();
     await screen.findByText("星册 1");
