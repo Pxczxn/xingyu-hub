@@ -118,7 +118,18 @@ function renderEditor(articleId = DRAFT_ID) {
 }
 
 function bodyTextarea(container: HTMLElement): HTMLTextAreaElement {
-  const node = container.querySelector<HTMLTextAreaElement>("[data-editor-body-input]");
+  /*
+   * 2026-12 改版后正文默认「富文本」（ProseMirror，没有 textarea）。
+   * 直接编辑 Markdown 的用例先切到「源码」页签；已经在源码模式就直接用。
+   */
+  let node = container.querySelector<HTMLTextAreaElement>("[data-editor-body-input]");
+  if (!node) {
+    const sourceTab = screen.queryByRole("tab", { name: "源码" });
+    if (sourceTab) {
+      fireEvent.click(sourceTab);
+      node = container.querySelector<HTMLTextAreaElement>("[data-editor-body-input]");
+    }
+  }
   if (!node) throw new Error("editor body textarea not found");
   return node;
 }
@@ -242,7 +253,10 @@ describe("draft load", () => {
     getTopicsMock.mockRejectedValue(new Error("topics down"));
     const { container } = await renderLoaded();
 
-    expect(within(settings()).getByText("暂无可选话题")).toBeInTheDocument();
+    fireEvent.click(within(settings()).getByRole("button", { name: /选择话题|调整/ }));
+    expect(
+      within(screen.getByRole("dialog", { name: "选择话题" })).getByText("暂无可选话题"),
+    ).toBeInTheDocument();
     expect(bodyTextarea(container)).toHaveValue(DRAFT_BODY);
   });
 });
