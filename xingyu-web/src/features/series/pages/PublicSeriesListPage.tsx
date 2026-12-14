@@ -110,7 +110,12 @@ export function PublicSeriesListPage() {
     !browse.loading &&
     !browse.error &&
     browse.items.length === 0 &&
-    browse.total === 0;
+    /*
+     * `total` 允许为 null（服务端没给总数时）。此前写成 `=== 0`，null 会被
+     * 判成"非空"，于是整个广场没有星册时页面反而落到「该分类下暂无公开星册」
+     * 这句分类文案上——明明没选分类。
+     */
+    (browse.total ?? 0) === 0;
 
   const allTotal =
     categories.reduce((sum, cat) => sum + cat.count, 0) || (browse.total ?? 0);
