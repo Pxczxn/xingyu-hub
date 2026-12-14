@@ -74,7 +74,7 @@ describe("article like", () => {
 
     renderBar();
 
-    const button = await screen.findByRole("button", { name: /已赞/ });
+    const button = await screen.findByRole("button", { name: "取消点赞" });
     expect(button).toHaveAttribute("aria-pressed", "true");
     expect(button).toHaveTextContent("5");
   });
@@ -84,11 +84,11 @@ describe("article like", () => {
     mocked.like.mockResolvedValue(undefined);
 
     renderBar();
-    const button = await screen.findByRole("button", { name: /点赞/ });
+    const button = await screen.findByRole("button", { name: "点赞" });
     await userEvent.click(button);
 
     await waitFor(() => expect(mocked.like).toHaveBeenCalledWith("ARTICLE", "a1"));
-    expect(await screen.findByRole("button", { name: /已赞/ })).toHaveTextContent("4");
+    expect(await screen.findByRole("button", { name: "取消点赞" })).toHaveTextContent("4");
   });
 
   it("unlikes an article", async () => {
@@ -97,11 +97,11 @@ describe("article like", () => {
     mocked.unlike.mockResolvedValue(undefined);
 
     renderBar();
-    const button = await screen.findByRole("button", { name: /已赞/ });
+    const button = await screen.findByRole("button", { name: "取消点赞" });
     await userEvent.click(button);
 
     await waitFor(() => expect(mocked.unlike).toHaveBeenCalledWith("ARTICLE", "a1"));
-    expect(await screen.findByRole("button", { name: /点赞/ })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "点赞" })).toBeInTheDocument();
   });
 
   it("rolls back the optimistic like when the request fails", async () => {
@@ -109,11 +109,11 @@ describe("article like", () => {
     mocked.like.mockRejectedValue(new Error("500"));
 
     renderBar();
-    const button = await screen.findByRole("button", { name: /点赞/ });
+    const button = await screen.findByRole("button", { name: "点赞" });
     await userEvent.click(button);
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: /点赞/ })).toHaveAttribute("aria-pressed", "false");
+      expect(screen.getByRole("button", { name: "点赞" })).toHaveAttribute("aria-pressed", "false");
     });
     expect(await screen.findByRole("alert")).toHaveTextContent("操作失败");
   });
@@ -125,7 +125,7 @@ describe("article like", () => {
     mocked.getBookmarkStatus.mockResolvedValue({ bookmarked: true });
 
     renderBar();
-    const button = await screen.findByRole("button", { name: /已收藏/ });
+    const button = await screen.findByRole("button", { name: "取消收藏" });
     expect(button).toHaveAttribute("aria-pressed", "true");
     expect(mocked.getBookmarkStatus).toHaveBeenCalledWith("ARTICLE", "a1");
   });
@@ -136,11 +136,11 @@ describe("article like", () => {
     mocked.addBookmark.mockResolvedValue(undefined);
 
     renderBar();
-    const button = await screen.findByRole("button", { name: /收藏/ });
+    const button = await screen.findByRole("button", { name: "收藏" });
     await userEvent.click(button);
 
     await waitFor(() => expect(mocked.addBookmark).toHaveBeenCalledWith("ARTICLE", "a1"));
-    expect(await screen.findByRole("button", { name: /已收藏/ })).toHaveAttribute(
+    expect(await screen.findByRole("button", { name: "取消收藏" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
@@ -152,11 +152,11 @@ describe("article like", () => {
     mocked.removeBookmark.mockResolvedValue(undefined);
 
     renderBar();
-    const button = await screen.findByRole("button", { name: /已收藏/ });
+    const button = await screen.findByRole("button", { name: "取消收藏" });
     await userEvent.click(button);
 
     await waitFor(() => expect(mocked.removeBookmark).toHaveBeenCalledWith("ARTICLE", "a1"));
-    expect(await screen.findByRole("button", { name: /^收藏$/ })).toHaveAttribute(
+    expect(await screen.findByRole("button", { name: "收藏" })).toHaveAttribute(
       "aria-pressed",
       "false",
     );
@@ -168,11 +168,11 @@ describe("article like", () => {
     mocked.addBookmark.mockRejectedValue(new Error("500"));
 
     renderBar();
-    const button = await screen.findByRole("button", { name: /^收藏$/ });
+    const button = await screen.findByRole("button", { name: "收藏" });
     await userEvent.click(button);
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: /^收藏$/ })).toHaveAttribute(
+      expect(screen.getByRole("button", { name: "收藏" })).toHaveAttribute(
         "aria-pressed",
         "false",
       );

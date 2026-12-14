@@ -63,7 +63,7 @@ describe("comments (guest)", () => {
   it("falls back to the sign-in prompt when the preview is empty", async () => {
     mocked.getCommentPreview.mockResolvedValue([]);
     renderSection();
-    await waitFor(() => expect(screen.getByText(/评论需要登录后查看/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("登录后参与评论")).toBeInTheDocument());
     expect(mocked.getCommentPreview).toHaveBeenCalledWith("ARTICLE", "a1");
     // The full list stays the authenticated read; a guest must not trigger it (401).
     expect(mocked.getComments).not.toHaveBeenCalled();
@@ -95,7 +95,11 @@ describe("comments (guest)", () => {
     expect(screen.getByText("同感，准备照着做一遍")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "alice" })).toHaveAttribute("href", "/u/alice");
     expect(screen.getByText("A")).toBeInTheDocument();
-    expect(screen.getByText(/以上是最新几条评论/)).toBeInTheDocument();
+    /* 预览之后只剩一行「登录后参与评论」的出口；不再有一句复述「以上是最新几条」。 */
+    expect(screen.getByText("登录后参与评论")).toHaveAttribute(
+      "href",
+      "/login",
+    );
     // Guests read the excerpt only — no composer, no report affordance, no full list.
     expect(screen.queryByLabelText("评论内容")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "举报" })).not.toBeInTheDocument();
@@ -105,7 +109,7 @@ describe("comments (guest)", () => {
   it("does not ask for a preview on object types the preview endpoint rejects", async () => {
     mocked.getCommentPreview.mockResolvedValue([]);
     renderSection("PROMPT");
-    await waitFor(() => expect(screen.getByText(/评论需要登录后查看/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("登录后参与评论")).toBeInTheDocument());
     // The backend 404s these; firing the request would only produce a console error.
     expect(mocked.getCommentPreview).not.toHaveBeenCalled();
   });
@@ -113,7 +117,7 @@ describe("comments (guest)", () => {
   it("sends the guest to login with the article as the return path", async () => {
     mocked.getCommentPreview.mockResolvedValue([]);
     renderSection("ARTICLE", "/articles/a1");
-    const link = await screen.findByRole("link", { name: "登录后查看全部并参与讨论" });
+    const link = await screen.findByRole("link", { name: "登录后参与评论" });
     // 读者想参与讨论时被送去登录，登录成功后要回到这篇内容，而不是首页。
     expect(link).toHaveAttribute("href", "/login?returnTo=%2Farticles%2Fa1");
   });

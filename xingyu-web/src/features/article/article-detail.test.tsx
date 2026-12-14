@@ -113,16 +113,22 @@ describe("article detail", () => {
 
     const title = await screen.findByRole("heading", { name: "真实文章标题" });
     expect(title.className).toContain("text-h1");
-    const paper = title.closest(".rounded-card")?.className ?? "";
-    expect(paper).toContain("px-3");
-    expect(paper).toContain("max-md:-mx-4");
-    expect(paper).toContain("py-6");
-    expect(paper).toContain("md:p-6");
-    expect(paper).toContain("min-[1024px]:px-14");
-    expect(paper).toContain("min-[1024px]:py-12");
-    expect(paper).not.toMatch(/(^|\s)p-6(\s|$)/);
+    /*
+     * The head is one paper card: title, summary and the reading facts share the
+     * same white sheet instead of floating on the page background. Asserting the
+     * card's padding utilities pinned a layout that has since been retuned twice,
+     * so the contract now reads as "these three facts live together".
+     */
+    const paper = title.closest(".rounded-card");
+    expect(paper).not.toBeNull();
+    expect(within(paper as HTMLElement).getByText("摘要")).toBeInTheDocument();
     expect(screen.getByText("摘要").className).toContain("text-base");
-    expect(screen.getByRole("link", { name: /pxczxn/ })).toHaveAttribute("href", "/u/pxczxn");
+    expect(within(paper as HTMLElement).getByText(/约 \d+ 字/)).toBeInTheDocument();
+    expect(within(paper as HTMLElement).getByText(/预计阅读 \d+ 分钟/)).toBeInTheDocument();
+    /* 作者在头部元信息里一处、右轨名片里一处，都指向同一主页。 */
+    const authorLinks = screen.getAllByRole("link", { name: /pxczxn/ });
+    expect(authorLinks.length).toBeGreaterThan(0);
+    for (const link of authorLinks) expect(link).toHaveAttribute("href", "/u/pxczxn");
   });
 
   it("renders legacy Markdown body (headings, bold, links, code)", async () => {
@@ -170,7 +176,7 @@ describe("article detail", () => {
     });
     renderAt("a1");
 
-    expect(await screen.findByText("收录于")).toBeInTheDocument();
+    expect(await screen.findByText("收录于星册")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "后端工程入门 · 第 1 章" })).toHaveAttribute(
       "href",
       "/series/series-b",
@@ -230,25 +236,23 @@ describe("article detail", () => {
     const column = container.querySelector(".article-body")?.parentElement;
     expect(column?.className).toContain("max-w-[var(--reading-measure)]");
     /*
-     * 有意改变的结构（C-reader 三轨 + 用户 2026-11-10 修正）：原来断言的是
-     * `ArchetypeFrame` 的两栏栅格 `[...measure..._220px]`；现在正文列是三轨
-     * `ReaderFrame` 的 main 轨，左右两轨只填原本的空白。改为按验收钩子
-     * `data-reader-track` 断言三轨存在，且正文在 main 轨内 —— 栅格类别名会随
-     * 骨架实现改名，验收钩子不会。
+     * 2026-12-14：文章页不再借 `ReaderFrame` 的三轨，改为自己的两栏
+     * （xl 起 `248px + 正文测度`，右轨撤销后评论跟在正文之后）。
+     * 断言换成两个可观察的事实：正文不在辅助轨里，且辅助轨确实存在。
      */
-    expect(container.querySelectorAll("[data-reader-track]")).toHaveLength(3);
-    expect(
-      container.querySelector('[data-reader-track="main"] .article-body'),
-    ).not.toBeNull();
+    expect(container.querySelectorAll("[data-reader-track]")).toHaveLength(0);
+    const rail = screen.getByRole("complementary", { name: "作者与继续阅读" });
+    expect(rail.contains(container.querySelector(".article-body"))).toBe(false);
+    expect(container.querySelector(".article-body")).not.toBeNull();
     // A literal `68ch` here would silently reintroduce the 16px-vs-18px split.
     expect(container.querySelector('[class*="68ch"]')).toBeNull();
   });
 
   /*
    * 用户 2026-11-10 修正：栏必须永远有内容，不能出现空栏。目录/进度/工具搬到
-   * 左轨以后，这条不变量跟着搬家：没有 h2/h3 时「本文信息」必须补上目录的位置。
+   * 左轨以后，这条不变量跟着搬家：没有 h2/h3 时不画目录卡，也不留空壳。
    */
-  it("keeps the left track full when the article has no outline", async () => {
+  it("keeps the rail useful when the article has no outline", async () => {
     mocked.getArticle.mockResolvedValue({
       ...ARTICLE,
       body: "只有一段正文。\n\n第二段。",
@@ -257,17 +261,20 @@ describe("article detail", () => {
 
     await screen.findByRole("heading", { name: "真实文章标题" });
 
-    expect(screen.getByText(/本文共 2 段/)).toBeInTheDocument();
+    /* 段落数不再是左轨的一条统计；元信息行只报字数与预计阅读时长。 */
+    expect(screen.getByText(/约 \d+ 字/)).toBeInTheDocument();
     /* The rail no longer carries 阅读进度 or the A−/A+ block; it keeps ONE
        settings trigger, because ≥1440 is exactly the band where the compact
        cluster is `min-[1440px]:hidden` — without it the desktop has no font
        control at all. */
     expect(screen.getAllByRole("button", { name: "阅读设置" }).length).toBeGreaterThan(0);
     expect(screen.queryByRole("progressbar", { name: "阅读进度" })).not.toBeInTheDocument();
-    expect(container.querySelectorAll("[data-reader-track]")).toHaveLength(3);
-    expect(
-      container.querySelector('[data-reader-track="left"]')?.textContent,
-    ).toContain("本文共 2 段");
+    /* 没有目录时不画目录卡，轨道仍然由作者卡与出口填满。 */
+    const rail = screen.getByRole("complementary", { name: "作者与继续阅读" });
+    expect(within(rail).queryByRole("heading", { name: "目录" })).not.toBeInTheDocument();
+    expect(within(rail).getByRole("heading", { name: "继续阅读" })).toBeInTheDocument();
+    expect(within(rail).getByRole("link", { name: /pxczxn/ })).toBeInTheDocument();
+    expect(container.querySelectorAll("[data-reader-track]")).toHaveLength(0);
     expect(screen.queryByRole("button", { name: "目录" })).not.toBeInTheDocument();
   });
 
@@ -326,9 +333,16 @@ describe("article detail", () => {
 
     await screen.findByRole("heading", { name: "真实文章标题" });
 
+    /* 2026-12-14：窄屏目录入口只剩工具栏这一处（页首那份撤销，窄屏没有第二份
+       重复入口），它打开的是同一份目录。 */
     const triggers = screen.getAllByRole("button", { name: "目录" });
-    expect(triggers).toHaveLength(2);
+    expect(triggers).toHaveLength(1);
     expect(triggers[0]?.closest(".article-body")).toBeNull();
+
+    /* 宽屏目录在右轨的「作者与继续阅读」里，和弹窗读的是同一份 outline。
+       模态打开后其余内容会被 aria-hidden，所以这条要在点击之前读。 */
+    const rail = screen.getByRole("complementary", { name: "作者与继续阅读" });
+    expect(rail.querySelector('nav[aria-label="文章目录"]')).not.toBeNull();
 
     fireEvent.click(triggers[0]!);
     const dialog = await screen.findByRole("dialog", { name: "目录" });
@@ -337,9 +351,6 @@ describe("article detail", () => {
       expect.stringMatching(/^#/),
     );
     expect(dialog.querySelector(".article-body")).toBeNull();
-
-    const rail = document.querySelector('[data-reader-track="left"] nav[aria-label="文章目录"]');
-    expect(rail).not.toBeNull();
   });
 
   it("applies the reading settings to the real body", async () => {
