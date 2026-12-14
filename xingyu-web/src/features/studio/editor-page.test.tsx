@@ -135,12 +135,35 @@ function setBody(container: HTMLElement, value: string, select = true) {
   return textarea;
 }
 
+/*
+ * 右侧栏现在是「文章设置 / 目录大纲」两个页签（2026-12 改版）。取某个面板前
+ * 先确认它在场，不在就点对应页签 —— 省得每个用例自己记得先切页。
+ */
+function panel(tabLabel: "文章设置" | "目录大纲", landmark: string) {
+  if (!screen.queryByRole("complementary", { name: landmark })) {
+    fireEvent.click(screen.getByRole("button", { name: tabLabel }));
+  }
+  return screen.getByRole("complementary", { name: landmark });
+}
+
 function outline() {
-  return screen.getByRole("complementary", { name: "文章大纲" });
+  return panel("目录大纲", "文章大纲");
 }
 
 function settings() {
-  return screen.getByRole("complementary", { name: "文章设置" });
+  return panel("文章设置", "文章设置");
+}
+
+/*
+ * 话题选择搬进了「选择话题」弹窗（2026-12 改版）：主面板只显示已选标签。
+ * 用例只关心"选中了 AI"，不关心弹窗长相，所以统一走这个动作。
+ */
+function toggleTopic(name: string) {
+  const panel = settings();
+  fireEvent.click(within(panel).getByRole("button", { name: /选择话题|调整/ }));
+  const dialog = screen.getByRole("dialog", { name: "选择话题" });
+  fireEvent.click(within(dialog).getByRole("button", { name: `#${name}` }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "完成" }));
 }
 
 function saveButton() {
@@ -196,7 +219,7 @@ describe("draft load", () => {
       "aria-pressed",
       "true",
     );
-    expect(within(settings()).getByRole("button", { name: "#AI" })).toBeInTheDocument();
+    expect(within(settings()).getByText("#AI")).toBeInTheDocument();
   });
 
   it("shows the not-found state on 404 (backend does not distinguish not-mine)", async () => {
@@ -576,9 +599,9 @@ describe("dirty state", () => {
     fireEvent.click(within(settings()).getByRole("button", { name: "私密" }));
     expect(screen.queryByText("有未保存的修改")).toBeNull();
 
-    fireEvent.click(within(settings()).getByRole("button", { name: "#AI" }));
+    toggleTopic("AI");
     expect(screen.getByText("有未保存的修改")).toBeInTheDocument();
-    fireEvent.click(within(settings()).getByRole("button", { name: "#AI" }));
+    toggleTopic("AI");
     expect(screen.queryByText("有未保存的修改")).toBeNull();
   });
 });
@@ -675,7 +698,7 @@ describe("manual save", () => {
     await renderLoaded();
 
     fireEvent.click(within(settings()).getByRole("button", { name: "不收录" }));
-    fireEvent.click(within(settings()).getByRole("button", { name: "#AI" }));
+    toggleTopic("AI");
     fireEvent.click(within(settings()).getByRole("button", { name: "#开发" }));
     fireEvent.click(saveButton());
 
