@@ -87,10 +87,12 @@ describe("collectionsApi", () => {
     expect(isCollectionVisibility("INVALID_WEB_V2_TEST")).toBe(false);
   });
 
-  it("does not expose item or bookmark wrappers", () => {
+  it("exposes only removal for collection items", () => {
+    /* 加入条目仍缺：validateObject 依赖 search_document，收藏时它还没写入，必然 404。
+       移除只是 DELETE 关系表，所以这一个是有意放行的。 */
     expect(collectionsApi).not.toHaveProperty("addItem");
-    expect(collectionsApi).not.toHaveProperty("removeItem");
     expect(collectionsApi).not.toHaveProperty("moveItem");
     expect(collectionsApi).not.toHaveProperty("bookmark");
+    expect(collectionsApi).toHaveProperty("removeItem");
   });
 });

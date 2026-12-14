@@ -10,7 +10,7 @@ describe("ArchetypeFrame SK3 rail", () => {
       </ArchetypeFrame>,
     );
     expect(container.firstElementChild?.className).toContain(
-      "lg:grid-cols-[minmax(0,1fr)_280px]",
+      "lg:grid-cols-[minmax(0,1fr)_var(--rail-wide)]",
     );
     expect(container.firstElementChild?.className).not.toContain("min-[1176px]:grid");
   });
@@ -22,7 +22,7 @@ describe("ArchetypeFrame SK3 rail", () => {
       </ArchetypeFrame>,
     );
     const className = container.firstElementChild?.className ?? "";
-    expect(className).toContain("min-[1176px]:grid-cols-[minmax(0,1fr)_280px]");
+    expect(className).toContain("min-[1176px]:grid-cols-[minmax(0,1fr)_var(--rail-wide)]");
     expect(className).not.toContain("lg:grid");
     expect(container).toHaveTextContent("说明");
     expect(container).toHaveTextContent("表单");

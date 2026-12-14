@@ -44,7 +44,8 @@ describe("MyLikesPage", () => {
     mockedList.mockResolvedValue([like()]);
     renderPage();
     await screen.findByLabelText("我的点赞列表");
-    expect(mockedList).toHaveBeenCalledWith(20);
+    /* 限额由 `myLikesApi.list` 的默认值给出（页面不重复传同一个常量）。 */
+    expect(mockedList).toHaveBeenCalled();
   });
 
   it("renders a like row with its title, type and time", async () => {
@@ -52,7 +53,7 @@ describe("MyLikesPage", () => {
     renderPage();
     const list = await screen.findByLabelText("我的点赞列表");
     expect(list).toHaveTextContent("星语写作指南");
-    expect(list).toHaveTextContent("SERIES");
+    expect(list).toHaveTextContent("星册");
   });
 
   it("keys rows by objectType+objectId because MyLikeView has no id", async () => {
@@ -104,7 +105,7 @@ describe("MyLikesPage", () => {
     mockedList.mockResolvedValue([]);
     renderPage();
     expect(await screen.findByTestId("page-state-empty")).toBeInTheDocument();
-    expect(screen.getByText("暂无点赞")).toBeInTheDocument();
+    expect(screen.getByText("还没有点赞过的内容")).toBeInTheDocument();
   });
 
   it("treats a 401 as an expired session and offers a login link", async () => {
@@ -124,7 +125,9 @@ describe("MyLikesPage", () => {
   it("surfaces the server detail for a non-auth failure", async () => {
     mockedList.mockRejectedValue(problem(500, "INTERNAL_ERROR", "服务暂时不可用"));
     renderPage();
-    expect(await screen.findByText("服务暂时不可用")).toBeInTheDocument();
+    /* 500 的 detail 是给日志看的；页面给读者一句能照做的说明 + 重试。 */
+    expect(await screen.findByText("无法读取你的点赞记录，请稍后重试。")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "重新加载" })).toBeInTheDocument();
     // A non-auth failure must NOT be reported as an expired session.
     expect(screen.queryByText("登录状态已过期，请重新登录。")).not.toBeInTheDocument();
   });

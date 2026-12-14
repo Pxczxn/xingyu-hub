@@ -159,12 +159,14 @@ describe("phase 2D moment routes", () => {
     expect(link).toHaveAttribute("href", "/login?returnTo=%2Fmoments");
   });
 
-  it("keeps /moments reachable outside the primary nav", async () => {
+  it("keeps /moments in the primary nav and reachable", async () => {
     renderAt("/moments");
     expect(await screen.findByRole("heading", { name: "此刻" })).toBeInTheDocument();
     expect(screen.getByTestId("current-path")).toHaveTextContent("/moments");
     const nav = screen.getByRole("navigation", { name: "主导航" });
-    expect(nav).not.toHaveTextContent("此刻");
+    /* 2026-12：此刻升为主导航的一等入口，不再是"导航外的隐藏页"。
+       原先这里断言"主导航不含此刻"，与产品方向相反。 */
+    expect(within(nav).getByRole("link", { name: "此刻" })).toHaveAttribute("href", "/moments");
     expect(within(nav).getByRole("link", { name: "首页" })).toHaveAttribute("href", "/");
     expect(within(nav).getByRole("link", { name: "发现" })).toHaveAttribute("href", "/rank");
     expect(within(nav).getByRole("link", { name: "星系" })).toHaveAttribute("href", "/galaxies");

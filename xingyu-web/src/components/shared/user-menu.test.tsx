@@ -150,12 +150,17 @@ describe("UserMenu", () => {
     expect(onLogout).toHaveBeenCalledTimes(1);
   });
 
-  it("links the guide from the 反馈与申诉 group", () => {
+  it("points 推荐反馈 at the feedback page, not the guide", () => {
     renderMenu();
     fireEvent.click(trigger());
     openGroup("反馈与申诉");
 
-    expect(screen.getByRole("link", { name: "推荐反馈" })).toHaveAttribute("href", "/guide");
+    /* 2026-12-14：菜单里的「推荐反馈」与页脚同名入口一致，指向反馈页；
+       指南目录是另一个去处（`/guide`），两处不要再混。 */
+    expect(screen.getByRole("link", { name: "推荐反馈" })).toHaveAttribute(
+      "href",
+      "/feedback/recommendations",
+    );
   });
 
   it("routes the feedback entries to the real report and appeal pages", () => {

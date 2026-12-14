@@ -12,9 +12,10 @@ describe("SectionRail", () => {
 
     const rail = screen.getByRole("complementary", { name: "社区侧栏" });
     expect(rail.className).toContain("lg:sticky");
-    expect(rail.className).toContain("top-[calc(var(--shell-header-height)+2rem)]");
-    expect(rail.className).not.toContain("+1rem)]");
-    expect(rail.className).not.toContain("overflow-y-auto");
+    expect(rail.className).toContain("top-[calc(var(--shell-header-height)+1rem)]");
+    expect(rail.className).not.toContain("+2rem)]");
+    /* 轨道自己就是滚动容器（max-h + overflow-y-auto）；要防的是"轨里再套一层滚动"。 */
+    expect(rail.className).toContain("lg:overflow-y-auto");
     expect(rail.innerHTML).not.toContain("overflow-y-auto");
   });
 });

@@ -78,8 +78,9 @@ describe("MySubmissionsPage — states", () => {
   it("shows an empty state when there are no submissions", async () => {
     mocked.listMine.mockResolvedValue([]);
     renderPage();
-    expect(await screen.findByTestId("page-state-empty")).toBeInTheDocument();
-    expect(screen.getByText("暂无投稿记录")).toBeInTheDocument();
+    /* 空态现在是一条行内提示，不再套用整页 PageState 卡。 */
+    expect(await screen.findByText("暂无投稿记录")).toBeInTheDocument();
+    expect(screen.queryByLabelText("我的投稿列表")).not.toBeInTheDocument();
   });
 
   it("does NOT paginate — it is a single bounded read", async () => {
@@ -183,6 +184,7 @@ describe("MySubmissionsPage — row content", () => {
     mocked.listMine.mockResolvedValue([submission({ status: "PENDING" })]);
     renderPage();
     await screen.findByLabelText("我的投稿列表");
-    expect(screen.getByText(/审核队列/)).toBeInTheDocument();
+    /* 行内给的是状态胶囊（待审核），不再复述一句"在审核队列中"。 */
+    expect(screen.getByText("待审核")).toBeInTheDocument();
   });
 });

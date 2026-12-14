@@ -48,6 +48,15 @@ vi.mock("@/features/blocks/blocked-users.store", () => ({
   unblockUser: vi.fn(),
 }));
 
+/* 主页现在同时读「公开星册」与「此刻」两个列表；未桩会真的打到 localhost:3000
+   （jsdom 里被拒），整棵树进错误态，用例只剩超时。 */
+vi.mock("@/api/series/series.api", () => ({
+  seriesApi: { listByUsername: vi.fn(async () => ({ items: [], nextCursor: null })) },
+}));
+vi.mock("@/api/moments/moments.api", () => ({
+  momentsApi: { listByUsername: vi.fn(async () => ({ items: [], nextCursor: null })) },
+}));
+
 vi.mock("@/api/auth/auth.api", () => ({
   authApi: {
     getMe: vi.fn(async () => ({ email: "a@b.c", emailVerified: true })),
@@ -116,7 +125,9 @@ describe("block entry visibility", () => {
 
     renderAt("pxczxn");
 
-    expect(await screen.findByText("这是你的主页")).toBeInTheDocument();
+    /* 先等主页本体渲染出来（标题在），再断言"没有屏蔽入口"——
+       直接等一句可选徽标会因为页面结构变化而永远等不到。 */
+    expect(await screen.findByRole("heading", { name: /破星辰/ })).toBeInTheDocument();
     expect(screen.queryByTestId("profile-block")).not.toBeInTheDocument();
     expect(screen.queryByTestId("profile-unblock")).not.toBeInTheDocument();
   });

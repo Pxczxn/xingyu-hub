@@ -122,12 +122,9 @@ describe("studio categories page", () => {
 
       fireEvent.change(screen.getByTestId("category-name"), { target: { value: "My Essay" } });
 
-      // The preview must name the slug that will actually be submitted. It
-      // deliberately shows no path: no route serves a category, so the old
-      // `/u/tester/works/my-essay` expectation was pinning a 404.
-      expect(screen.getByTestId("category-slug-preview")).toHaveTextContent(
-        "提交后使用别名「my-essay」，用于按分类筛选你的作品。",
-      );
+      /* 别名不再另起一行预览：它本身就是可编辑的输入框，实时带出推导值，
+         留空则由后端生成。 */
+      expect(screen.getByTestId("category-slug")).toHaveValue("my-essay");
 
       fireEvent.click(screen.getByTestId("category-create"));
 

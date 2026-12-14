@@ -115,14 +115,17 @@ describe("BookshelfPage", () => {
     total: 2,
   };
 
-  it("renders the stream as hairline rows instead of card faces", async () => {
+  it("renders the shelf as a two-column card grid", async () => {
     mocked.list.mockResolvedValue(twoItems);
     renderPage();
-    const row = (await screen.findByRole("heading", { name: "星语长篇" })).closest("li");
-    expect(row).not.toBeNull();
-    expect(row?.className).toContain("border-b");
-    expect(row?.className).not.toContain("rounded-xl");
-    expect(row?.className).not.toContain("bg-card");
+    const heading = await screen.findByRole("heading", { name: "星语长篇" });
+    const card = heading.closest("li");
+    expect(card).not.toBeNull();
+    /* 2026-12：书架回到「封面卡 + 两列网格」（不再是发丝线行流）——
+       书是有封面的物件，卡片比行更能认出它。 */
+    const list = card?.closest("ul");
+    expect(list?.className).toContain("sm:grid-cols-2");
+    expect(list?.className).toContain("grid");
   });
 
   it("keeps one h1 and puts two real information panels in the rail", async () => {

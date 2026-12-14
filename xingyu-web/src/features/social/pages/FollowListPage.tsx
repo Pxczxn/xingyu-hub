@@ -273,14 +273,21 @@ export function FollowListPage({ direction }: { direction: Direction }) {
                     {pending[user.userId] ? "处理中…" : "取消关注"}
                   </Button>
                 ) : direction === "followers" ? (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={Boolean(pending[user.userId])}
-                    onClick={() => void onFollowBack(user)}
-                  >
-                    {pending[user.userId] ? "关注中…" : "关注"}
-                  </Button>
+                  /*
+                   * `followedAt` 是"你已经回关"的唯一证据（后端只给这一个字段）。
+                   * 有它就不再画「关注」——否则已经互关的人还挂着一个点了没意义的
+                   * 按钮，回关成功后按钮也留在原地。
+                   */
+                  user.followedAt ? null : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={Boolean(pending[user.userId])}
+                      onClick={() => void onFollowBack(user)}
+                    >
+                      {pending[user.userId] ? "关注中…" : "关注"}
+                    </Button>
+                  )
                 ) : null
               }
             />

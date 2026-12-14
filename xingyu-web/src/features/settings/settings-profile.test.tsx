@@ -434,9 +434,9 @@ describe("SettingsProfilePage — live preview rail", () => {
     const rail = screen.getByRole("complementary", { name: "预览与保存" });
     expect(rail).toContainElement(preview);
     expect(rail.className).toContain("lg:sticky");
-    expect(rail.className).toContain("top-[calc(var(--shell-header-height)+2rem)]");
+    expect(rail.className).toContain("top-[calc(var(--shell-header-height)+1rem)]");
     expect(container.firstElementChild?.className).toContain(
-      "min-[1176px]:grid-cols-[minmax(0,1fr)_280px]",
+      "min-[1176px]:grid-cols-[minmax(0,1fr)_var(--rail-wide)]",
     );
   });
 

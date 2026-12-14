@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { collectionsApi } from "@/api/collections/collections.api";
 import { ApiError } from "@/api/client";
@@ -154,8 +154,11 @@ describe("CollectionManagePage", () => {
     });
     renderManage();
     await screen.findByRole("heading", { name: "夜间读物" });
-    fireEvent.change(screen.getByLabelText("名称"), { target: { value: "改名后" } });
-    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    /* 2026-12：改名与可见范围收进「编辑收藏夹」弹层，不再是常驻表单。 */
+    fireEvent.click(screen.getByRole("button", { name: "编辑信息" }));
+    const dialog = await screen.findByRole("dialog", { name: "编辑收藏夹" });
+    fireEvent.change(within(dialog).getByLabelText("名称"), { target: { value: "改名后" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
     await waitFor(() => {
       expect(mocked.update).toHaveBeenCalledWith("col-1", {
         title: "改名后",
@@ -175,8 +178,11 @@ describe("CollectionManagePage", () => {
     });
     renderManage();
     await screen.findByRole("heading", { name: "夜间读物" });
-    fireEvent.click(screen.getByDisplayValue("PUBLIC"));
-    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "编辑信息" }));
+    const dialog = await screen.findByRole("dialog", { name: "编辑收藏夹" });
+    /* 可见范围是三选一单选（不再是浏览器原生 select），标签用中文。 */
+    fireEvent.click(within(dialog).getByRole("radio", { name: "所有人可查看" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
     await waitFor(() => {
       expect(mocked.update).toHaveBeenCalledWith("col-1", {
         title: "夜间读物",

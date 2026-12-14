@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { meInsightsApi } from "@/api/moments/moments.api";
 import { articlesApi } from "@/api/articles/articles.api";
@@ -121,8 +121,14 @@ describe("studio analytics page", () => {
       ]);
       renderPage();
 
-      expect(await screen.findByText(/共有 3 篇稿件/)).toBeInTheDocument();
-      expect(screen.getByText(/2 篇是尚未提交审核的草稿/)).toBeInTheDocument();
+      /* 2026-12：草稿不再写成两句总结，而是「稿件状态」表按状态分行，
+         读者能同时看到占比。断言行，而不是断言一句话。 */
+      await screen.findByText("稿件状态");
+      const tables = screen.getAllByRole("table");
+      const statusTable = tables[tables.length - 1];
+      /* 数量在行的 <td> 里，行头（th[scope=row]）只有状态名，所以断言整行。 */
+      expect(within(statusTable).getByRole("row", { name: /草稿/ })).toHaveTextContent("2");
+      expect(within(statusTable).getByRole("row", { name: /已发布/ })).toHaveTextContent("1");
     });
 
     it("does not blank the counters when the article list fails", async () => {

@@ -78,8 +78,10 @@ describe("MyFollowingPage", () => {
     mockedSocial.listMyFollowing.mockResolvedValue([ALICE, BOB]);
     renderFollowing();
 
-    expect(await screen.findByRole("link", { name: "爱丽丝" })).toHaveAttribute("href", "/u/alice");
-    expect(screen.getByRole("link", { name: "bob" })).toHaveAttribute("href", "/u/bob");
+    /* 「爱丽丝」同时出现在行内与右栏「最近关注」，先锁定列表范围。 */
+    const list = await screen.findByRole("list", { name: "我的关注列表" });
+    expect(within(list).getByRole("link", { name: "爱丽丝" })).toHaveAttribute("href", "/u/alice");
+    expect(within(list).getByRole("link", { name: "bob" })).toHaveAttribute("href", "/u/bob");
     expect(screen.getByText("共 2 位")).toBeInTheDocument();
   });
 
@@ -90,11 +92,15 @@ describe("MyFollowingPage", () => {
     expect(within(nav).getByRole("link", { name: "关注" })).toHaveAttribute("aria-current", "page");
   });
 
-  it("does not offer an unfollow button on the following list", async () => {
+  it("offers 取消关注 on the following list, never 关注", async () => {
+    mockedUsers.unfollowUser.mockResolvedValue(undefined);
     mockedSocial.listMyFollowing.mockResolvedValue([ALICE]);
     renderFollowing();
-    await screen.findByRole("link", { name: "爱丽丝" });
-    expect(screen.queryByRole("button", { name: "关注" })).not.toBeInTheDocument();
+    const list = await screen.findByRole("list", { name: "我的关注列表" });
+    /* 关注列表的动作是"取关"；在这一页再出现「关注」就是把方向搞反了。 */
+    expect(within(list).queryByRole("button", { name: "关注" })).not.toBeInTheDocument();
+    await userEvent.setup().click(within(list).getByRole("button", { name: "取消关注" }));
+    expect(mockedUsers.unfollowUser).toHaveBeenCalledWith("alice");
   });
 
   it("shows the empty state with guidance", async () => {

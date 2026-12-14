@@ -60,7 +60,7 @@ describe("SettingsBlocksPage — list", () => {
 
     render(<SettingsBlocksPage />);
 
-    expect(await screen.findByText("还没有屏蔽任何用户")).toBeInTheDocument();
+    expect(await screen.findByText("还没有屏蔽任何星友")).toBeInTheDocument();
     expect(screen.queryByTestId("blocks-list")).not.toBeInTheDocument();
   });
 
@@ -89,7 +89,7 @@ describe("SettingsBlocksPage — unblock", () => {
 
     await waitFor(() => expect(mockedUnblock).toHaveBeenCalledWith("alice"));
     await waitFor(() => expect(mockedLoad).toHaveBeenCalledTimes(2));
-    expect(await screen.findByText("还没有屏蔽任何用户")).toBeInTheDocument();
+    expect(await screen.findByText("还没有屏蔽任何星友")).toBeInTheDocument();
   });
 
   it("reports a failure and keeps the user listed", async () => {

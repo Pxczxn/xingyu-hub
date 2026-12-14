@@ -71,11 +71,12 @@ describe("ReaderFrame", () => {
 
     const left = container.querySelector('[data-reader-track="left"]');
     const right = container.querySelector('[data-reader-track="right"]');
-    expect(left?.className).toContain("min-[1440px]:sticky");
-    expect(right?.className).toContain("min-[1440px]:sticky");
-    expect(left?.className).toContain("top-[calc(var(--shell-header-height)+2rem)]");
-    expect(right?.className).toContain("top-[calc(var(--shell-header-height)+2rem)]");
-    expect(left?.className).not.toContain("+1rem)]");
+    expect(left?.className).toContain("min-[1280px]:sticky");
+    expect(right?.className).toContain("min-[1280px]:sticky");
+    expect(left?.className).toContain("top-[calc(var(--shell-header-height)+var(--space-rail-top))]");
+    expect(right?.className).toContain("top-[calc(var(--shell-header-height)+var(--space-rail-top))]");
+    /* 偏移量已从写死的 2rem 收进 token；写死的值不允许再回到类名里。 */
+    expect(left?.className).not.toContain("+2rem)]");
     expect(left?.className).not.toContain("overflow-y-auto");
     expect(right?.className).not.toContain("overflow-y-auto");
     expect(left?.firstElementChild?.className).toContain("overflow-y-auto");
