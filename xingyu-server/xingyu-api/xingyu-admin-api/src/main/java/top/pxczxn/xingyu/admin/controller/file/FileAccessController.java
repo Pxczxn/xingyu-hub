@@ -1,8 +1,8 @@
 package top.pxczxn.xingyu.admin.controller.file;
 
+import top.pxczxn.xingyu.file.support.StoredFileStorageService;
 import top.pxczxn.xingyu.oss.StoragePathException;
 import top.pxczxn.xingyu.oss.StoragePaths;
-import top.pxczxn.xingyu.system.helper.SystemConfigHelper;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -42,7 +42,7 @@ public class FileAccessController {
         "private/",
     };
 
-    private final SystemConfigHelper configHelper;
+    private final StoredFileStorageService storedFileStorageService;
 
     /**
      * 访问本地文件
@@ -67,7 +67,7 @@ public class FileAccessController {
             }
         }
 
-        String basePath = configHelper.getStorageLocalPath();
+        String basePath = storedFileStorageService.resolveLocalBasePath();
 
         try {
             Path fullPath = StoragePaths.resolveInsideRoot(basePath, relative);

@@ -44,7 +44,8 @@ public class PublicationService {
 
         Article article = articleMapper.selectById(submission.getArticleId());
         String ownerId = article == null ? null : article.getOwnerId();
-        if (StringUtils.hasText(ownerId)) {
+        boolean isPrivateArticle = "PRIVATE".equalsIgnoreCase(revision.getVisibility());
+        if (StringUtils.hasText(ownerId) && !isPrivateArticle) {
             String promotedBody = fileService.promotePrivateMediaInText(revision.getBody(), ownerId);
             String promotedCover = fileService.promotePrivateMediaUrl(revision.getCoverUrl(), ownerId);
             boolean changed = !java.util.Objects.equals(promotedBody, revision.getBody())

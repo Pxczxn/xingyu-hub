@@ -230,15 +230,42 @@ public class CommunityMessageController {
             return ResponseEntity.notFound().build();
         }
         byte[] bytes = fileService.getFileBytes(access.fileId());
-        String contentType = file.getFileType() == null || file.getFileType().isBlank()
-                ? MediaType.APPLICATION_OCTET_STREAM_VALUE
-                : file.getFileType();
+        String suffix = normalizeSuffix(file.getFileSuffix(), access.fileName());
+        String safeImageMime = safeInlineImageMime(suffix);
+        String contentType = safeImageMime != null ? safeImageMime : MediaType.APPLICATION_OCTET_STREAM_VALUE;
+        String dispositionType = safeImageMime != null ? "inline" : "attachment";
+        String safeName = sanitizeFileName(access.fileName());
+        String encodedName = java.net.URLEncoder.encode(safeName, java.nio.charset.StandardCharsets.UTF_8)
+                .replace("+", "%20");
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_TYPE, contentType)
+                .header("X-Content-Type-Options", "nosniff")
                 .header(
                         HttpHeaders.CONTENT_DISPOSITION,
-                        "inline; filename=\"" + sanitizeFileName(access.fileName()) + "\"")
+                        dispositionType + "; filename=\"" + safeName + "\"; filename*=UTF-8''" + encodedName)
                 .body(bytes);
+    }
+
+    private static String normalizeSuffix(String fileSuffix, String fileName) {
+        String raw = fileSuffix;
+        if ((raw == null || raw.isBlank()) && fileName != null && fileName.contains(".")) {
+            raw = fileName.substring(fileName.lastIndexOf('.') + 1);
+        }
+        if (raw == null) {
+            return "";
+        }
+        String trimmed = raw.trim().toLowerCase(java.util.Locale.ROOT);
+        return trimmed.startsWith(".") ? trimmed.substring(1) : trimmed;
+    }
+
+    private static String safeInlineImageMime(String suffix) {
+        return switch (suffix) {
+            case "jpg", "jpeg" -> MediaType.IMAGE_JPEG_VALUE;
+            case "png" -> MediaType.IMAGE_PNG_VALUE;
+            case "gif" -> MediaType.IMAGE_GIF_VALUE;
+            case "webp" -> "image/webp";
+            default -> null;
+        };
     }
 
     /** 文件名会进响应头，去掉引号与换行，避免头注入 / 头部截断。 */

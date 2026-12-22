@@ -28,7 +28,11 @@ import top.pxczxn.xingyu.community.event.ChatMessageSentEvent;
 import top.pxczxn.xingyu.community.event.CommunityChatRealtimeEvent;
 import top.pxczxn.xingyu.community.support.ProfileSettingsSupport;
 import top.pxczxn.xingyu.community.support.TokenSupport;
+import top.pxczxn.xingyu.file.community.CommunityFilePurpose;
+import top.pxczxn.xingyu.file.entity.SysFile;
+import top.pxczxn.xingyu.file.service.SysFileService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -64,6 +68,9 @@ public class ConversationService {
     private final CommunityAccountService accountService;
     private final CommunityProperties communityProperties;
     private final ApplicationEventPublisher eventPublisher;
+
+    @Autowired(required = false)
+    private SysFileService fileService;
 
     /** 重连对账结果：升序消息 + 是否可能还有更多。 */
     public record MessageBackfillView(List<ChatMessageView> messages, boolean hasMore) {
@@ -753,6 +760,14 @@ public class ConversationService {
         String attachmentUrl = trimToNull(body.get("attachmentUrl"));
         String attachmentName = trimToNull(body.get("attachmentName"));
         Long attachmentFileId = parseAttachmentFileId(body.get("attachmentFileId"));
+        if (attachmentFileId != null && fileService != null) {
+            SysFile attachmentFile = fileService.getById(attachmentFileId);
+            if (attachmentFile == null
+                    || !user.getId().equals(attachmentFile.getOwnerUserId())
+                    || !CommunityFilePurpose.MESSAGE_ATTACHMENT.name().equalsIgnoreCase(attachmentFile.getFilePurpose())) {
+                throw new ContractException(ErrorCode.AUTH_FORBIDDEN, "无权引用该附件");
+            }
+        }
         String messageBody = body.get("body");
         if (MSG_IMAGE.equals(messageType) || MSG_FILE.equals(messageType)) {
             if (attachmentUrl == null) {

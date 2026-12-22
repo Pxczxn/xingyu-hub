@@ -1,12 +1,10 @@
 <template>
   <div class="image-upload">
     <n-upload
-      :action="uploadUrl"
-      :headers="headers"
+      :custom-request="handleUpload"
       :max="1"
       list-type="image-card"
       v-model:file-list="fileList"
-      @finish="handleFinish"
       @remove="handleRemove"
       accept="image/*"
     >
@@ -16,10 +14,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
-import { type UploadFileInfo } from 'naive-ui'
-import { useUserStore } from '@/stores/user'
-import { TOKEN_HEADER } from '@/utils/request'
+import { ref, watch } from 'vue'
+import { useMessage, type UploadCustomRequestOptions, type UploadFileInfo } from 'naive-ui'
+import { fileApi } from '@/api/system'
 
 const props = defineProps<{
   modelValue?: string
@@ -29,12 +26,7 @@ const emit = defineEmits<{
   (e: 'update:modelValue', value: string | undefined): void
 }>()
 
-const userStore = useUserStore()
-
-const uploadUrl = '/api/sys/file/upload/image'
-const headers = computed(() => ({
-  [TOKEN_HEADER]: userStore.token || ''
-}))
+const message = useMessage()
 
 // 文件列表
 const fileList = ref<UploadFileInfo[]>([])
@@ -53,26 +45,24 @@ watch(() => props.modelValue, (val) => {
   }
 }, { immediate: true })
 
-// 上传完成
-function handleFinish({ file, event }: { file: UploadFileInfo, event?: ProgressEvent }) {
+// 统一走 request.ts（自动携带鉴权头并支持 XYC1 响应解密）
+async function handleUpload(options: UploadCustomRequestOptions) {
+  const { file, onFinish, onError } = options
   try {
-    const response = JSON.parse((event?.target as XMLHttpRequest).response)
-    console.log('上传响应:', response)
-    if ((response.code === 0 || response.code === 200) && response.data) {
-      // 返回的是 SysFile 对象，优先使用 url
-      const data = response.data as { url?: string; filePath?: string } | string
-      const url = typeof data === 'string' ? data : (data.url || data.filePath)
-      if (url) {
-        console.log('图片URL:', url)
-        emit('update:modelValue', url)
-        file.url = url
-        file.status = 'finished'
-      }
+    const result = await fileApi.uploadImage(file.file as File)
+    const url = result.url || result.filePath
+    if (url) {
+      emit('update:modelValue', url)
+      file.url = url
+      file.status = 'finished'
+      onFinish()
+      return
     }
-  } catch (e) {
-    console.error('上传失败', e)
+    throw new Error('上传响应缺少文件地址')
+  } catch {
+    message.error('图片上传失败')
+    onError()
   }
-  return file
 }
 
 // 移除图片

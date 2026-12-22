@@ -96,6 +96,19 @@ public class StoredFileStorageService {
         return (long) configHelper.getStorageMaxSize() * 1024L * 1024L;
     }
 
+    /**
+     * 解析本地文件访问根目录：与主存储写入配置保持一致，避免 sys_file_config 与 sys_config_group 读写分裂。
+     */
+    public String resolveLocalBasePath() {
+        SysFileConfig master = getMasterConfig();
+        if (master != null
+                && "local".equalsIgnoreCase(master.getStorageType())
+                && StringUtils.hasText(master.getBasePath())) {
+            return master.getBasePath();
+        }
+        return configHelper.getStorageLocalPath();
+    }
+
     private FileStorage cached(Long configId, String bucket, java.util.function.Supplier<FileStorage> factory) {
         String key = configId + ":" + (bucket == null ? "" : bucket);
         return cache.computeIfAbsent(key, ignored -> factory.get());

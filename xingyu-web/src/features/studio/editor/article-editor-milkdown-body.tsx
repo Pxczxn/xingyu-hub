@@ -17,6 +17,8 @@ import {
 import type { EditorFormatState } from "@/lib/milkdown-editor-format-state";
 import { syncMilkdownEditorUi } from "@/lib/milkdown-editor-format-state";
 import { ArticleMarkdownBody } from "@/lib/article-markdown";
+import { apiRequestBlob } from "@/api/client";
+import { isCommunityPrivateMediaPath } from "@/lib/community-private-media";
 import { describeEditorImageUploadError, uploadEditorImage } from "./editor-image-upload";
 import "@milkdown/crepe/theme/common/code-mirror.css";
 import "@milkdown/crepe/theme/common/cursor.css";
@@ -91,8 +93,17 @@ function MilkdownEditorInner({
   const valueRef = useRef(value);
   const initialValueRef = useRef(ensureCanonicalMarkdownBody(value));
   const formatListenersRef = useRef(new Set<(state: EditorFormatState) => void>());
+  const privateBlobUrlsRef = useRef(new Map<string, string>());
   const [dragging, setDragging] = useState(false);
   const [editorFocused, setEditorFocused] = useState(false);
+
+  useEffect(() => {
+    const map = privateBlobUrlsRef.current;
+    return () => {
+      map.forEach((objectUrl) => URL.revokeObjectURL(objectUrl));
+      map.clear();
+    };
+  }, []);
 
   onChangeRef.current = onChange;
   onUploadErrorRef.current = onUploadError;
@@ -129,6 +140,19 @@ function MilkdownEditorInner({
           mode: "block",
         },
         [CrepeFeature.ImageBlock]: {
+          proxyDomURL: async (url) => {
+            if (!isCommunityPrivateMediaPath(url)) return url;
+            const cached = privateBlobUrlsRef.current.get(url);
+            if (cached) return cached;
+            try {
+              const blob = await apiRequestBlob(url);
+              const objectUrl = URL.createObjectURL(blob);
+              privateBlobUrlsRef.current.set(url, objectUrl);
+              return objectUrl;
+            } catch {
+              return url;
+            }
+          },
           onUpload: async (file) => {
             onUploadingChangeRef.current?.(true);
             try {

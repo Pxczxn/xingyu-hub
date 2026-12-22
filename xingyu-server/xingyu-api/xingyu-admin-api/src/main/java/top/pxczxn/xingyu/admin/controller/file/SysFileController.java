@@ -88,6 +88,18 @@ public class SysFileController {
     }
 
     /**
+     * 上传公开图片资产（站点 Logo 等，免登录可通过 /api/v1/media/public/{id} 访问）
+     */
+    @PostMapping("/upload/public-image")
+    @SaCheckPermission("sys:file:upload")
+    @Log(title = "上传公开图片", businessType = BusinessType.INSERT)
+    public Result<SysFile> uploadPublicImage(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(required = false, defaultValue = "site") String category) {
+        return Result.ok(fileService.uploadPublicImage(file, category));
+    }
+
+    /**
      * 下载文件
      */
     @GetMapping("/download/{id}")

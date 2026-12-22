@@ -1865,11 +1865,11 @@ async function handleRefresh() {
   }
 }
 
-// Logo 上传
+// Logo 上传（走公开资产接口，返回免登录可访问的 /api/v1/media/public/{id}）
 async function handleLogoUpload(options: UploadCustomRequestOptions) {
   const { file, onFinish, onError } = options
   try {
-    const result = await fileApi.upload(file.file as File)
+    const result = await fileApi.uploadPublicImage(file.file as File, 'site')
     configs.system.siteLogo = result.url
     message.success('Logo上传成功')
     onFinish()

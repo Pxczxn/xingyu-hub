@@ -43,9 +43,32 @@ public final class FileContentValidator {
         if ("svg".equals(extension) || "html".equals(extension) || "htm".equals(extension)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "不允许上传该类型文件");
         }
+        if ("webp".equals(extension)) {
+            validateWebpHeader(file);
+            return;
+        }
         try (InputStream in = file.getInputStream()) {
             BufferedImage image = ImageIO.read(in);
             if (image == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "无法识别的图片内容");
+            }
+        } catch (IOException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "图片读取失败");
+        }
+    }
+
+    /**
+     * JDK 标准 ImageIO 不内置 WebP 解码器，校验 RIFF/WEBP 容器头及 VP8/VP8L/VP8X 块标识。
+     */
+    private static void validateWebpHeader(MultipartFile file) {
+        try (InputStream in = file.getInputStream()) {
+            byte[] header = in.readNBytes(16);
+            boolean validRiff = header.length >= 16
+                    && header[0] == 'R' && header[1] == 'I' && header[2] == 'F' && header[3] == 'F'
+                    && header[8] == 'W' && header[9] == 'E' && header[10] == 'B' && header[11] == 'P'
+                    && header[12] == 'V' && header[13] == 'P' && header[14] == '8'
+                    && (header[15] == ' ' || header[15] == 'L' || header[15] == 'X');
+            if (!validRiff) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "无法识别的图片内容");
             }
         } catch (IOException ex) {

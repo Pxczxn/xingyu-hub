@@ -159,14 +159,59 @@ public class SysFileServiceImpl implements SysFileService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public SysFile uploadImage(MultipartFile file) {
-        // 验证是否为图片
-        String contentType = file.getContentType();
-        if (contentType == null || !contentType.startsWith("image/")) {
-            throw new RuntimeException("请上传图片文件");
-        }
-
+        FileContentValidator.validateImageUpload(file, storedFileStorageService.maxUploadBytes());
         // 上传到 images 目录
         return upload(file, "images/" + generatePath());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SysFile uploadPublicImage(MultipartFile file, String category) {
+        FileContentValidator.validateImageUpload(file, storedFileStorageService.maxUploadBytes());
+        String originalName = file.getOriginalFilename();
+        String suffix = getFileSuffix(originalName);
+        String fileName = generateFileName(suffix);
+        String safeCategory = StringUtils.hasText(category)
+                ? category.trim().replaceAll("[^a-zA-Z0-9_-]", "")
+                : "site";
+        if (safeCategory.isEmpty()) {
+            safeCategory = "site";
+        }
+        String storagePath = "public/" + safeCategory + "/" + generatePath();
+        SysFileConfig master = storedFileStorageService.getMasterConfig();
+        FileStorage storage = storedFileStorageService.getMasterStorage(true);
+        try {
+            storage.upload(file.getInputStream(), storagePath, fileName);
+            SysFile sysFile = new SysFile();
+            sysFile.setOriginalName(originalName);
+            sysFile.setFileName(fileName);
+            sysFile.setFilePath(storagePath + "/" + fileName);
+            sysFile.setFileSize(file.getSize());
+            sysFile.setFileType(file.getContentType());
+            sysFile.setFileSuffix(suffix);
+            sysFile.setStorageType(storage.getStorageType());
+            if (master != null) {
+                sysFile.setFileConfigId(master.getId());
+                sysFile.setBucketName(storedFileStorageService.resolveBucketName(master, true, null));
+            }
+            sysFile.setVisibility("public");
+            sysFile.setLifecycleStatus("active");
+            sysFile.setFilePurpose("SITE_ASSET");
+            sysFile.setCreateBy(resolveCreateBy(null));
+            sysFile.setCreateTime(LocalDateTime.now());
+            fileMapper.insert(sysFile);
+
+            String publicUrl = publicMediaUrl(sysFile.getId());
+            sysFile.setUrl(publicUrl);
+            fileMapper.update(null, new LambdaUpdateWrapper<SysFile>()
+                    .eq(SysFile::getId, sysFile.getId())
+                    .set(SysFile::getUrl, publicUrl));
+            log.info("公开图片资产上传成功: {} -> {}", originalName, publicUrl);
+            return sysFile;
+        } catch (IOException e) {
+            log.error("公开图片资产上传失败", e);
+            throw new RuntimeException("文件上传失败", e);
+        }
     }
 
     @Override

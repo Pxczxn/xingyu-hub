@@ -399,6 +399,18 @@ export const fileApi = {
       headers: { 'Content-Type': 'multipart/form-data' }
     }).then((data) => asApiRecord<SysFile>(data))
   },
+
+  uploadPublicImage(file: File, category = 'site'): Promise<SysFile> {
+    const formData = new FormData()
+    formData.append('file', file)
+    formData.append('category', category)
+    return request({
+      url: '/sys/file/upload/public-image',
+      method: 'post',
+      data: formData,
+      headers: { 'Content-Type': 'multipart/form-data' }
+    }).then((data) => asApiRecord<SysFile>(data))
+  },
   
   getDownloadUrl(id: number): string {
     return `/api/v1/admin/sys/file/download/${id}`

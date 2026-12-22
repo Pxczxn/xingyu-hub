@@ -47,6 +47,11 @@ public interface SysFileService {
     SysFile uploadImage(MultipartFile file);
 
     /**
+     * 上传公开图片资产（如站点 Logo），返回免登录可访问的 /api/v1/media/public/{id} 地址。
+     */
+    SysFile uploadPublicImage(MultipartFile file, String category);
+
+    /**
      * 获取文件详情
      */
     SysFile getById(Long id);
