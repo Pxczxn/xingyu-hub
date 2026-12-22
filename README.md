@@ -1,6 +1,6 @@
 # 星语社区（Xingyu Hub）
 
-> **在线访问**：🌐 [https://pxczxn.top](https://pxczxn.top) （社区用户端） · [https://pxczxn.top/pxczxn-admin/](https://pxczxn.top/pxczxn-admin/) （管理运营台）
+> **在线访问**：🌐 [https://pxczxn.top](https://pxczxn.top)
 
 星语社区是一个以内容创作、阅读、社区互动与社区治理为核心的多端社区平台，采用**前后端分离 + 后端模块化单体**架构。仓库包含 Spring Boot 服务端、React 用户端、Vue 管理端，以及保留的 uni-app 旧消息端原型。
 
