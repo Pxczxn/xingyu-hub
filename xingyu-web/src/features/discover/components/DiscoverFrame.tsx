@@ -80,7 +80,7 @@ export function DiscoverFrame({
         <div className="relative">
           <DiscoverTabs />
           {actions ? (
-            <div className="mt-3 flex items-center lg:absolute lg:inset-y-0 lg:right-0 lg:mt-0">
+            <div className="mt-3 flex items-center pb-2.5 lg:absolute lg:inset-y-0 lg:right-0 lg:mt-0 lg:pb-0">
               {actions}
             </div>
           ) : null}

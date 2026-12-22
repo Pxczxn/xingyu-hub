@@ -513,22 +513,6 @@ a {
   color: inherit;
 }
 
-// 统一隐藏滚动条（保留滚动能力）
-* {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-
-*::-webkit-scrollbar {
-  display: none;
-  width: 0;
-  height: 0;
-}
-
-.n-scrollbar-rail {
-  display: none !important;
-}
-
 // 表格样式优化
 .n-data-table {
   --n-merged-th-color: #F9FAFB;
@@ -753,7 +737,7 @@ a {
   flex-direction: column;
   min-height: 0;
 
-  :deep(.n-card__content) {
+  > .n-card__content {
     flex: 1;
     min-height: 0;
     display: flex;
@@ -1069,7 +1053,7 @@ a {
     flex-direction: column;
     min-height: 0;
 
-    :deep(.n-card__content) {
+    > .n-card__content {
       flex: 1;
       min-height: 0;
       display: flex;
@@ -1117,30 +1101,6 @@ a {
   --space-4: 16px;
   --space-6: 24px;
 }
-
-.layout-sider {
-  background: var(--xingyu-navy) !important;
-  border-right: 0 !important;
-
-  .logo {
-    min-height: 64px;
-    background: transparent !important;
-    border-bottom: 1px solid rgb(255 255 255 / 0.11) !important;
-  }
-
-  .logo-text { letter-spacing: .02em; }
-  .layout-menu { padding: 12px 8px; }
-  .n-menu-item-content { border-radius: 8px; margin: 3px 0; }
-}
-
-.layout-header {
-  height: 64px !important;
-  background: rgb(255 255 255 / .92) !important;
-  backdrop-filter: blur(14px);
-  border-bottom-color: var(--xingyu-border) !important;
-}
-
-.layout-content { background: #f0f3f8; }
 
 /* 管理端共享视觉基线：列表、表单、详情与弹窗均由 Naive UI 渲染。 */
 
@@ -1218,18 +1178,7 @@ body.dark-theme {
   .n-data-table .n-data-table-tr:hover .n-data-table-td { background: #202938 !important; }
 }
 
-/*
- * 实心主色。Naive quaternary 没有对应的 DOM 修饰 class。
- * 表格操作列在下方用更高特异性覆盖为透明底。
- */
-.n-button--primary-type {
-  --n-color: var(--xingyu-violet) !important;
-  --n-color-hover: #5c57a8 !important;
-  --n-color-pressed: #504c96 !important;
-  --n-border: 1px solid var(--xingyu-violet) !important;
-}
-
-/* 包装层内的 primary 必须压过上方全局实心主色 */
+/* 表格操作列主色按钮保持透明底（主题实心主色由 App.vue 的 themeOverrides 统一提供，避免覆盖 text/quaternary 按钮） */
 .table-action-btn .n-button.n-button--primary-type {
   --n-color: transparent !important;
   --n-color-hover: transparent !important;
@@ -1288,8 +1237,10 @@ body.dark-theme {
 // 表格工具栏
 .table-toolbar {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   margin-bottom: 0;
   flex-shrink: 0;
 }

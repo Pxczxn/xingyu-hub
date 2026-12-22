@@ -362,7 +362,6 @@ export function ArticleDetailPage() {
             <div className="flex items-center gap-2">
               {outline.length > 0 ? <ReaderOutlineButton items={outline} /> : null}
               <ReaderSettingsButton
-                size="sm"
                 fontSize={fontSize}
                 onFontSize={setFontSize}
                 lineHeight={lineHeight}

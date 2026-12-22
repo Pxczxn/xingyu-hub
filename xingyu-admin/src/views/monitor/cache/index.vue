@@ -5,7 +5,7 @@
     </header>
     <!-- 统计图表 -->
     <div class="stats-section">
-      <n-grid :cols="2" :x-gap="16" :y-gap="16">
+      <n-grid cols="1 m:2" responsive="screen" :x-gap="16" :y-gap="16">
         <n-gi>
           <n-card title="内存使用" size="small" :bordered="false" content-style="background: transparent">
             <div ref="memoryChartRef" class="chart-box"></div>
@@ -36,7 +36,7 @@
       <div class="search-form">
         <n-form inline label-placement="left">
           <n-form-item label="受控前缀">
-            <n-select v-model:value="searchPattern" :options="prefixOptions" style="width: 280px" />
+            <n-select v-model:value="searchPattern" :options="prefixOptions" style="width: min(280px, 100%)" />
           </n-form-item>
           <n-form-item>
             <n-button type="primary" @click="loadKeys">
@@ -50,7 +50,7 @@
         {{ scanNotice }}
       </n-alert>
 
-      <n-data-table v-bind="tableListProps(cacheScroll)" :columns="columns" :data="keys as any" :loading="keysLoading" :row-key="(row: string) => row" />
+      <AdminResponsiveTable v-bind="tableListProps(cacheScroll)" :columns="columns" :data="keys as any" :loading="keysLoading" :row-key="(row: string) => row" />
     </n-card>
 
     <n-modal v-model:show="detailVisible" preset="card" title="缓存详情" style="width: 800px">
@@ -76,7 +76,8 @@
 
 <script setup lang="ts">
 import { ref, reactive, onMounted, onUnmounted } from 'vue'
-import { NButton, NTag, NSelect, NForm, NFormItem, NCard, NGrid, NGi, NAlert, NDescriptions, NDescriptionsItem, NDataTable, NModal, NScrollbar, NCode, useMessage, useDialog, type DataTableColumns } from 'naive-ui'
+import { useChartResize } from '@/composables/useChartResize'
+import { NButton, NTag, NSelect, NForm, NFormItem, NCard, NGrid, NGi, NAlert, NDescriptions, NDescriptionsItem, NModal, NScrollbar, NCode, useMessage, useDialog, type DataTableColumns } from 'naive-ui'
 import { SearchOutline, EyeOutline } from '@vicons/ionicons5'
 import { cacheApi } from '@/api/monitor'
 import { colLayout, tableScrollFromColumns, tableListProps } from '@/utils/table-layout'
@@ -262,9 +263,12 @@ function formatValue(value: any) {
   return JSON.stringify(value, null, 2)
 }
 
+const { observe: observeCharts } = useChartResize(() => [memoryChart, qpsChart, hitRateChart, clientsChart])
+
 onMounted(() => {
+  observeCharts(memoryChartRef.value, qpsChartRef.value, hitRateChartRef.value, clientsChartRef.value)
   loadStats()
-  timer = setInterval(loadStats, 3000)
+  timer = setInterval(() => { if (!document.hidden) loadStats() }, 3000)
 })
 
 onUnmounted(() => {

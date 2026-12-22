@@ -96,7 +96,7 @@
             label-placement="top"
             require-mark-placement="right-hanging"
           >
-            <n-grid :cols="2" :x-gap="24">
+            <n-grid cols="1 s:2" responsive="screen" :x-gap="24">
               <n-gi>
                 <n-form-item label="昵称" path="nickname">
                   <n-input v-model:value="formData.nickname" placeholder="请输入昵称" />
@@ -123,7 +123,7 @@
                   <n-input v-model:value="formData.email" placeholder="请输入邮箱" />
                 </n-form-item>
               </n-gi>
-              <n-gi :span="2">
+              <n-gi span="1 s:2">
                 <n-form-item label="个人简介">
                   <n-input
                     v-model:value="formData.remark"

@@ -13,6 +13,7 @@ public class TopicAdminView {
     String name;
     String description;
     String status;
+    String parentTopicId;
     long followerCount;
     long contentCount;
 
@@ -24,6 +25,7 @@ public class TopicAdminView {
                 .name(topic.getName())
                 .description(topic.getDescription())
                 .status(topic.getStatus())
+                .parentTopicId(topic.getParentTopicId())
                 .followerCount(followerCount)
                 .contentCount(contentCount)
                 .build();

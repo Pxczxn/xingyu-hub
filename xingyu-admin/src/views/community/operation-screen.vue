@@ -9,7 +9,7 @@
     </section>
     <n-card class="operation-card" :bordered="true">
       <div class="card-toolbar"><div><h2>待处理队列</h2><p>按优先级查看当前运营任务和数据状态。</p></div><n-button quaternary size="small">筛选条件</n-button></div>
-      <n-data-table v-bind="tableListProps(tableScroll)" :columns="columns" :data="rows" />
+      <AdminResponsiveTable v-bind="tableListProps(tableScroll)" :columns="columns" :data="rows" />
     </n-card>
   </div>
 </template>
@@ -109,18 +109,10 @@ const tableScroll = tableScrollFromColumns(columns)
 @media (max-width: 900px) { .metric-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 
 @media (max-width: 640px) {
-  .eyebrow { display:block; margin-bottom:8px; color:#7b879d; font-size:12px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; }
-
-.hero-actions { display:flex; gap:10px; }
-
-.metric-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin:20px 0; }
-.metric-card { min-height:118px; }
-.metric-card span,.metric-card small { display:block; color:#78859b; font-size:13px; }
-.metric-card strong { display:block; margin:12px 0 6px; color:#1d315b; font-size:30px; }
-.metric-card small.up { color:#2e9a73; }.metric-card small.warn { color:#d1773d; }
-.card-toolbar { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:12px; }.card-toolbar h2 { margin:0; color:#20355f; font-size:18px; }.card-toolbar p { margin:5px 0 0; color:#8691a4; font-size:13px; }
-
-.operation-hero {
+  .hero-actions { flex-wrap:wrap; }
+  .metric-grid { grid-template-columns:1fr; }
+  .card-toolbar { flex-wrap:wrap; }
+  .operation-hero {
     align-items: stretch;
     flex-direction: column;
   }

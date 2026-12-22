@@ -257,9 +257,9 @@ export function UserProfilePage() {
                       href={profile.websiteUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="focus-ring mt-2 inline-flex items-center gap-1.5 rounded-sm text-caption text-muted-foreground transition-colors hover:text-accent-strong"
+                      className="focus-ring mt-2 inline-flex max-w-full items-center gap-1.5 rounded-sm text-caption text-muted-foreground transition-colors hover:text-accent-strong"
                     >
-                      <Globe className="h-3.5 w-3.5" aria-hidden />
+                      <Globe className="h-3.5 w-3.5 shrink-0" aria-hidden />
                       <span className="truncate">{profile.websiteUrl}</span>
                     </a>
                   ) : null}
@@ -312,18 +312,36 @@ export function UserProfilePage() {
               data-testid="profile-stats"
               className="mt-5 grid grid-cols-4 divide-x divide-border/60 rounded-md bg-surface-sunken/60 py-2.5 text-center lg:hidden"
             >
-              <div>
-                <div className="text-meta font-semibold tabular-nums text-primary">
-                  {profile.followerCount ?? 0}
+              {profile.owner ? (
+                <Link to="/me/followers" className="focus-ring block rounded-sm transition-colors hover:bg-surface-sunken">
+                  <div className="text-meta font-semibold tabular-nums text-primary">
+                    {profile.followerCount ?? 0}
+                  </div>
+                  <div className="text-[11px] text-muted-foreground">粉丝</div>
+                </Link>
+              ) : (
+                <div>
+                  <div className="text-meta font-semibold tabular-nums text-primary">
+                    {profile.followerCount ?? 0}
+                  </div>
+                  <div className="text-[11px] text-muted-foreground">粉丝</div>
                 </div>
-                <div className="text-[11px] text-muted-foreground">粉丝</div>
-              </div>
-              <div>
-                <div className="text-meta font-semibold tabular-nums text-primary">
-                  {profile.followingCount ?? 0}
+              )}
+              {profile.owner ? (
+                <Link to="/me/following" className="focus-ring block rounded-sm transition-colors hover:bg-surface-sunken">
+                  <div className="text-meta font-semibold tabular-nums text-primary">
+                    {profile.followingCount ?? 0}
+                  </div>
+                  <div className="text-[11px] text-muted-foreground">关注</div>
+                </Link>
+              ) : (
+                <div>
+                  <div className="text-meta font-semibold tabular-nums text-primary">
+                    {profile.followingCount ?? 0}
+                  </div>
+                  <div className="text-[11px] text-muted-foreground">关注</div>
                 </div>
-                <div className="text-[11px] text-muted-foreground">关注</div>
-              </div>
+              )}
               <div>
                 <div className="text-meta font-semibold tabular-nums text-primary">
                   {profile.articleCount ?? 0}

@@ -8,7 +8,7 @@
       class="chat-card" 
       :class="{ 'chat-fullscreen': isFullscreen }"
     >
-      <div class="chat-wrapper">
+      <div class="chat-wrapper" :class="{ 'has-active-chat': Boolean(selectedUser || selectedGroup) }">
         <!-- 左侧联系人列表 -->
         <div class="chat-sidebar" :style="{ width: sidebarWidth + 'px' }">
           <div class="sidebar-header">
@@ -108,6 +108,17 @@
           <template v-if="selectedUser && !selectedGroup">
             <!-- 聊天头部 -->
             <div class="chat-header">
+              <n-button
+                quaternary
+                circle
+                class="mobile-chat-back"
+                title="返回会话列表"
+                @click="selectedUser = null; selectedGroup = null"
+              >
+                <template #icon>
+                  <n-icon size="18"><ArrowBackOutline /></n-icon>
+                </template>
+              </n-button>
               <n-avatar round :src="selectedUser.avatar || undefined">
                 {{ selectedUser.nickname?.charAt(0) || 'U' }}
               </n-avatar>
@@ -290,6 +301,17 @@
           <template v-else-if="selectedGroup">
             <!-- 群聊头部 -->
             <div class="chat-header">
+              <n-button
+                quaternary
+                circle
+                class="mobile-chat-back"
+                title="返回会话列表"
+                @click="selectedUser = null; selectedGroup = null"
+              >
+                <template #icon>
+                  <n-icon size="18"><ArrowBackOutline /></n-icon>
+                </template>
+              </n-button>
               <n-avatar round :style="{ background: '#18a058' }">
                 {{ selectedGroup.name?.charAt(0) || 'G' }}
               </n-avatar>
@@ -586,7 +608,7 @@
 import { ref, computed, onMounted, nextTick, watch, h } from 'vue'
 import { useRoute } from 'vue-router'
 import { useMessage, NIcon, type UploadCustomRequestOptions } from 'naive-ui'
-import { SearchOutline, ImageOutline, HappyOutline, ExpandOutline, ContractOutline, FlashOutline, AddOutline, SettingsOutline, EllipsisVerticalOutline, AlertCircleOutline, PersonOutline, TrashOutline, BanOutline } from '@vicons/ionicons5'
+import { ArrowBackOutline, SearchOutline, ImageOutline, HappyOutline, ExpandOutline, ContractOutline, FlashOutline, AddOutline, SettingsOutline, EllipsisVerticalOutline, AlertCircleOutline, PersonOutline, TrashOutline, BanOutline } from '@vicons/ionicons5'
 import { chatApi, groupChatApi, type ChatMessage, type ChatUser, type ChatGroup, type ChatGroupMember, type ChatGroupMessage } from '@/api/message'
 import { fileApi } from '@/api/system'
 import { wsManager } from '@/utils/websocket'
@@ -1667,9 +1689,14 @@ onMounted(async () => {
 
 .chat-main {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   background: #f5f7fa;
+}
+
+.mobile-chat-back {
+  display: none;
 }
 
 .chat-header {
@@ -1809,7 +1836,7 @@ onMounted(async () => {
 
 /* 表情面板 */
 .emoji-panel {
-  width: 320px;
+  width: min(320px, calc(100vw - 32px));
 }
 
 .emoji-tabs {
@@ -1867,7 +1894,7 @@ onMounted(async () => {
 
 /* 快捷语面板 */
 .quick-reply-panel {
-  width: 280px;
+  width: min(280px, calc(100vw - 32px));
 }
 
 .quick-reply-header {
@@ -2006,7 +2033,7 @@ onMounted(async () => {
 
 /* 搜索消息面板 */
 .search-message-panel {
-  width: 280px;
+  width: min(280px, calc(100vw - 32px));
 }
 
 .search-results {
@@ -2116,10 +2143,28 @@ onMounted(async () => {
   .chat-sidebar { width: 230px !important; min-width: 190px; }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 768px) {
   .chat-page-heading { display: none; }
   .chat-card { min-height: calc(100vh - 110px); }
-  .chat-sidebar { width: 190px !important; }
+  .resize-handle { display: none; }
+  .mobile-chat-back { display: inline-flex; }
+  .chat-wrapper .chat-sidebar {
+    width: 100% !important;
+    min-width: 0;
+    border-right: 0;
+  }
+  .chat-wrapper:not(.has-active-chat) .chat-main {
+    display: none;
+  }
+  .chat-wrapper.has-active-chat .chat-sidebar {
+    display: none;
+  }
+}
+
+@media (max-width: 400px) {
+  .emoji-list {
+    grid-template-columns: repeat(6, 1fr);
+  }
 }
 
 </style>

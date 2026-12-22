@@ -10,12 +10,43 @@
       </header>
 
       <n-card :bordered="false" class="users-panel page-list-card">
-        <div class="users-filters" role="search">
+        <div class="users-filters" :class="{ 'users-filters--mobile': isMobile }" role="search">
           <n-input v-model:value="searchForm.keyword" clearable placeholder="搜索用户名 / 用户 ID / 简介" @keyup.enter="searchNow" @clear="searchNow" />
-          <n-select v-model:value="role" :options="roleOptions" clearable placeholder="身份：全部" />
-          <n-select v-model:value="status" :options="statusOptions" clearable placeholder="状态：全部" />
-          <n-button tertiary @click="resetFilters">重置</n-button>
+          <template v-if="!isMobile">
+            <n-select v-model:value="role" :options="roleOptions" clearable placeholder="身份：全部" />
+            <n-select v-model:value="status" :options="statusOptions" clearable placeholder="状态：全部" />
+            <n-button tertiary @click="resetFilters">重置</n-button>
+          </template>
+          <n-button v-else secondary class="users-filter-trigger" @click="filterModalOpen = true">
+            筛选
+            <n-badge v-if="activeFilterCount > 0" :value="activeFilterCount" :offset="[6, -2]" />
+          </n-button>
         </div>
+
+        <n-modal
+          v-if="isMobile"
+          v-model:show="filterModalOpen"
+          preset="card"
+          title="筛选社区用户"
+          style="width: min(400px, 92vw)"
+        >
+          <div class="mobile-filter-form">
+            <label class="mobile-filter-field">
+              <span>身份</span>
+              <n-select v-model:value="role" :options="roleOptions" clearable placeholder="全部身份" />
+            </label>
+            <label class="mobile-filter-field">
+              <span>账号状态</span>
+              <n-select v-model:value="status" :options="statusOptions" clearable placeholder="全部状态" />
+            </label>
+          </div>
+          <template #footer>
+            <div class="mobile-filter-footer">
+              <n-button tertiary @click="resetFilters">重置筛选</n-button>
+              <n-button type="primary" @click="filterModalOpen = false">完成</n-button>
+            </div>
+          </template>
+        </n-modal>
 
         <section class="user-metrics" aria-label="用户数据概览">
           <article v-for="item in summary" :key="item.label" class="metric-card" :class="'metric-card--' + item.tone">
@@ -31,7 +62,7 @@
             <span>共 <strong>{{ pagination.itemCount }}</strong> 位用户</span>
           </div>
 
-          <div class="page-list-table-region">
+          <div v-if="!isMobile" class="page-list-table-region users-desktop-table">
             <!-- remote：服务端分页。必须显式开启，否则 naive-ui 会按本地 data 推导 pageCount（每页仅 1 页，无法翻页）。
                  列表排序唯一来源为服务端 created_at DESC, id DESC，故列上不挂 sorter，避免出现“表头像全局排序、实际只排序当前页”的伪语义。 -->
             <n-data-table
@@ -46,6 +77,94 @@
               :row-props="rowProps"
             />
           </div>
+
+          <!-- 移动端卡片列表（<=768px）：避免宽表格与固定操作列互相挤压，且按需挂载节省 DOM -->
+          <div v-else class="users-mobile-list">
+            <n-spin :show="loading">
+              <div v-if="items.length" class="user-card-stack">
+                <article
+                  v-for="row in items"
+                  :key="row.id"
+                  class="user-mobile-card"
+                  :class="{ 'user-mobile-card--active': activeUserId === row.id }"
+                >
+                  <div class="user-mobile-card__head">
+                    <div class="user-mobile-card__identity" @click="openUser(row)">
+                      <n-avatar round :size="36" class="user-avatar">{{ avatarLabel(row) }}</n-avatar>
+                      <div class="user-mobile-card__title">
+                        <button type="button" class="user-mobile-card__name" @click.stop="openUser(row)">
+                          {{ userLabel(row) }}
+                        </button>
+                        <div class="user-mobile-card__id">
+                          <span>ID: {{ shortUserId(row.id) }}</span>
+                          <n-button size="tiny" quaternary class="user-id-copy" title="复制用户 ID" @click.stop="copyId(row.id)">
+                            <template #icon><n-icon :size="13"><CopyOutline /></n-icon></template>
+                          </n-button>
+                        </div>
+                      </div>
+                    </div>
+                    <n-tag
+                      size="small"
+                      round
+                      :bordered="false"
+                      :type="statusMetaOf(row.status).type"
+                    >
+                      {{ statusMetaOf(row.status).label }}
+                    </n-tag>
+                  </div>
+
+                  <dl class="user-mobile-card__meta">
+                    <div>
+                      <dt>身份</dt>
+                      <dd>{{ cellText(formatCommunityUserRole(row.role)) }}</dd>
+                    </div>
+                    <div>
+                      <dt>加入时间</dt>
+                      <dd>{{ formatDateTime(row.createdAt) }}</dd>
+                    </div>
+                    <div class="user-mobile-card__email-row">
+                      <dt>邮箱</dt>
+                      <dd>
+                        <span class="user-mobile-card__email">{{ row.email || '—' }}</span>
+                        <n-tag
+                          size="small"
+                          :type="row.emailVerified ? 'success' : 'default'"
+                          :bordered="false"
+                        >
+                          {{ row.emailVerified ? '已验证' : '未验证' }}
+                        </n-tag>
+                      </dd>
+                    </div>
+                  </dl>
+
+                  <div class="user-mobile-card__actions">
+                    <template v-if="row.status === 'PENDING_REVIEW'">
+                      <n-button size="small" type="primary" @click="approve(row.id)">通过</n-button>
+                      <n-button size="small" secondary @click="reject(row.id)">拒绝</n-button>
+                    </template>
+                    <template v-else>
+                      <n-button size="small" secondary @click="openUser(row)">查看详情</n-button>
+                      <n-button size="small" tertiary @click="confirmResetPassword(row)">重置密码</n-button>
+                    </template>
+                  </div>
+                </article>
+              </div>
+              <n-empty v-else-if="!loading" description="暂无匹配用户" />
+            </n-spin>
+
+            <div v-if="pagination.itemCount > 0" class="users-mobile-pagination">
+              <n-pagination
+                :page="pagination.page"
+                :page-size="pagination.pageSize"
+                :item-count="pagination.itemCount"
+                :page-sizes="pagination.pageSizes"
+                :page-slot="5"
+                show-size-picker
+                @update:page="pagination.onUpdatePage"
+                @update:page-size="pagination.onUpdatePageSize"
+              />
+            </div>
+          </div>
         </div>
       </n-card>
     </section>
@@ -55,26 +174,30 @@
 </template>
 
 <script setup lang="ts">
-import { computed, h, onMounted, reactive, ref, watch } from 'vue'
+import { computed, h, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { useIsMobile } from '@/composables/useIsMobile'
 import { useRoute } from 'vue-router'
 import { NAvatar, NButton, NDropdown, NIcon, NTag, useDialog, useMessage, type DataTableColumns } from 'naive-ui'
 import { CopyOutline } from '@vicons/ionicons5'
 import { communityUsersApi, type CommunityUserItem, type CommunityUserStatistics } from '@/api/community-users'
 import AuthorDetailDrawer from '@/components/community/AuthorDetailDrawer.vue'
 import { useAuthorDetailDrawer } from '@/composables/useCommunityDrawers'
-import { COMMUNITY_USER_STATUS_META, COMMUNITY_USER_ROLE_FILTER_OPTIONS, formatAuthorLabel, formatCommunityUserRole } from '@/utils/community-display'
+import { COMMUNITY_USER_STATUS_META, COMMUNITY_USER_ROLE_FILTER_OPTIONS, formatAuthorLabel, formatCommunityUserRole, resolveStatusLabel } from '@/utils/community-display'
 import { renderDateTime, renderEllipsisText, renderStatusTag, renderMoreAction, renderTableActionButton, renderTableActionCell, renderTableLink } from '@/utils/table-cells'
-import { cellText, colLayout, tableListFlexProps, tableScrollFromColumns } from '@/utils/table-layout'
+import { cellText, colLayout, formatDateTime, tableListFlexProps, tableScrollFromColumns } from '@/utils/table-layout'
 
 const message = useMessage()
 const dialog = useDialog()
 const route = useRoute()
 const loading = ref(false)
+const isMobile = useIsMobile(768)
+const filterModalOpen = ref(false)
 const items = ref<CommunityUserItem[]>([])
 const stats = ref<CommunityUserStatistics | null>(null)
 const searchForm = reactive({ keyword: '' })
 const status = ref<string | null>(null)
 const role = ref<string | null>(null)
+const activeFilterCount = computed(() => (role.value ? 1 : 0) + (status.value ? 1 : 0))
 const { showAuthor, selectedAuthor, openAuthor } = useAuthorDetailDrawer()
 const activeUserId = computed(() => (showAuthor.value ? (selectedAuthor.value as { authorId?: string } | null)?.authorId : undefined))
 
@@ -113,6 +236,8 @@ const pagination = reactive({
 
 function userLabel(row: CommunityUserItem) { return formatAuthorLabel(row.displayName, row.username, row.username || row.email || '未设置用户名') }
 function avatarLabel(row: CommunityUserItem) { return (row.displayName || row.username || row.email || '?').slice(0, 1).toUpperCase() }
+function shortUserId(id: string) { return id.length > 12 ? `${id.slice(0, 8)}…${id.slice(-4)}` : id }
+function statusMetaOf(value?: string) { return resolveStatusLabel(value, COMMUNITY_USER_STATUS_META) }
 function openUser(row: CommunityUserItem) {
   openAuthor({
     authorId: row.id,
@@ -235,7 +360,7 @@ const userColumns: DataTableColumns<CommunityUserItem> = [
         : h(NTag, { size: 'small', type: 'default', bordered: false, class: 'verify-badge' }, { default: () => '未验证' })
     ])
   },
-  { title: '操作', key: 'actions', ...colLayout('action3'), render: renderUserActions }
+  { title: '操作', key: 'actions', ...colLayout('action2'), render: renderUserActions }
 ]
 
 const communityUsersTableProps = tableListFlexProps(tableScrollFromColumns(userColumns))
@@ -382,29 +507,102 @@ onMounted(async () => {
   await Promise.all([load(), loadStatistics(), openUserFromRoute()])
 })
 
+onUnmounted(() => {
+  if (searchTimer) clearTimeout(searchTimer)
+})
+
 // /community/users 与 /community/users/:userId 复用同一组件，路由切换时实例不一定重建，
 // 故除 onMounted 外还需监听 userId，保证从列表跳转到详情链接也能打开抽屉。
 watch(() => route.params.userId, () => { void openUserFromRoute() })
 </script>
 
 <style scoped lang="scss">
-.community-users-page { display: flex; height: 100%; min-height: 0; flex-direction: column; padding: 18px; overflow: hidden; background: #f7f7f5; }
+.community-users-page { display: flex; height: 100%; min-height: 0; flex-direction: column; padding: 18px; overflow: hidden; background: var(--admin-canvas); }
 .users-workspace { display: flex; flex: 1; min-width: 0; min-height: 0; flex-direction: column; gap: 14px; }
 .users-heading { display: flex; align-items: end; justify-content: space-between; padding: 2px 2px 0; }
 .users-kicker { margin: 0 0 3px; color: #8a7259; font-size: 12px; letter-spacing: .06em; }
-.users-heading h1 { margin: 0; color: #192744; font-size: 25px; line-height: 1.15; }
-.users-panel { display: flex; min-height: 0; flex: 1; flex-direction: column; background: rgb(255 255 255 / .94); }
+.users-heading h1 { margin: 0; color: var(--xingyu-text); font-size: 25px; line-height: 1.15; }
+.users-panel { display: flex; min-height: 0; flex: 1; flex-direction: column; background: var(--admin-surface-raised); }
 .users-panel :deep(.n-card__content) { display: flex; min-height: 0; flex: 1; flex-direction: column; gap: 16px; padding-top: 14px; overflow: hidden; }
-.users-filters { display: grid; grid-template-columns: minmax(220px, 1.5fr) repeat(2, minmax(125px, .72fr)) auto auto; gap: 10px; padding-bottom: 16px; border-bottom: 1px solid #edf0f4; flex-shrink: 0; }
+.users-filters { display: grid; grid-template-columns: minmax(220px, 1.5fr) repeat(2, minmax(125px, .72fr)) auto; gap: 10px; padding-bottom: 16px; border-bottom: 1px solid var(--xingyu-border); flex-shrink: 0; }
+.users-filters--mobile { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.users-filter-trigger { flex-shrink: 0; }
+.mobile-filter-form { display: flex; flex-direction: column; gap: 14px; }
+.mobile-filter-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--xingyu-muted); }
+.mobile-filter-footer { display: flex; justify-content: flex-end; gap: 8px; }
 .user-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; flex-shrink: 0; }
-.metric-card { position: relative; display: flex; min-height: 100px; flex-direction: column; justify-content: center; gap: 3px; overflow: hidden; padding: 17px 18px; border: 1px solid #f0ebe4; border-radius: 12px; background: linear-gradient(135deg, #fff, #fdfaf5); }
-.metric-label, .metric-note { position: relative; z-index: 1; color: #7d8797; font-size: 12px; }
-.metric-card strong { position: relative; z-index: 1; color: #17243e; font-size: 24px; letter-spacing: -.03em; line-height: 1.15; }
-.metric-note { color: #9b8068; }
+.metric-card { position: relative; display: flex; min-height: 100px; flex-direction: column; justify-content: center; gap: 3px; overflow: hidden; padding: 17px 18px; border: 1px solid var(--xingyu-border); border-radius: 12px; background: var(--admin-surface-raised); }
+.metric-label, .metric-note { position: relative; z-index: 1; color: var(--xingyu-muted); font-size: 12px; }
+.metric-card strong { position: relative; z-index: 1; color: var(--xingyu-text); font-size: 24px; letter-spacing: -.03em; line-height: 1.15; }
+.metric-note { color: var(--xingyu-muted); }
 .metric-orbit { position: absolute; right: -10px; bottom: -22px; width: 74px; height: 74px; border: 12px solid currentColor; border-radius: 50%; opacity: .12; }
 .metric-card--amber { color: #f09a28; } .metric-card--blue { color: #4a8eff; } .metric-card--green { color: #35b973; } .metric-card--violet { color: #736af0; }
-.list-caption { display: flex; align-items: center; color: #798397; font-size: 13px; flex-shrink: 0; }
-.list-caption strong { color: #233352; font-size: 15px; }
+.list-caption { display: flex; align-items: center; color: var(--xingyu-muted); font-size: 13px; flex-shrink: 0; }
+.list-caption strong { color: var(--xingyu-text); font-size: 15px; }
+.user-card-stack { display: flex; flex-direction: column; gap: 10px; }
+.user-mobile-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--xingyu-border);
+  border-radius: 12px;
+  background: var(--admin-surface-raised);
+  transition: border-color .18s ease, background-color .18s ease;
+}
+.user-mobile-card--active { border-color: #e7c28e; background: var(--admin-surface-muted); }
+.user-mobile-card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.user-mobile-card__identity { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; cursor: pointer; }
+.user-mobile-card__title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.user-mobile-card__name {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--xingyu-text);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.user-mobile-card__id { display: inline-flex; align-items: center; gap: 2px; color: var(--xingyu-muted); font-size: 11px; }
+.user-mobile-card__meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--admin-surface-muted);
+  font-size: 12px;
+}
+.user-mobile-card__meta > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.user-mobile-card__meta dt { color: var(--xingyu-muted); font-size: 11px; }
+.user-mobile-card__meta dd { margin: 0; color: var(--xingyu-text); font-weight: 500; min-width: 0; }
+.user-mobile-card__email-row { grid-column: 1 / -1; }
+.user-mobile-card__email-row dd { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.user-mobile-card__email { overflow-wrap: anywhere; }
+.user-mobile-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--xingyu-border);
+}
+.users-mobile-pagination {
+  display: flex;
+  justify-content: center;
+  padding-top: 12px;
+
+  :deep(.n-pagination) {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+  }
+}
 :deep(.community-users-table .community-users-table__row--active .n-data-table-td) { background: #fff9ef !important; }
 :deep(.user-cell) { display: flex; align-items: center; gap: 10px; min-width: 0; }
 :deep(.user-copy) { display: grid; min-width: 0; gap: 1px; }
@@ -415,8 +613,24 @@ watch(() => route.params.userId, () => { void openUserFromRoute() })
 :deep(.email-cell) { display: flex; align-items: center; gap: 6px; min-width: 0; }
 :deep(.email-cell .n-ellipsis) { min-width: 0; }
 :deep(.verify-badge) { margin-left: 2px; flex-shrink: 0; }
-:deep(.user-avatar) { color: #fff; background: linear-gradient(145deg, #566d9f, #283d66); }
-@media (max-width: 1180px) { .users-filters { grid-template-columns: minmax(190px, 1fr) repeat(2, minmax(120px, .7fr)) auto auto; } }
-@media (max-width: 800px) { .community-users-page { height: auto; min-height: 100%; padding: 12px; }.users-filters, .user-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }.users-filters .n-button { justify-self: start; } .page-list-table-region { min-height: 360px; } }
-@media (max-width: 520px) { .users-filters, .user-metrics { grid-template-columns: 1fr; }.users-heading h1 { font-size: 22px; } }
+:deep(.user-avatar) { color: #fff; background: linear-gradient(145deg, #566d9f, #283d66); flex-shrink: 0; }
+@media (max-width: 1180px) { .users-filters { grid-template-columns: minmax(190px, 1fr) repeat(2, minmax(120px, .7fr)) auto; } }
+@media (max-width: 800px) {
+  .community-users-page { height: auto; min-height: 100%; overflow: visible; padding: 12px; }
+  .users-panel :deep(.n-card__content) { overflow: visible; gap: 12px; }
+  .users-filters:not(.users-filters--mobile) { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-bottom: 12px; }
+  .users-filters:not(.users-filters--mobile) > :first-child { grid-column: 1 / -1; }
+  .users-filters--mobile { padding-bottom: 12px; }
+  .users-filters .n-button { justify-self: start; }
+  .user-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .metric-card { min-height: 76px; padding: 12px 14px; }
+  .metric-card strong { font-size: 20px; }
+  .metric-orbit { width: 54px; height: 54px; border-width: 9px; right: -8px; bottom: -16px; }
+}
+@media (max-width: 768px) {
+  .users-heading h1 { font-size: 22px; }
+}
+@media (max-width: 480px) {
+  .user-mobile-card__actions :deep(.n-button) { min-height: 34px; flex: 1; }
+}
 </style>

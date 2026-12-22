@@ -50,7 +50,7 @@ export function ArticleTableScroll({ children }: { children: ReactNode }) {
     const table = viewport.querySelector("table");
     if (table) observer?.observe(table);
     viewport.addEventListener("scroll", measure, { passive: true });
-    window.addEventListener("resize", measure);
+    window.addEventListener("resize", measure, { passive: true });
     return () => {
       observer?.disconnect();
       viewport.removeEventListener("scroll", measure);

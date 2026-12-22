@@ -172,8 +172,8 @@ export function DiscoverReadingSheet({ item, open, onOpenChange }: DiscoverReadi
 
         {/* 头部信息栏 */}
         {!loading && !error && detailContent && (
-          <div className="border-b border-border/70 bg-card px-6 py-5 pr-14 md:px-8 md:pr-14">
-            <div className="flex items-start justify-between gap-4">
+          <div className="border-b border-border/70 bg-card px-4 py-4 pr-12 sm:px-6 sm:py-5 sm:pr-14 md:px-8 md:pr-14">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
               <div className="min-w-0 flex-1">
                 <h2 className="mb-2.5 line-clamp-2 text-balance text-h1 text-primary">
                   {item.title}
@@ -233,7 +233,7 @@ export function DiscoverReadingSheet({ item, open, onOpenChange }: DiscoverReadi
                   )}
                 </div>
               </div>
-              <Button asChild size="sm" className="shrink-0">
+              <Button asChild size="sm" className="shrink-0 self-start sm:self-auto">
                 <Link to={contentHref(item)}>
                   查看详情
                   <ArrowUpRight className="size-3.5" aria-hidden />
@@ -245,7 +245,7 @@ export function DiscoverReadingSheet({ item, open, onOpenChange }: DiscoverReadi
 
         {/* 内容区域带滚动：lg 下 discover-reader 把正文放左、目录放右。 */}
         <div data-reading-scroll className="min-h-0 flex-1 overflow-y-auto">
-          <div className="discover-reader px-6 py-6 md:px-10 md:py-8">
+          <div className="discover-reader px-4 py-5 sm:px-6 sm:py-6 md:px-10 md:py-8">
             {loading && (
               <div className="flex items-center justify-center py-12">
                 <Loader2 className="size-6 animate-spin text-muted-foreground" />

@@ -657,7 +657,7 @@ const joinRequestColumns: DataTableColumns<GalaxyJoinRequest> = [
     width: 160,
     render: (row) => row.applicantDisplayName || row.applicantUsername
   },
-  { title: '申请附言', key: 'note', ...colLayout('summary', { width: 260 }) },
+  { title: '申请附言', key: 'message', ...colLayout('summary', { width: 260 }), render: (row) => row.message || row.note || '—' },
   { title: '申请时间', key: 'createdAt', ...colLayout('date'), render: (row) => renderDateTime(row.createdAt) },
   {
     title: '操作',

@@ -392,6 +392,11 @@ h1 {
     flex-direction: column;
   }
 
+  .priority-panel {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+
   .priority-panel img {
     display: none;
   }

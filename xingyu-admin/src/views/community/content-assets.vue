@@ -37,7 +37,7 @@
 
       <n-alert v-if="error" type="error" :title="error" closable @close="error = ''" />
 
-      <n-data-table
+      <AdminResponsiveTable
         v-if="records.length || loading"
         v-bind="tableListProps(tableScroll)"
         :columns="columns"

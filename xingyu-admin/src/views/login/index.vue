@@ -71,12 +71,12 @@
                   </div>
                 </n-form-item>
               </template>
-              <n-form-item v-if="rememberMeEnabled" :show-label="false">
+              <n-form-item v-if="rememberMeEnabled" :show-label="false" :show-feedback="false" class="login-remember-item">
                 <div class="login-options">
                   <n-checkbox v-model:checked="formData.rememberMe">记住我</n-checkbox>
                 </div>
               </n-form-item>
-              <n-form-item>
+              <n-form-item :show-label="false" :show-feedback="false" class="login-submit-item">
                 <n-button type="primary" block :loading="loading" @click="handleLogin">登 录</n-button>
               </n-form-item>
             </n-form>
@@ -157,12 +157,12 @@
                   </div>
                 </n-form-item>
               </template>
-              <n-form-item v-if="rememberMeEnabled" :show-label="false">
+              <n-form-item v-if="rememberMeEnabled" :show-label="false" :show-feedback="false" class="login-remember-item">
                 <div class="login-options">
                   <n-checkbox v-model:checked="formData.rememberMe">记住我</n-checkbox>
                 </div>
               </n-form-item>
-              <n-form-item>
+              <n-form-item :show-label="false" :show-feedback="false" class="login-submit-item">
                 <n-button type="primary" block :loading="loading" @click="handleLogin">登 录</n-button>
               </n-form-item>
             </n-form>
@@ -245,12 +245,12 @@
                   </div>
                 </n-form-item>
               </template>
-              <n-form-item v-if="rememberMeEnabled" :show-label="false">
+              <n-form-item v-if="rememberMeEnabled" :show-label="false" :show-feedback="false" class="login-remember-item">
                 <div class="login-options">
                   <n-checkbox v-model:checked="formData.rememberMe">记住我</n-checkbox>
                 </div>
               </n-form-item>
-              <n-form-item>
+              <n-form-item :show-label="false" :show-feedback="false" class="login-submit-item">
                 <n-button type="primary" block :loading="loading" @click="handleLogin">登 录</n-button>
               </n-form-item>
             </n-form>
@@ -1453,27 +1453,76 @@ function adjustColor(hex: string, percent: number): string {
   }
 }
 
+.login-remember-item {
+  margin-top: -4px;
+  margin-bottom: 14px;
+}
+
+.login-submit-item {
+  margin-top: 4px;
+}
+
 /* ==================== 响应式 ==================== */
 @media (max-width: 768px) {
-  .style1-container {
-    flex-direction: column;
-    max-width: 400px;
+  .login-page {
+    min-height: 100dvh;
+    height: auto;
+    padding: 16px;
+    align-items: center;
   }
 
-  .login-banner {
-    padding: 32px;
+  .style1-container,
+  .admin-auth-panel {
+    flex-direction: column;
+    width: 100%;
+    max-width: 420px;
+    min-height: auto;
+    border-radius: 16px;
+  }
+
+  .login-banner,
+  .admin-auth-panel .login-banner {
+    padding: 20px 22px;
+    min-height: auto;
+  }
+
+  .banner-logo {
+    margin-bottom: 10px;
+  }
+
+  .admin-auth-kicker {
+    margin-bottom: 4px;
+    font-size: 11px;
   }
 
   .banner-title {
-    font-size: 24px;
+    font-size: 19px;
+    line-height: 1.35;
+    margin-bottom: 0;
   }
 
+  .banner-desc,
   .banner-features {
     display: none;
   }
 
-  .login-form-wrapper {
-    padding: 32px;
+  .login-form-wrapper,
+  .admin-auth-panel .login-form-wrapper {
+    padding: 22px 20px 20px;
+  }
+
+  .login-form .form-title {
+    font-size: 22px;
+    margin-bottom: 4px;
+  }
+
+  .login-form .form-subtitle {
+    margin-bottom: 18px;
+    font-size: 13px;
+  }
+
+  .admin-login-note {
+    margin-top: 16px;
   }
 }
 

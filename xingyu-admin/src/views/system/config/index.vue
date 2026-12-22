@@ -2405,4 +2405,118 @@ async function loadWechatMpMenu() {
     margin-top: 20px;
   }
 }
+
+@media (max-width: 960px) {
+  .sms-config-layout {
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .sms-config-left,
+  .sms-config-right {
+    flex: none;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .menu-editor {
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .phone-frame {
+    width: min(320px, 100%);
+    margin: 0 auto;
+  }
+
+  .menu-config {
+    min-width: 0;
+    width: 100%;
+  }
+}
+
+@media (max-width: 768px) {
+  .config-content {
+    padding: 12px 0;
+
+    :deep(.n-form) {
+      max-width: none;
+    }
+
+    :deep(.n-form-item) {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      margin-bottom: 14px;
+    }
+
+    :deep(.n-form-item-label) {
+      width: auto !important;
+      min-height: auto !important;
+      justify-content: flex-start !important;
+      align-items: center !important;
+      text-align: left !important;
+      padding: 0 0 6px 0 !important;
+      line-height: 1.4 !important;
+    }
+
+    :deep(.n-form-item-blank) {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      row-gap: 6px;
+      width: 100%;
+      min-width: 0;
+    }
+
+    :deep(.n-input),
+    :deep(.n-select),
+    :deep(.n-input-number),
+    :deep(.n-slider) {
+      width: 100% !important;
+      max-width: 100% !important;
+    }
+
+    :deep(.n-input-group) {
+      display: flex;
+      flex-wrap: nowrap;
+      width: 100%;
+
+      > .n-input {
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+
+      > .n-button {
+        flex-shrink: 0;
+        width: auto !important;
+      }
+    }
+  }
+
+  :deep(.n-tabs-nav) {
+    padding: 0 8px;
+  }
+
+  :deep(.n-tab-pane) {
+    padding: 0 4px;
+  }
+
+  .push-config-layout {
+    :deep(.n-tabs-tab) {
+      padding: 8px 12px;
+    }
+
+    :deep(.n-tab-pane) {
+      padding: 0 4px;
+    }
+  }
+
+  .form-hint {
+    flex-basis: 100%;
+    margin-left: 0;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+}
 </style>

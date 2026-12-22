@@ -80,7 +80,7 @@ function useTrackedHeading(ids: readonly string[], navRef: RefObject<HTMLElement
     };
     measure();
     window.addEventListener("scroll", measure, { passive: true });
-    window.addEventListener("resize", measure);
+    window.addEventListener("resize", measure, { passive: true });
     return () => {
       window.removeEventListener("scroll", measure);
       window.removeEventListener("resize", measure);

@@ -593,12 +593,12 @@ export function EditorPage() {
 
     textarea.addEventListener("keyup", updateActive);
     textarea.addEventListener("click", updateActive);
-    textarea.addEventListener("scroll", updateActive);
+    textarea.addEventListener("select", updateActive);
     updateActive();
     return () => {
       textarea.removeEventListener("keyup", updateActive);
       textarea.removeEventListener("click", updateActive);
-      textarea.removeEventListener("scroll", updateActive);
+      textarea.removeEventListener("select", updateActive);
     };
   }, [outline, bodyMode]);
 
@@ -670,13 +670,14 @@ export function EditorPage() {
        * so editor content cannot paint over it either.
        */}
       <header className={cn(styles.toolbar)}>
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <Link
             to={backTo}
-            className="focus-ring inline-flex items-center gap-1.5 rounded-sm text-meta text-muted-foreground transition-colors hover:text-foreground"
+            aria-label={backLabel}
+            className="focus-ring inline-flex min-h-9 items-center gap-1.5 rounded-sm px-1 text-meta text-muted-foreground transition-colors hover:text-foreground"
           >
-            <ArrowLeft className="h-4 w-4" aria-hidden />
-            <span>{backLabel}</span>
+            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden />
+            <span className="hidden sm:inline">{backLabel}</span>
           </Link>
           <span className="text-caption tabular-nums text-muted-foreground">{wordCount} 字</span>
         </div>
@@ -812,7 +813,16 @@ export function EditorPage() {
         </div>
 
         {inspectorOpen ? (
-          <aside className={cn(styles.inspector)} aria-label="大纲与设置">
+          <>
+            <div
+              aria-hidden
+              className="fixed inset-x-0 bottom-0 top-[var(--shell-header-height)] z-modal bg-black/40 lg:hidden"
+              onClick={() => {
+                setInspectorOpen(false);
+                inspectorToggleRef.current?.focus({ preventScroll: true });
+              }}
+            />
+            <aside className={cn(styles.inspector)} aria-label="大纲与设置">
             <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-3">
               <div className="inline-flex rounded-pill border border-border bg-surface-sunken/70 p-0.5">
                 <button
@@ -885,6 +895,7 @@ export function EditorPage() {
               )}
             </div>
           </aside>
+          </>
         ) : null}
       </div>
 

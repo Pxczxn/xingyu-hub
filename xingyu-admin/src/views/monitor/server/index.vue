@@ -3,7 +3,7 @@
     <header class="admin-page-heading">
       <div><p class="admin-page-heading__kicker">RUNTIME HEALTH</p><h1>服务器状态</h1><span class="admin-page-heading__description">查看 CPU、内存、JVM、磁盘与实时运行趋势。</span></div>
     </header>
-    <n-grid :cols="2" :x-gap="16" :y-gap="16">
+    <n-grid cols="1 m:2" responsive="screen" :x-gap="16" :y-gap="16">
       <n-gi>
         <n-card title="CPU信息">
           <n-descriptions :column="1" label-placement="left">
@@ -47,11 +47,11 @@
     </n-grid>
 
     <n-card title="磁盘信息" style="margin-top: 16px">
-      <n-data-table v-bind="tableListProps(diskScroll)" :columns="diskColumns" :data="serverInfo.disks || []" :row-key="(row: any) => row.path" />
+      <AdminResponsiveTable v-bind="tableListProps(diskScroll)" :columns="diskColumns" :data="serverInfo.disks || []" :row-key="(row: any) => row.path" />
     </n-card>
 
     <n-card title="实时监控图表" style="margin-top: 16px">
-      <n-grid :cols="2" :x-gap="16">
+      <n-grid cols="1 m:2" responsive="screen" :x-gap="16" :y-gap="16">
         <n-gi>
           <div ref="cpuChartRef" style="height: 300px"></div>
         </n-gi>
@@ -65,6 +65,7 @@
 
 <script setup lang="ts">
 import { ref, h, onMounted, onUnmounted } from 'vue'
+import { useChartResize } from '@/composables/useChartResize'
 import { NProgress, type DataTableColumns } from 'naive-ui'
 import { serverApi } from '@/api/monitor'
 import { colLayout, tableScrollFromColumns, tableListProps } from '@/utils/table-layout'
@@ -149,9 +150,12 @@ function renderCharts() {
   })
 }
 
+const { observe: observeCharts } = useChartResize(() => [cpuChart, memoryChart])
+
 onMounted(() => {
+  observeCharts(cpuChartRef.value, memoryChartRef.value)
   loadServerInfo()
-  timer = setInterval(loadServerInfo, 5000)
+  timer = setInterval(() => { if (!document.hidden) loadServerInfo() }, 5000)
 })
 
 onUnmounted(() => {

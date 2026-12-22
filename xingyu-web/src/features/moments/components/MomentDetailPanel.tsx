@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { MessageSquare } from "lucide-react";
+import { MessageSquare, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { momentsApi } from "@/api/moments/moments.api";
 import { type MomentView, momentAuthorLabel } from "@/api/moments/moments.types";
@@ -30,12 +30,14 @@ type PanelState =
 export function MomentDetailPanel({
   momentId,
   onMomentPatch,
+  onClose,
 }: {
   momentId: string | null;
   onMomentPatch?: (
     momentId: string,
     patch: { likeCount?: number; liked?: boolean; commentCount?: number },
   ) => void;
+  onClose?: () => void;
 }) {
   const [state, setState] = useState<PanelState | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -138,18 +140,30 @@ export function MomentDetailPanel({
             </time>
           </p>
         </div>
-        <Link
-          to={`/moments/${moment.id}`}
-          className="focus-ring shrink-0 rounded-full border border-border px-2.5 py-0.5 text-caption text-foreground-soft transition-colors hover:border-accent-line hover:text-accent-strong"
-          title="在完整页打开（可编辑、删除自己的此刻）"
-        >
-          完整页
-        </Link>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Link
+            to={`/moments/${moment.id}`}
+            className="focus-ring shrink-0 rounded-full border border-border px-2.5 py-0.5 text-caption text-foreground-soft transition-colors hover:border-accent-line hover:text-accent-strong"
+            title="在完整页打开（可编辑、删除自己的此刻）"
+          >
+            完整页
+          </Link>
+          {onClose ? (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="关闭详情"
+              className="focus-ring grid h-8 w-8 place-items-center rounded-full border border-border text-muted-foreground transition-colors hover:bg-surface-sunken hover:text-foreground lg:hidden"
+            >
+              <X className="h-4 w-4" aria-hidden />
+            </button>
+          ) : null}
+        </div>
       </header>
 
       <p
         data-moment-body
-        className="mt-4 whitespace-pre-wrap text-body leading-7 text-foreground"
+        className="mt-4 whitespace-pre-wrap break-words text-body leading-7 text-foreground"
       >
         {renderLinkifiedText(moment.body)}
       </p>

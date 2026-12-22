@@ -6,7 +6,7 @@
     </header>
     <n-card :bordered="false" class="page-list-card">
       <div class="page-list-body">
-        <n-data-table
+        <AdminResponsiveTable
           v-if="items.length || loading"
           v-bind="tableListProps(tableScroll)"
           :columns="displayColumns"

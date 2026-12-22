@@ -396,8 +396,8 @@ export function AppLayout() {
        * drawer therefore carries its own close button — see the layer note on
        * the mobile sheet below.
        */}
-      <header className="sticky top-0 z-header h-[var(--shell-header-height)] border-b border-border/70 bg-card/90 backdrop-blur-xl">
-        <div className="content-shell flex h-full items-center gap-4">
+      <header className="sticky top-0 z-header h-[var(--shell-header-height)] border-b border-border/70 bg-card/95 md:bg-card/90 md:backdrop-blur-md">
+        <div className="content-shell flex h-full items-center gap-2 sm:gap-4">
           <Link
             to="/"
             className="focus-ring flex shrink-0 items-center gap-2 rounded-md text-[length:var(--type-h3)] font-bold tracking-tight text-primary"
@@ -435,9 +435,9 @@ export function AppLayout() {
           </nav>
 
           {/* 搜索从 md（768px）起显示；更窄时放进汉堡菜单。 */}
-          <SearchForm className="mx-auto hidden min-w-0 w-[clamp(240px,35vw,480px)] flex-1 md:block" />
+          <SearchForm className="mx-auto hidden min-w-0 w-[clamp(240px,35vw,480px)] max-w-[480px] flex-1 md:block" />
 
-          <div className="ml-auto flex items-center gap-3">
+          <div className="ml-auto flex items-center gap-1.5 sm:gap-3">
             <Button variant="accent" className="hidden h-10 px-3 sm:inline-flex" asChild>
               <Link to="/studio" aria-label="创作">
                 <PenLine className="h-4 w-4" aria-hidden />
@@ -446,7 +446,7 @@ export function AppLayout() {
             </Button>
 
             {isAuthenticated ? (
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-1 sm:gap-3">
                 {/* Bell opens a 328px card. Icon only: a visible label would
                     change textContent, which the shell test pins as empty. */}
                 <NotificationBell unread={unread} />
@@ -563,28 +563,23 @@ export function AppLayout() {
               >
                 <SheetTitle className="sr-only">导航菜单</SheetTitle>
                 <div className="content-shell relative pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-4">
-                  <button
-                    type="button"
-                    aria-label="关闭导航"
-                    onClick={() => setNavOpen(false)}
-                    className="focus-ring absolute right-0 top-4 grid h-11 w-11 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-sunken hover:text-foreground"
-                  >
-                    <X className="h-5 w-5" aria-hidden />
-                  </button>
-
                   {/*
-                   * 移动端搜索（2026-12-14 补回）。头部搜索框是
-                   * `hidden md:block`，768px 以下本来一个搜索入口都没有；
-                   * 而这段注释上一行长期写着「Search sits above the
-                   * destinations」——描述的是一版已被删掉的实现，抽屉里其实
-                   * 只有导航和创作。
-                   *
-                   * 放在导航之前：抽屉是导航面板，但搜索是"我要找某样东西"
-                   * 的第一反应，排在四条目的地前面不会被埋没；焦点仍落在
-                   * 第一个导航链接上，所以打开抽屉不会弹起软键盘。
+                   * 移动端搜索与关闭按钮同行排布，避免绝对定位的关闭按钮盖住搜索框右侧。
                    */}
-                  <div className="mt-4">
-                    <SearchForm inputClassName="h-11" onSubmitted={() => setNavOpen(false)} />
+                  <div className="flex items-center gap-2">
+                    <SearchForm
+                      className="min-w-0 flex-1"
+                      inputClassName="h-11"
+                      onSubmitted={() => setNavOpen(false)}
+                    />
+                    <button
+                      type="button"
+                      aria-label="关闭导航"
+                      onClick={() => setNavOpen(false)}
+                      className="focus-ring grid h-11 w-11 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-sunken hover:text-foreground"
+                    >
+                      <X className="h-5 w-5" aria-hidden />
+                    </button>
                   </div>
 
                   <nav aria-label="移动端导航" className="mt-5 space-y-2">

@@ -1315,6 +1315,13 @@ public class GalaxyService {
         galaxy.setSlug(slug);
         galaxy.setName(trimRequired(String.valueOf(body.getOrDefault("name", "")), "name"));
         galaxy.setOfficial(parseBoolean(body.get("official"), false));
+        if (body.containsKey("joinMode") && body.get("joinMode") != null) {
+            String joinMode = String.valueOf(body.get("joinMode")).trim().toUpperCase();
+            if (!"OPEN".equals(joinMode) && !"APPROVAL".equals(joinMode)) {
+                throw new FieldContractException("joinMode", "入群模式无效");
+            }
+            galaxy.setJoinMode(joinMode);
+        }
         // create：INSERT 缺列即默认 NULL，直接内联解析（可空列语义与 update 一致）
         if (body.containsKey("description")) {
             Object raw = body.get("description");

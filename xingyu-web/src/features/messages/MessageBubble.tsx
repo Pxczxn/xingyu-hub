@@ -217,10 +217,10 @@ export function MessageBubble({
                 href={attachmentUrl}
                 download={message.attachmentName ?? "附件"}
                 rel="noreferrer"
-                className="flex items-center gap-1.5 underline hover:no-underline"
+                className="flex min-w-0 items-center gap-1.5 underline hover:no-underline"
               >
-                <FileText className="h-3.5 w-3.5" aria-hidden />
-                {message.attachmentName ?? "附件"}
+                <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                <span className="min-w-0 break-all">{message.attachmentName ?? "附件"}</span>
               </a>
             ) : null}
 

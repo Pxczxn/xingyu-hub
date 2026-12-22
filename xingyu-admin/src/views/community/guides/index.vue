@@ -20,7 +20,7 @@
           <n-button secondary @click="load">查询</n-button>
         </n-space>
 
-        <n-data-table
+        <AdminResponsiveTable
           v-if="visiblePages.length || loading"
           v-bind="tableListProps(tableScroll)"
           :columns="displayColumns"

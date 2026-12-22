@@ -52,7 +52,7 @@ export function DiscoverSortControl({
   const visible = options ?? OPTIONS;
   const sortClass = (active: boolean) =>
     cn(
-      "focus-ring rounded-sm px-1 py-1 text-meta transition-colors",
+      "focus-ring rounded-sm px-1.5 py-2 text-meta transition-colors lg:px-1 lg:py-1",
       active ? "font-semibold text-primary" : "text-muted-foreground hover:text-primary",
     );
 

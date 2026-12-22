@@ -8,6 +8,7 @@ import { ApiError } from "@/api/client";
 import { ArchetypeFrame, FeedRow } from "@/components/layout";
 import { PageState } from "@/components/shared/PageState";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useAuth } from "@/features/auth/auth.store";
 import { buildLoginPath } from "@/features/auth/login-return-path";
 import { cn } from "@/lib/cn";
@@ -41,6 +42,20 @@ export function MomentsPage() {
    */
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mode, setMode] = useState<"latest" | "hot">("latest");
+  const [isCompactViewport, setIsCompactViewport] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(max-width: 1023px)").matches
+      : false,
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mql = window.matchMedia("(max-width: 1023px)");
+    const onChange = (event: MediaQueryListEvent) => setIsCompactViewport(event.matches);
+    setIsCompactViewport(mql.matches);
+    mql.addEventListener?.("change", onChange);
+    return () => mql.removeEventListener?.("change", onChange);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -191,7 +206,7 @@ export function MomentsPage() {
             </button>
           </div>
           {isAuthenticated ? (
-            <div className="mt-3 flex items-center lg:absolute lg:right-0 lg:top-0 lg:mt-0 lg:py-2">
+            <div className="mt-3 flex items-center pb-2.5 lg:absolute lg:right-0 lg:top-0 lg:mt-0 lg:py-2">
               <Link
                 to="/me/moments"
                 className="focus-ring inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-caption font-medium text-foreground-soft transition-colors hover:border-accent-line hover:text-accent-strong"
@@ -367,7 +382,7 @@ export function MomentsPage() {
                 }}
                 className="focus-ring mt-1 block cursor-pointer rounded-sm"
               >
-                <span className="block whitespace-pre-wrap text-card leading-7 text-primary">
+                <span className="block whitespace-pre-wrap break-words text-card leading-7 text-primary">
                   {renderLinkifiedText(item.body)}
                 </span>
               </div>
@@ -431,22 +446,43 @@ export function MomentsPage() {
         </ul>
       )}
             </div>
-            <aside
-              className={cn(
-                "min-w-0",
-                /*
-                 * 吸顶（2026-12-09）：贴住吸顶 Tab 栏下沿，上方留 10px 呼吸缝
-                 * （用户："右列保持吸顶" → "在上方保持原来的间距" → "留10px吧"，
-                 * 从整段 mt-8 收窄到 10px）。calc = header(4rem) + Tab 行高
-                 * (2.6875rem) + 10px。max-h + 内部滚动兜「评论区长过视口」的
-                 * 动态：面板钉住时，底部评论仍然可达。
-                 */
-                "lg:sticky lg:top-[calc(var(--shell-header-height)+2.6875rem+10px)] lg:max-h-[calc(100vh-var(--shell-header-height)-2.6875rem-10px)] lg:overflow-y-auto lg:self-start",
-                selectedId ? "order-first lg:order-none" : "max-lg:hidden",
-              )}
-            >
-              <MomentDetailPanel momentId={selectedId} onMomentPatch={patchItem} />
-            </aside>
+            {!isCompactViewport ? (
+              <aside
+                className={cn(
+                  "min-w-0",
+                  /*
+                   * 吸顶（2026-12-09）：贴住吸顶 Tab 栏下沿，上方留 10px 呼吸缝
+                   * （用户："右列保持吸顶" → "在上方保持原来的间距" → "留10px吧"，
+                   * 从整段 mt-8 收窄到 10px）。calc = header(4rem) + Tab 行高
+                   * (2.6875rem) + 10px。max-h + 内部滚动兜「评论区长过视口」的
+                   * 动态：面板钉住时，底部评论仍然可达。
+                   */
+                  "lg:sticky lg:top-[calc(var(--shell-header-height)+2.6875rem+10px)] lg:max-h-[calc(100vh-var(--shell-header-height)-2.6875rem-10px)] lg:overflow-y-auto lg:self-start",
+                )}
+              >
+                <MomentDetailPanel momentId={selectedId} onMomentPatch={patchItem} />
+              </aside>
+            ) : (
+              <Dialog
+                open={Boolean(selectedId)}
+                onOpenChange={(open) => {
+                  if (!open) setSelectedId(null);
+                }}
+              >
+                <DialogContent
+                  aria-describedby={undefined}
+                  className="max-w-xl p-0"
+                  hideClose
+                >
+                  <DialogTitle className="sr-only">此刻详情</DialogTitle>
+                  <MomentDetailPanel
+                    momentId={selectedId}
+                    onMomentPatch={patchItem}
+                    onClose={() => setSelectedId(null)}
+                  />
+                </DialogContent>
+              </Dialog>
+            )}
           </div>
         )}
       </ArchetypeFrame>

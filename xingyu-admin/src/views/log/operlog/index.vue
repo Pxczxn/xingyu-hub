@@ -38,7 +38,7 @@
         </n-button>
       </div>
 
-      <n-data-table
+      <AdminResponsiveTable
         v-bind="tableListProps(tableScroll)"
         :flex-height="true"
         :columns="columns"
@@ -67,7 +67,7 @@
       </div>
     </n-card>
 
-    <n-modal v-model:show="detailVisible" title="日志详情" preset="card" style="width: 700px">
+    <n-modal v-model:show="detailVisible" title="日志详情" preset="card" style="width: min(700px, 94vw)">
       <n-descriptions :column="2" label-placement="left">
         <n-descriptions-item label="模块名称">{{ detailData.title }}</n-descriptions-item>
         <n-descriptions-item label="请求方式">{{ detailData.requestMethod }}</n-descriptions-item>

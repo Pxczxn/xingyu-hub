@@ -27,7 +27,7 @@
           </n-card>
         </div>
 
-        <n-grid :cols="2" :x-gap="16" class="stats-charts">
+        <n-grid cols="1 m:2" responsive="screen" :x-gap="16" :y-gap="16" class="stats-charts">
           <n-gi>
             <n-card title="请求方法分布" size="small" :bordered="false" content-style="background: transparent">
               <div ref="methodChartRef" class="chart-box"></div>
@@ -38,7 +38,7 @@
               <div ref="pathChartRef" class="chart-box"></div>
             </n-card>
           </n-gi>
-          <n-gi :span="2">
+          <n-gi span="1 m:2">
             <n-card title="每日请求趋势" size="small" :bordered="false" content-style="background: transparent">
               <div ref="lineChartRef" class="chart-box"></div>
             </n-card>
@@ -76,7 +76,7 @@
         </n-form>
       </div>
 
-      <n-data-table v-bind="tableListProps(tableScroll)" :columns="columns" :data="tableData" :loading="loading" :row-key="(row: ApiAccessLog) => row.id ?? ''" />
+      <AdminResponsiveTable v-bind="tableListProps(tableScroll)" :columns="columns" :data="tableData" :loading="loading" :row-key="(row: ApiAccessLog) => row.id ?? ''" />
 
       <div class="pagination-container">
         <n-pagination
@@ -98,7 +98,8 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
-import { NCard, NGrid, NGi, NForm, NFormItem, NInput, NSelect, NDatePicker, NButton, NSpace, NIcon, NDataTable, NPagination, type DataTableColumns } from 'naive-ui'
+import { useChartResize } from '@/composables/useChartResize'
+import { NCard, NGrid, NGi, NForm, NFormItem, NInput, NSelect, NDatePicker, NButton, NSpace, NIcon, NPagination, type DataTableColumns } from 'naive-ui'
 import { SearchOutline, RefreshOutline } from '@vicons/ionicons5'
 import { apiAccessApi, type ApiAccessLog, type ApiAccessStatistics } from '@/api/monitor'
 import { colLayout, tableScrollFromColumns, tableListProps } from '@/utils/table-layout'
@@ -256,10 +257,12 @@ function handleReset() {
 }
 
 let timer: ReturnType<typeof setInterval> | null = null
+const { observe: observeCharts } = useChartResize(() => [methodChart, pathChart, lineChart])
 onMounted(() => {
+  observeCharts(methodChartRef.value, pathChartRef.value, lineChartRef.value)
   loadStatistics()
   loadPage()
-  timer = setInterval(loadStatistics, 10000)
+  timer = setInterval(() => { if (!document.hidden) loadStatistics() }, 10000)
 })
 
 onUnmounted(() => {
@@ -276,12 +279,13 @@ onUnmounted(() => {
     margin-bottom: 20px;
   }
   .stats-cards {
-    display: flex;
-    gap: 16px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
     margin-bottom: 16px;
   }
   .stat-card {
-    flex: 1;
+    min-width: 0;
     .stat-item {
       display: flex;
       flex-direction: column;

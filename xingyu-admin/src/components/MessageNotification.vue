@@ -72,12 +72,19 @@ function handleView() {
   position: fixed;
   left: 20px;
   bottom: 20px;
-  width: 320px;
+  width: min(320px, calc(100vw - 24px));
   background: #fff;
   border-radius: 8px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   z-index: 9999;
   overflow: hidden;
+}
+
+@media (max-width: 480px) {
+  .notification-popup {
+    left: 12px;
+    bottom: 12px;
+  }
 }
 
 .notification-header {

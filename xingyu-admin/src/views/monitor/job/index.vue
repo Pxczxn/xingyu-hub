@@ -30,7 +30,7 @@
             </div>
           </n-card>
         </div>
-        <n-grid :cols="2" :x-gap="16" class="stats-charts">
+        <n-grid v-if="!isMobile" cols="1 m:2" responsive="screen" :x-gap="16" :y-gap="16" class="stats-charts">
           <n-gi>
             <n-card title="成功/失败比例" size="small" :bordered="false" content-style="background: transparent">
               <div ref="pieChartRef" class="chart-box"></div>
@@ -80,10 +80,14 @@
             <template #icon><n-icon><ListOutline /></n-icon></template>
             调度日志
           </n-button>
+          <n-button v-if="isMobile" secondary @click="chartsModalVisible = true">
+            <template #icon><n-icon><StatsChartOutline /></n-icon></template>
+            统计图表
+          </n-button>
         </n-space>
       </div>
 
-      <n-data-table
+      <AdminResponsiveTable
         v-bind="tableListProps(tableScroll)"
         :columns="columns"
         :data="tableData"
@@ -109,6 +113,17 @@
         </n-pagination>
       </div>
     </n-card>
+
+    <n-modal v-model:show="chartsModalVisible" title="调度统计图表" preset="card" style="width: min(560px, 94vw)">
+      <div class="mobile-charts-stack">
+        <n-card title="成功/失败比例" size="small" :bordered="true">
+          <div ref="pieChartRef" class="chart-box"></div>
+        </n-card>
+        <n-card title="近7日执行趋势" size="small" :bordered="true">
+          <div ref="barChartRef" class="chart-box"></div>
+        </n-card>
+      </div>
+    </n-modal>
 
     <n-modal v-model:show="modalVisible" :title="modalTitle" preset="card" style="width: 600px" :mask-closable="false">
       <n-form ref="formRef" :model="formData" :rules="rules" label-placement="left" label-width="100">
@@ -192,8 +207,10 @@
 
 <script setup lang="ts">
 import { ref, reactive, h, onMounted, onUnmounted, watch, computed, nextTick } from 'vue'
+import { useChartResize } from '@/composables/useChartResize'
+import { useIsMobile } from '@/composables/useIsMobile'
 import { NButton, NTag, NSpace, NSwitch, NPagination, useMessage, useDialog, type DataTableColumns, type FormInst, type FormRules } from 'naive-ui'
-import { SearchOutline, RefreshOutline, AddOutline, ListOutline } from '@vicons/ionicons5'
+import { SearchOutline, RefreshOutline, AddOutline, ListOutline, StatsChartOutline } from '@vicons/ionicons5'
 import { jobApi, type SysJob, type SysJobLog } from '@/api/monitor'
 import { useUserStore } from '@/stores/user'
 import { colLayout, tableScrollFromColumns, tableListProps } from '@/utils/table-layout'
@@ -203,6 +220,8 @@ const assetBase = import.meta.env.BASE_URL
 const message = useMessage()
 const dialog = useDialog()
 const userStore = useUserStore()
+const isMobile = useIsMobile(768)
+const chartsModalVisible = ref(false)
 const hasPermission = (permission: string) => userStore.hasPermission(permission)
 
 const searchForm = reactive({ jobName: '', jobGroup: '', status: null as number | null })
@@ -340,11 +359,21 @@ function renderCharts() {
   if (typeof window === 'undefined') return
   import('echarts').then((echarts) => {
     if (!pieChartRef.value || !barChartRef.value) return
+    if (pieChart && pieChart.getDom() !== pieChartRef.value) {
+      pieChart.dispose()
+      pieChart = null
+    }
+    if (barChart && barChart.getDom() !== barChartRef.value) {
+      barChart.dispose()
+      barChart = null
+    }
     if (!pieChart) pieChart = echarts.init(pieChartRef.value)
     if (!barChart) barChart = echarts.init(barChartRef.value)
+    observeCharts(pieChartRef.value, barChartRef.value)
 
     const success = stats.successCount
     const fail = stats.failCount
+    const hasData = success + fail > 0
     const pieData = [
       { value: success, name: '成功', itemStyle: { color: '#18a058' } },
       { value: fail, name: '失败', itemStyle: { color: '#d03050' } }
@@ -354,12 +383,12 @@ function renderCharts() {
       legend: { bottom: 0 },
       series: [{
         type: 'pie',
-        radius: ['40%', '70%'],
-        center: ['50%', '45%'],
-        avoidLabelOverlap: false,
+        radius: ['42%', '68%'],
+        center: ['50%', '44%'],
+        avoidLabelOverlap: true,
         itemStyle: { borderRadius: 6 },
-        label: { show: true, formatter: '{b}: {c} ({d}%)' },
-        data: (success + fail) > 0 ? pieData : [{ value: 1, name: '暂无数据', itemStyle: { color: '#e5e7eb' } }]
+        label: { show: hasData, formatter: '{b}: {c} ({d}%)' },
+        data: hasData ? pieData : [{ value: 1, name: '暂无数据', itemStyle: { color: '#e5e7eb' } }]
       }]
     })
 
@@ -459,7 +488,17 @@ async function handleRun(row: SysJob) {
   message.success('执行成功')
 }
 
+const { observe: observeCharts } = useChartResize(() => [pieChart, barChart])
+
+watch([chartsModalVisible, isMobile], async ([modalOpen, mobile]) => {
+  if (!mobile || modalOpen) {
+    await nextTick()
+    renderCharts()
+  }
+})
+
 onMounted(async () => {
+  observeCharts(pieChartRef.value, barChartRef.value)
   loadData()
   await nextTick()
   loadStats()
@@ -514,16 +553,40 @@ onUnmounted(() => {
 }
 
 .stats-cards {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   margin-bottom: 10px;
 }
 
 .stat-card {
-  flex: 1;
-  :deep(.n-card__content) { padding: 16px 20px; }
+  :deep(.n-card__content) { padding: 14px 16px; }
   &.success .stat-value { color: #18a058; }
   &.fail .stat-value { color: #d03050; }
+}
+
+.mobile-charts-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@media (max-width: 640px) {
+  .stats-cards {
+    gap: 8px;
+  }
+
+  .stat-card :deep(.n-card__content) {
+    padding: 10px 12px;
+  }
+
+  .stat-value {
+    font-size: 20px;
+  }
+
+  .stat-label {
+    font-size: 12px;
+  }
 }
 
 .stat-item {

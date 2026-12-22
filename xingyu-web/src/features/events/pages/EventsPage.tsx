@@ -559,7 +559,7 @@ function EventsRail({
               type="button"
               aria-label="上个月"
               onClick={() => onShiftMonth(-1)}
-              className="focus-ring grid h-7 w-7 place-items-center rounded border border-border text-muted-foreground transition-colors hover:bg-surface-sunken hover:text-foreground"
+              className="focus-ring grid h-9 w-9 place-items-center rounded border border-border text-muted-foreground transition-colors hover:bg-surface-sunken hover:text-foreground lg:h-7 lg:w-7"
             >
               <ChevronLeft className="h-3.5 w-3.5" aria-hidden />
             </button>
@@ -573,7 +573,7 @@ function EventsRail({
               type="button"
               aria-label="下个月"
               onClick={() => onShiftMonth(1)}
-              className="focus-ring grid h-7 w-7 place-items-center rounded border border-border text-muted-foreground transition-colors hover:bg-surface-sunken hover:text-foreground"
+              className="focus-ring grid h-9 w-9 place-items-center rounded border border-border text-muted-foreground transition-colors hover:bg-surface-sunken hover:text-foreground lg:h-7 lg:w-7"
             >
               <ChevronRight className="h-3.5 w-3.5" aria-hidden />
             </button>
@@ -611,7 +611,7 @@ function EventsRail({
                 aria-pressed={isSelected}
                 aria-label={marked ? `${day.getDate()} 日有活动` : `${day.getDate()} 日`}
                 className={cn(
-                  "focus-ring grid h-7 cursor-pointer place-items-center rounded text-meta transition-colors",
+                  "focus-ring grid h-9 cursor-pointer place-items-center rounded text-meta transition-colors lg:h-7",
                   isSelected
                     ? "bg-primary font-semibold text-primary-foreground"
                     : !inMonth

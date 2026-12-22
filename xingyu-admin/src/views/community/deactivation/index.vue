@@ -219,6 +219,26 @@ onMounted(() => {
 }
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+}
+
+@media (max-width: 640px) {
+  .deactivation-page {
+    padding: 14px 12px 28px;
+  }
+  .page-heading {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .request-row {
+    grid-template-columns: 48px minmax(0, 1fr);
+    align-items: start;
+  }
+  .actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
 }
 </style>

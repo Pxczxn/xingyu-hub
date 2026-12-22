@@ -16,6 +16,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { ReauthenticateDialog } from "@/features/settings/ReauthenticateDialog";
+import { getStoredRecentAuth } from "@/features/settings/recent-auth";
 import { formatJoinedAt, galaxyMemberRoleLabel } from "../galaxy-labels";
 import { GalaxyShell } from "../GalaxyShell";
 
@@ -77,6 +79,7 @@ function GalaxyMembers({
   const [actionPendingId, setActionPendingId] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<GalaxyMember | null>(null);
   const [confirmTransfer, setConfirmTransfer] = useState<GalaxyMember | null>(null);
+  const [transferReauthOpen, setTransferReauthOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   /* Bumping the key replays the load effect — the retry mechanism for the
      error branch below. The effect keeps its per-run `active` guard. */
@@ -182,12 +185,11 @@ function GalaxyMembers({
     }
   }
 
-  async function handleConfirmTransfer() {
-    if (!confirmTransfer) return;
-    setActionPendingId(confirmTransfer.userId);
+  async function executeTransfer(target: GalaxyMember, recentAuthId: string) {
+    setActionPendingId(target.userId);
     setActionError(null);
     try {
-      await galaxiesApi.transferOwner(slug, confirmTransfer.userId);
+      await galaxiesApi.transferOwner(slug, target.userId, recentAuthId);
       setConfirmTransfer(null);
       setReloadKey((k) => k + 1);
       onGalaxyChanged();
@@ -196,6 +198,26 @@ function GalaxyMembers({
     } finally {
       setActionPendingId(null);
     }
+  }
+
+  function handleConfirmTransfer() {
+    if (!confirmTransfer) return;
+    const recentAuthId = getStoredRecentAuth()?.id;
+    if (!recentAuthId) {
+      setTransferReauthOpen(true);
+      return;
+    }
+    void executeTransfer(confirmTransfer, recentAuthId);
+  }
+
+  function handleTransferReauthVerified() {
+    if (!confirmTransfer) return;
+    const recentAuthId = getStoredRecentAuth()?.id;
+    if (!recentAuthId) {
+      setActionError("二次验证已过期，请重新点击「确认转让」并再次验证。");
+      return;
+    }
+    void executeTransfer(confirmTransfer, recentAuthId);
   }
 
   return (
@@ -412,6 +434,11 @@ function GalaxyMembers({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <ReauthenticateDialog
+        open={transferReauthOpen}
+        onOpenChange={setTransferReauthOpen}
+        onVerified={handleTransferReauthVerified}
+      />
     </ArchetypeFrame>
   );
 }

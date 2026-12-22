@@ -516,7 +516,7 @@ export function PublicSeriesReadPage() {
           所以这条必须在同一断点收起，否则 1280–1439 之间会出现两条带目录的工具条。
           `reader-position-mobile` 与上面右栏的 `reader-position` 是同一事实的两种落位。
         */}
-        <div className="sticky top-[calc(var(--shell-header-height)+0.125rem)] z-rail -mx-4 mb-2 flex items-center justify-between gap-2 border-b border-border/60 bg-background/95 px-4 py-2 backdrop-blur md:-mx-6 md:px-6 min-[1280px]:hidden">
+        <div className="sticky top-[calc(var(--shell-header-height)+0.125rem)] z-rail mb-2 flex items-center justify-between gap-2 border-b border-border/60 bg-background/95 px-4 py-2 backdrop-blur md:mx-0 md:px-4 min-[1280px]:hidden">
           <Link
             to={`/series/${encodeURIComponent(series.id)}`}
             className="focus-ring inline-flex h-11 shrink-0 items-center gap-1 rounded-md px-1 text-meta text-muted-foreground transition-colors hover:text-accent-strong"

@@ -39,7 +39,7 @@
   .discover-tabs-bar {
     border-bottom: 1px solid hsl(var(--border));
   }
-  .discover-tabs-bar nav {
+  .discover-tabs-bar :is(nav, [role="tablist"]) {
     border-bottom-color: transparent;
   }
 }
@@ -690,9 +690,6 @@
   line-height: 1.35;
   color: hsl(var(--foreground));
 }
-.rank-lead:hover .rank-lead__title {
-  color: hsl(var(--accent-strong));
-}
 .rank-lead__summary {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -710,9 +707,6 @@
   border-radius: var(--radius-sm);
   object-fit: cover;
   border: 1px solid hsl(var(--border) / 0.6);
-}
-.rank-row__hit:hover .rank-row__title {
-  color: hsl(var(--accent-strong));
 }
 
 .rank-row__meta {

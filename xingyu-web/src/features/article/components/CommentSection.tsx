@@ -32,7 +32,7 @@ const PREVIEW_OBJECT_TYPES = new Set(["ARTICLE", "SERIES"]);
    16px card/body step; meta is the 14px meta step. */
 const commentItemClass = "py-5 first:pt-0 last:pb-0";
 const commentMetaClass = "mb-1.5 flex min-w-0 items-center gap-2 text-meta text-muted-foreground";
-const commentBodyClass = "whitespace-pre-wrap text-body leading-relaxed text-foreground";
+const commentBodyClass = "whitespace-pre-wrap break-words text-body leading-relaxed text-foreground";
 
 function commentInitial(username?: string) {
   const name = username?.trim();

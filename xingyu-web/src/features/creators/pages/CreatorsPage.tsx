@@ -592,7 +592,7 @@ export function CreatorsPage() {
             >
               <ul
                 aria-label="创作者列表"
-                className="grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-2"
+                className="grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2"
               >
                 {items.map((creator) => (
                   <li key={creator.username} className="min-w-0">
@@ -620,7 +620,7 @@ export function CreatorsPage() {
         {/* Right Sticky Rail: Unified Single Card with Two 5-Slot Leaderboards */}
         <SectionRail
           label="作者榜单"
-          className="lg:top-[calc(var(--shell-header-height)+var(--discover-tabs-height,2.6875rem)+1.25rem)] lg:max-h-[calc(100vh-var(--shell-header-height)-var(--discover-tabs-height,2.6875rem)-2.5rem)]"
+          className="xl:top-[calc(var(--shell-header-height)+var(--discover-tabs-height,2.6875rem)+1.25rem)] xl:max-h-[calc(100vh-var(--shell-header-height)-var(--discover-tabs-height,2.6875rem)-2.5rem)]"
         >
           <section className="overflow-hidden rounded-card border border-border/70 bg-card">
             <div className="p-4">
@@ -829,7 +829,7 @@ function AllTopicsModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="all-topics-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/30 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-modal flex items-center justify-center bg-foreground/30 p-4 backdrop-blur-[1px]"
       onClick={onClose}
     >
       <div

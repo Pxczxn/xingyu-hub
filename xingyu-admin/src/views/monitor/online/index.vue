@@ -6,7 +6,7 @@
     </header>
     <n-card class="page-layout page-list-card">
       <div class="page-list-body">
-      <n-data-table v-bind="tableListProps(tableScroll)" :flex-height="true" :columns="columns" :data="tableData" :loading="loading" :row-key="(row: OnlineUser) => row.tokenId" />
+      <AdminResponsiveTable v-bind="tableListProps(tableScroll)" :flex-height="true" :columns="columns" :data="tableData" :loading="loading" :row-key="(row: OnlineUser) => row.tokenId" />
       </div>
     </n-card>
   </div>

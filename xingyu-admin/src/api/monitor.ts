@@ -1,4 +1,4 @@
-import { request, apiList, apiPage, apiRecord, apiValue } from '@/utils/api-request'
+import { request, apiList, apiPage, apiRecord } from '@/utils/api-request'
 import { PageResult } from './system'
 
 // ==================== 操作日志 ====================
@@ -173,8 +173,8 @@ export const cacheApi = {
   delete(key: string): Promise<void> {
     return request({ url: '/monitor/cache', method: 'delete', params: { key } })
   },
-  getValue(key: string): Promise<unknown> {
-    return apiValue({ url: '/monitor/cache/value', method: 'get', params: { key } })
+  getValue(key: string): Promise<Record<string, unknown>> {
+    return apiRecord({ url: '/monitor/cache/value', method: 'get', params: { key } })
   }
 }
 

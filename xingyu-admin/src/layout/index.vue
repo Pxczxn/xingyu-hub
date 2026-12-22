@@ -1,15 +1,15 @@
 <template>
   <n-layout
-    :has-sider="layoutConfig.siderPosition !== 'top'"
+    :has-sider="!isMobile && layoutConfig.siderPosition !== 'top'"
     class="layout"
     :class="[
-      layoutConfig.siderPosition === 'top' ? 'layout-top' : '',
+      !isMobile && layoutConfig.siderPosition === 'top' ? 'layout-top' : '',
       themeStore.showTabs ? 'has-tabs' : ''
     ]"
   >
-    <!-- 侧边栏（左侧/右侧模式） -->
+    <!-- 侧边栏（桌面端左侧/右侧模式） -->
     <n-layout-sider
-      v-if="layoutConfig.siderPosition !== 'top'"
+      v-if="!isMobile && layoutConfig.siderPosition !== 'top'"
       bordered
       collapse-mode="width"
       :collapsed-width="64"
@@ -43,19 +43,52 @@
       />
     </n-layout-sider>
 
+    <!-- 移动端抽屉菜单 -->
+    <n-drawer
+      v-if="isMobile"
+      v-model:show="mobileMenuOpen"
+      placement="left"
+      :width="240"
+      class="mobile-nav-drawer"
+    >
+      <n-drawer-content :body-content-style="{ padding: 0 }" class="mobile-nav-drawer-content">
+        <div
+          class="logo"
+          :class="{ 'logo-primary': themeStore.headerUsePrimaryColor }"
+          :style="themeStore.headerUsePrimaryColor ? { background: themeStore.primaryColor, borderBottomColor: themeStore.primaryColor } : {}"
+        >
+          <img v-if="siteLogo" :src="siteLogo" class="logo-img" alt="Logo" />
+          <div
+            v-else
+            class="logo-icon"
+            :style="{ background: themeStore.headerUsePrimaryColor ? '#fff' : themeStore.primaryColor, color: themeStore.headerUsePrimaryColor ? themeStore.primaryColor : '#fff' }"
+          >
+            {{ siteName.charAt(0) }}
+          </div>
+          <span class="logo-text">{{ siteName }}</span>
+        </div>
+        <n-menu
+          :options="menuOptions"
+          :value="activeMenu"
+          @update:value="handleMenuClick"
+          class="layout-menu"
+        />
+      </n-drawer-content>
+    </n-drawer>
+
     <!-- 主内容区 -->
     <n-layout>
       <!-- 顶部导航 -->
       <n-layout-header bordered class="layout-header" :class="[`theme-${layoutConfig.theme}`, { 'header-primary': themeStore.headerUsePrimaryColor }]" :style="headerStyle">
-        <!-- 顶部菜单模式下的Logo -->
-        <div v-if="layoutConfig.siderPosition === 'top'" class="header-logo">
+        <!-- 顶部菜单模式下的Logo（仅桌面端） -->
+        <div v-if="!isMobile && layoutConfig.siderPosition === 'top'" class="header-logo">
           <img v-if="siteLogo" :src="siteLogo" class="logo-img" alt="Logo" />
           <div v-else class="logo-icon" :style="{ background: themeStore.headerUsePrimaryColor ? '#fff' : themeStore.primaryColor, color: themeStore.headerUsePrimaryColor ? themeStore.primaryColor : '#fff' }">{{ siteName.charAt(0) }}</div>
           <span class="logo-text">{{ siteName }}</span>
         </div>
 
-        <!-- 顶部菜单模式下的菜单 -->
-        <div v-if="layoutConfig.siderPosition === 'top'" class="header-menu">
+        <!-- 顶部菜单模式下的菜单（仅桌面端） -->
+        <div v-if="!isMobile && layoutConfig.siderPosition === 'top'" class="header-menu">
           <n-menu
             mode="horizontal"
             :options="menuOptions"
@@ -65,7 +98,17 @@
         </div>
 
         <div v-else class="header-left">
-          <n-breadcrumb>
+          <button
+            v-if="isMobile"
+            type="button"
+            class="header-icon mobile-menu-trigger"
+            aria-label="打开导航菜单"
+            @click="mobileMenuOpen = true"
+          >
+            <n-icon size="22"><MenuOutline /></n-icon>
+          </button>
+          <span v-if="isMobile" class="mobile-page-title">{{ currentPageTitle }}</span>
+          <n-breadcrumb v-else>
             <n-breadcrumb-item v-for="item in breadcrumbs" :key="item.path">
               {{ item.title }}
             </n-breadcrumb-item>
@@ -333,7 +376,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, h, onMounted, onUnmounted } from 'vue'
+import { ref, computed, h, onMounted, onUnmounted, watch } from 'vue'
+import { useIsMobile } from '@/composables/useIsMobile'
 import { useRoute, useRouter } from 'vue-router'
 import { NIcon, useMessage, useDialog, type MenuOption } from 'naive-ui'
 import {
@@ -402,19 +446,21 @@ const showProfileModal = ref(false)
 const showPasswordModal = ref(false)
 const messageTab = ref('notice')
 
-// 移动端适配：窄屏自动收起侧边栏，弹层收窄
-const isMobile = ref(window.innerWidth < 768)
+// 移动端适配：基于 matchMedia 仅在跨越断点时切换，避免像素级 resize 抖动
+const isMobile = useIsMobile(767)
+const mobileMenuOpen = ref(false)
 const searchPopoverWidth = computed(() => (isMobile.value ? 300 : 400))
 const messagePopoverWidth = computed(() => (isMobile.value ? 320 : 360))
-const handleWindowResize = () => {
-  const mobile = window.innerWidth < 768
-  if (mobile !== isMobile.value) {
-    isMobile.value = mobile
-    if (mobile) collapsed.value = true
+watch(isMobile, (mobile) => {
+  if (mobile) {
+    collapsed.value = true
+  } else {
+    mobileMenuOpen.value = false
   }
-}
-window.addEventListener('resize', handleWindowResize)
-onUnmounted(() => window.removeEventListener('resize', handleWindowResize))
+})
+onUnmounted(() => {
+  document.removeEventListener('fullscreenchange', handleFullscreenChange)
+})
 
 // 消息相关
 const messageLoading = ref(false)
@@ -775,6 +821,7 @@ const activeMenu = computed(() => route.path)
 
 // 面包屑
 const breadcrumbs = computed(() => buildNavigationBreadcrumbs(route.path))
+const currentPageTitle = computed(() => breadcrumbs.value[breadcrumbs.value.length - 1]?.title || siteName.value)
 
 // 用户下拉选项
 const userOptions = [
@@ -811,6 +858,9 @@ function handleMenuClick(key: string) {
     return
   }
   router.push(key)
+  if (isMobile.value) {
+    mobileMenuOpen.value = false
+  }
 }
 
 // 用户操作
@@ -1176,7 +1226,7 @@ body.dark-theme .user-name {
 // 页签栏固定（紧跟在头部下方）
 :deep(.tab-bar) {
   position: sticky;
-  top: 60px; // header高度
+  top: var(--admin-header-h, 60px);
   z-index: 99;
 }
 
@@ -1455,18 +1505,44 @@ body.dark-theme .theme-mode.active span {
 }
 
 /* ===== 移动端适配（<768px） ===== */
+.mobile-menu-trigger {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.mobile-page-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--xingyu-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.header-primary .mobile-menu-trigger,
+.header-primary .mobile-page-title {
+  color: #fff;
+}
+
 @media (max-width: 768px) {
   .layout-header {
     padding: 0 10px;
+    gap: 8px;
   }
 
-  // 面包屑在窄屏隐藏，腾出顶栏空间
   .header-left {
-    display: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1;
   }
 
   .header-right {
     gap: 6px;
+    flex-shrink: 0;
+    margin-left: auto;
   }
 
   // 用户名与箭头隐藏，只留头像

@@ -61,7 +61,7 @@
 
         <!-- 用户表格 -->
         <div class="page-list-body">
-        <n-data-table
+        <AdminResponsiveTable
             v-bind="tableListProps(tableScroll)"
             :flex-height="true"
             :columns="userColumns"
@@ -410,7 +410,9 @@ onMounted(() => {
 
 .card-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
 }
 </style>

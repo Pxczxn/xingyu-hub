@@ -76,6 +76,7 @@ export interface GalaxyJoinRequest {
   applicantUserId: string
   applicantUsername: string
   applicantDisplayName?: string | null
+  message?: string | null
   note?: string | null
   status: string
   createdAt: string

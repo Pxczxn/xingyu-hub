@@ -158,9 +158,10 @@ export const galaxiesApi = {
       { method: "DELETE" },
     ),
 
-  transferOwner: (slug: string, userId: string): Promise<void> =>
+  transferOwner: (slug: string, userId: string, recentAuthId: string): Promise<void> =>
     apiRequest<void>(`/api/v1/galaxies/${encodeURIComponent(slug)}/transfer-owner`, {
       method: "POST",
+      headers: { "X-Recent-Auth": recentAuthId },
       body: { userId },
     }),
 

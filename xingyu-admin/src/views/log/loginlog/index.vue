@@ -35,7 +35,7 @@
         </n-button>
       </div>
 
-      <n-data-table
+      <AdminResponsiveTable
         v-bind="tableListProps(tableScroll)"
         :flex-height="true"
         :columns="columns"

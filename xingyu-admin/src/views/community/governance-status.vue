@@ -15,7 +15,7 @@
     <n-card class="page-list-card governance-card">
       <div class="page-list-body">
       <n-alert v-if="error" type="error" style="margin-bottom:12px">{{ error }} <n-button text type="primary" @click="load">重试</n-button></n-alert>
-      <n-data-table v-if="items.length || loading" v-bind="tableListProps(tableScroll)" :flex-height="true" :columns="columns" :data="items" :loading="loading" />
+      <AdminResponsiveTable v-if="items.length || loading" v-bind="tableListProps(tableScroll)" :flex-height="true" :columns="columns" :data="items" :loading="loading" />
       <EmptyState v-else title="暂无待处理队列" description="当前队列为空或接口暂不可用。" />
       </div>
     </n-card>

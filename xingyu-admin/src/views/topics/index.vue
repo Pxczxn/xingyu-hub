@@ -17,7 +17,7 @@
     <n-card :bordered="false" class="page-list-card topic-list-card">
 
       <div class="page-list-body">
-        <n-space class="topic-filters" :size="12" :wrap="false">
+        <n-space class="topic-filters" :size="12">
           <n-input v-model:value="keyword" placeholder="搜索名称或别名" clearable style="width: 260px" @keyup.enter="loadTopics" />
           <n-select
             v-model:value="status"
@@ -34,7 +34,7 @@
           </n-button>
         </n-space>
 
-        <n-data-table
+        <AdminResponsiveTable
           v-if="topics.length || loading"
           v-bind="tableListProps(tableScroll)"
           :columns="columns"
