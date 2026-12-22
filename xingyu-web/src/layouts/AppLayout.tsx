@@ -714,6 +714,14 @@ export function AppLayout() {
                 推荐反馈
               </Link>
             </nav>
+            <a
+              href="https://beian.miit.gov.cn/"
+              target="_blank"
+              rel="noreferrer noopener"
+              className="transition-colors hover:text-accent-strong"
+            >
+              浙ICP备2026115896号
+            </a>
           </div>
         </footer>
       )}
