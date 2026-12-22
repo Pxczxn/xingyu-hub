@@ -1,6 +1,6 @@
 # 星语数据库迁移说明
 
-> 核对基线：`pxczxn` 分支，2026-12-23。当前版本迁移文件为 V000–V075，共 76 个文件。执行前务必确认目标数据库和脚本类型；本目录同时包含迁移、重建、种子、诊断和回滚资料，它们不是同一种用途。
+> 核对基线：`pxczxn` 分支，2026-12-23。当前顶层活跃迁移为 `V000__schema_migration.sql` + 合并基线 `V001__xingyu_baseline_schema_and_seed.sql`（由原 `V001`–`V076` 共 77 份历史迁移按序合并生成，原文件完整归档至 `sql/archive/`）。执行前务必确认目标数据库和脚本类型；本目录同时包含迁移、归档、重建、种子、诊断和回滚资料，它们不是同一种用途。
 
 ## 1. 目录说明
 
@@ -12,8 +12,8 @@
 | 路径 / 文件 | 用途 |
 |---|---|
 | `V000__schema_migration.sql` | 创建迁移版本台账 |
-| `V001__mars_base_schema_and_seed.sql` | 历史基础结构与种子数据恢复文件；不是原始 V001 文件的字节级副本 |
-| `V002__*.sql` – `V074__*.sql` | 按版本递增的结构、索引、数据修复和种子变更 |
+| `V001__xingyu_baseline_schema_and_seed.sql` | 全量基线迁移（由原 `V001`–`V076` 共 77 份历史迁移按序合并而成，规范 LF 行尾） |
+| `archive/` | 历史归档目录：存放合并前的 `V001__mars_base_schema_and_seed.sql` – `V076__galaxy_collection_and_submission_v2.sql`（共 77 份），仅作历史追溯与静态审计，`SchemaMigrator` 与重建脚本不会扫描此目录 |
 | `rollback/` | 部分迁移的回滚 SQL 模板；不自动执行，也不保证所有迁移都有对应回滚 |
 | `dev-tools/` | 非**迁移**的开发/测试辅助资料：种子与批量数据生成（`seed_*.sql`、`generate_*.py`）、测试数据清理（`cleanup_test_data.sql`）、数据核验（`verify_data.sql`）、只读性能诊断（`readonly-perf-diagnostics.sql`）。`SchemaMigrator` 只认顶层 `V*.sql`，这些文件不会被自动执行 |
 | `rebuild.ps1` | Windows 开发库重建脚本，固定目标为 `xingyu_hub`，会 DROP 后重建 |
@@ -21,12 +21,12 @@
 
 ### 1.1 当前迁移版本
 
-- 当前仓库存在 `V000` 到 `V075`，共 **76 个版本文件**。
-- 下一份新增迁移应从 `V076__描述.sql` 开始。
+- 当前顶层活跃迁移为 `V000__schema_migration.sql` 与 `V001__xingyu_baseline_schema_and_seed.sql`（原 `V001`–`V076` 共 **77 份**历史迁移已完整归档至 `sql/archive/`）。
+- 下一份新增迁移应从 `V002__描述.sql` 开始。
 - 日常 schema 变更新增迁移文件，不要改写已发布迁移内容，否则会影响 checksum 与历史环境的一致性。
 - 完整表级用途索引见 [DATA-DICTIONARY.md](./DATA-DICTIONARY.md)。
 
-### 1.2 迁移主题索引
+### 1.2 已合并历史迁移主题索引（`sql/archive/`）
 
 | 版本 | 主题 |
 |---|---|
@@ -40,7 +40,8 @@
 | V054–V059 | 星系内容推荐、资料可见性、协作成员、RSA 配置保护、治理措施前状态、客户表与文件配置索引 |
 | V060–V069 | 社区身份角色授权、身份核验关联、管理端通知社区用户隔离、账号停用/恢复、指南文案字段、管理端组织/岗位/菜单种子调整 |
 | V070–V074 | 系列分类、指南正文补充发现页/创作者玩法说明、协作范围、系列封面、星系邀请与建系申请 |
-| V075 | 官方星系补星主：无 OWNER 时把最早注册的社区用户立为星主（幂等；fresh 库空转，见文件头说明） |
+| V075 | 星系生命周期、4 级角色升级、拉黑/公告/审计日志（`V075__galaxy_lifecycle_roles_and_audit.sql`）；官方星系补星主（`V075__official_galaxy_owner.sql`，无 OWNER 时把最早注册社区用户立为星主，幂等） |
+| V076 | 星系内容合集（`galaxy_collection` / `galaxy_collection_item`）、主动邀请收录与投稿过期/冷却扩展 |
 
 主题是便于定位的摘要，不代替逐份迁移文件中的精确 DDL、前置条件和数据变更说明。
 
@@ -101,7 +102,7 @@ TEST_REDIS_DB=9 \
 
 ## 4. 迁移维护规则
 
-1. 新增迁移使用连续版本号和双下划线命名：`V075__short_description.sql`。
+1. 新增迁移使用连续版本号和双下划线命名：`V002__short_description.sql`。
 2. 已发布迁移视为不可变；修正历史结构应新增 forward-fix migration。
 3. 迁移应明确说明是否可重复执行、前置条件、数据影响、索引影响和回滚风险。
 4. 不要把 `CREATE TABLE IF NOT EXISTS` 等同于整份迁移幂等；索引、约束、数据修复和动态 SQL 需要分别确认。

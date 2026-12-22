@@ -59,10 +59,18 @@ npm run preview
 | `src/router/index.ts` | 静态路由、登录守卫、服务端菜单动态路由补充 |
 | `src/config/navigation.ts` | 当前侧栏静态导航结构 |
 | `src/stores/user.ts` | token、管理员资料、roles、permissions、menus 和权限检查 |
-| `src/layout/index.vue` | 主布局、侧栏/顶部菜单、菜单搜索、消息通知、主题和页签 |
-| `src/api/` | 管理 API 请求封装 |
+| `src/layout/index.vue` | 主布局、桌面侧栏/移动端抽屉菜单、菜单搜索、消息通知、主题和页签 |
+| `src/composables/` | 通用组合式函数，含 `useIsMobile`（视口断点）、`useChartResize`（ECharts 自适应）、`useTableSort` 与社区详情抽屉状态 |
+| `src/components/AdminResponsiveTable.vue` | 通用响应式表格封装：桌面端完整渲染，移动端（`<=768px`）支持点击行弹出包含全部列与操作的详情 Modal |
+| `src/components/ImageUpload.vue` | 通用图片上传组件，通过 `fileApi.uploadImage` 走统一 Axios/XYC1 解密通道 |
+| `src/api/` | 管理 API 请求封装（含站点公开图片上传 `fileApi.uploadPublicImage`） |
 | `src/views/` | 管理页面，按社区、系统、监控、日志、组织、消息等领域组织 |
 | `src/utils/request.ts` | 管理 API 请求头、错误处理和 XYC1 响应解密 |
+
+## 响应式与文件上传约定
+
+- **响应式布局**：通过 `useIsMobile` 统一判断移动端视口；小屏下侧栏切换为抽屉，数据列表优先使用 `AdminResponsiveTable`（点击行通过 Modal 查看完整字段与操作，避免横向滚动挤压），图表页通过 `useChartResize` 随容器尺寸自适应。
+- **文件上传**：所有上传组件均通过 `src/utils/request.ts`（`fileApi`）发起请求，避免原生 `<n-upload :action>` 绕过 `XYC1` 加密响应解密；站点 Logo 等匿名可访问资源使用 `fileApi.uploadPublicImage(file, 'site')`（返回 `/api/v1/media/public/{id}`）。
 
 ## 权限说明
 

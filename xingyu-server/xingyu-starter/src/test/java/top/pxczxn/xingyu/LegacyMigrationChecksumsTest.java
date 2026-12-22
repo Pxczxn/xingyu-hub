@@ -34,11 +34,11 @@ class LegacyMigrationChecksumsTest {
     private static final String LEGACY_001 =
             "63a670b7132520cdded2be9d3ec22fa0be4971608d13abbf57207dc3f88abe78";
 
-    /** 当前仓库恢复文件的固定 checksum（仓库规范 LF 字节，非某台机器的工作区字节）。 */
+    /** 当前仓库合并基线文件的固定 checksum（仓库规范 LF 字节，非某台机器的工作区字节）。 */
     private static final String CURRENT_001 =
-            "8633753cbe3b80538fe17e34adc04e89923426c9ab545aebb38891921304f72b";
+            "8c5fcb16633996b8baa5f70aaf67f706cd55df43cbc55f29123821789cc12211";
 
-    private static final String V001_FILE = "V001__mars_base_schema_and_seed.sql";
+    private static final String V001_FILE = "V001__xingyu_baseline_schema_and_seed.sql";
 
     @Test
     @DisplayName("登记的取值本身就是约定的那一对，未被悄悄改动")

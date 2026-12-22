@@ -26,12 +26,12 @@ class CommunityIdentityRoleTablesMigrationTest {
     private static final String V060 = "V060__community_identity_role_tables.sql";
 
     @Test
-    @DisplayName("V060 文件名排在 V059 之后")
+    @DisplayName("V060 文件名排在 V059 之后（历史归档 sql/archive）")
     void v060FollowsV059() throws IOException {
-        Path sqlDir = requireSqlDir();
-        assertTrue(Files.isRegularFile(sqlDir.resolve(V059)), V059);
-        assertTrue(Files.isRegularFile(sqlDir.resolve(V060)), V060);
-        List<String> versions = listMigrationFiles(sqlDir).stream()
+        Path archiveDir = requireArchiveDir();
+        assertTrue(Files.isRegularFile(archiveDir.resolve(V059)), V059);
+        assertTrue(Files.isRegularFile(archiveDir.resolve(V060)), V060);
+        List<String> versions = listMigrationFiles(archiveDir).stream()
                 .map(path -> path.getFileName().toString())
                 .sorted(this::compareMigrationNames)
                 .toList();
@@ -44,7 +44,7 @@ class CommunityIdentityRoleTablesMigrationTest {
     @Test
     @DisplayName("V060 只建两张表，含唯一约束与生成列，且无 DML")
     void v060DefinesTablesWithoutSeedData() throws IOException {
-        String sql = Files.readString(requireSqlDir().resolve(V060));
+        String sql = Files.readString(requireArchiveDir().resolve(V060));
         assertTrue(sql.contains("`community_user_role`"));
         assertTrue(sql.contains("`identity_verify_link`"));
         assertTrue(sql.contains("UNIQUE KEY `uk_community_user_role` (`community_user_id`, `role_id`)"));
@@ -99,6 +99,12 @@ class CommunityIdentityRoleTablesMigrationTest {
                     .filter(path -> path.getFileName().toString().matches("V\\d+__.*\\.sql"))
                     .toList();
         }
+    }
+
+    private Path requireArchiveDir() {
+        Path archive = requireSqlDir().resolve("archive");
+        assertTrue(Files.isDirectory(archive), "未能找到 sql/archive/ 目录");
+        return archive;
     }
 
     private Path requireSqlDir() {

@@ -23,12 +23,12 @@ class SysUserNoticeCommunityUserIdMigrationTest {
     private static final String V061 = "V061__sys_user_notice_community_user_id.sql";
 
     @Test
-    @DisplayName("V061 紧跟 V060")
+    @DisplayName("V061 紧跟 V060（历史归档 sql/archive）")
     void v061FollowsV060() throws IOException {
-        Path sqlDir = requireSqlDir();
-        assertTrue(Files.isRegularFile(sqlDir.resolve(V060)), V060);
-        assertTrue(Files.isRegularFile(sqlDir.resolve(V061)), V061);
-        List<String> versions = listMigrationFiles(sqlDir).stream()
+        Path archiveDir = requireArchiveDir();
+        assertTrue(Files.isRegularFile(archiveDir.resolve(V060)), V060);
+        assertTrue(Files.isRegularFile(archiveDir.resolve(V061)), V061);
+        List<String> versions = listMigrationFiles(archiveDir).stream()
                 .map(path -> path.getFileName().toString())
                 .sorted(this::compareMigrationNames)
                 .toList();
@@ -41,7 +41,7 @@ class SysUserNoticeCommunityUserIdMigrationTest {
     @Test
     @DisplayName("V061 只增加可空 community_user_id，不改历史 Long 行语义，无 DML")
     void v061AddsNullableCommunityUserIdWithoutDml() throws IOException {
-        String sql = Files.readString(requireSqlDir().resolve(V061));
+        String sql = Files.readString(requireArchiveDir().resolve(V061));
         assertTrue(sql.contains("`community_user_id`"));
         assertTrue(sql.contains("varchar(36)"));
         assertTrue(sql.contains("`sys_user_notice`"));
@@ -81,6 +81,12 @@ class SysUserNoticeCommunityUserIdMigrationTest {
                     .filter(path -> path.getFileName().toString().matches("V\\d+__.*\\.sql"))
                     .toList();
         }
+    }
+
+    private Path requireArchiveDir() {
+        Path archive = requireSqlDir().resolve("archive");
+        assertTrue(Files.isDirectory(archive), "未能找到 sql/archive/ 目录");
+        return archive;
     }
 
     private Path requireSqlDir() {

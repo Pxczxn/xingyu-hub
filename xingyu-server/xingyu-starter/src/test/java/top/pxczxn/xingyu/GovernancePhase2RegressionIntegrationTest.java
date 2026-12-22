@@ -349,9 +349,9 @@ class GovernancePhase2RegressionIntegrationTest {
                 """, Integer.class);
         assertEquals(1, column);
         Integer ledger = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM schema_migration WHERE version IN ('058', '58')", Integer.class);
+                "SELECT COUNT(*) FROM schema_migration WHERE version IN ('001', '1', '058', '58')", Integer.class);
         assertNotNull(ledger);
-        Path script = locate("sql", "V058__moderation_measure_prior_status.sql");
+        Path script = locate("sql/archive", "V058__moderation_measure_prior_status.sql");
         assertTrue(Files.isRegularFile(script), script.toString());
         assertTrue(script.getFileName().toString().matches("V\\d+__.*\\.sql"));
     }

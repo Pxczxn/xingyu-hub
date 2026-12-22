@@ -22,10 +22,10 @@ class DeactivationGraceMigrationTest {
     private static final String V062 = "V062__community_user_deactivation_grace.sql";
 
     @Test
-    @DisplayName("V062 紧跟 V061")
+    @DisplayName("V062 紧跟 V061（历史归档 sql/archive）")
     void v062FollowsV061() throws IOException {
-        Path sqlDir = requireSqlDir();
-        List<String> versions = listMigrationFiles(sqlDir).stream()
+        Path archiveDir = requireArchiveDir();
+        List<String> versions = listMigrationFiles(archiveDir).stream()
                 .map(path -> path.getFileName().toString())
                 .sorted(this::compareMigrationNames)
                 .toList();
@@ -44,7 +44,7 @@ class DeactivationGraceMigrationTest {
     @Test
     @DisplayName("V062 增加 deactivated_at 与恢复申请表")
     void v062AddsClockAndRequestTable() throws IOException {
-        String sql = Files.readString(requireSqlDir().resolve(V062));
+        String sql = Files.readString(requireArchiveDir().resolve(V062));
         assertTrue(sql.contains("`deactivated_at`"));
         assertTrue(sql.contains("`community_account_reactivation_request`"));
     }
@@ -76,6 +76,12 @@ class DeactivationGraceMigrationTest {
                     .filter(path -> path.getFileName().toString().matches("V\\d+__.*\\.sql"))
                     .toList();
         }
+    }
+
+    private Path requireArchiveDir() {
+        Path archive = requireSqlDir().resolve("archive");
+        assertTrue(Files.isDirectory(archive), "未能找到 sql/archive/ 目录");
+        return archive;
     }
 
     private Path requireSqlDir() {

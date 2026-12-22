@@ -41,11 +41,12 @@ public final class LegacyMigrationChecksums {
             "001", "63a670b7132520cdded2be9d3ec22fa0be4971608d13abbf57207dc3f88abe78");
 
     /**
-     * version -> 当前仓库恢复文件的固定 checksum，取<b>仓库规范 LF 字节</b>
-     * （sha256 of {@code git show HEAD:sql/V001__mars_base_schema_and_seed.sql}）。
+     * version -> 当前仓库基线文件的固定 checksum，取<b>仓库规范 LF 字节</b>
+     * （sha256 of {@code sql/V001__xingyu_baseline_schema_and_seed.sql}；
+     * 原 {@code V001}–{@code V076} 已按序合并为本基线并归档至 {@code sql/archive/}）。
      */
     private static final Map<String, String> CURRENT_CHECKSUMS = Map.of(
-            "001", "8633753cbe3b80538fe17e34adc04e89923426c9ab545aebb38891921304f72b");
+            "001", "8c5fcb16633996b8baa5f70aaf67f706cd55df43cbc55f29123821789cc12211");
 
     private LegacyMigrationChecksums() {
     }
