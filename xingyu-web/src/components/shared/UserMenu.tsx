@@ -7,9 +7,6 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { resolveAvatarSrc } from "@/features/settings/avatar-file";
@@ -135,6 +132,14 @@ export function UserMenu({
   onLogout: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  /*
+   * 2026-12-22 移动端手风琴：分组不再用 Radix 的 DropdownMenuSub 浮动子面板
+   * （子面板锚在主面板右缘外侧，窄屏上溢出屏幕、条目被裁成半截——用户手机截图
+   * 实测）。改为面板内展开：点分组头收/放条目，chevron 转向，主面板永远是唯一
+   * 的浮层，宽度由 `w-[min(19rem,…)]` 兜住，任何视口都不会溢出。
+   * 菜单整体关闭时重置展开态，下次打开从折叠开始。
+   */
+  const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(new Set());
   const triggerRef = useRef<HTMLButtonElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   /*
@@ -176,7 +181,14 @@ export function UserMenu({
   );
 
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
+    <DropdownMenu
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setExpandedGroups(new Set());
+      }}
+      modal={false}
+    >
       <DropdownMenuTrigger asChild>
         <button
           ref={triggerRef}
@@ -259,33 +271,58 @@ export function UserMenu({
 
           <DropdownMenuSeparator className="my-1.5 bg-border" />
 
-          {GROUPS.map((group) => (
-            <DropdownMenuGroup key={group.heading}>
-              <DropdownMenuSub>
+          {GROUPS.map((group) => {
+            const expanded = expandedGroups.has(group.heading);
+            return (
+              <div key={group.heading}>
                 {/*
-                 * Group names sit at muted-foreground so they never outrank the
-                 * inline links above; the chevron stays as the submenu affordance.
+                 * 分组头是开关不是出口：onSelect 里 preventDefault 挡住 Radix
+                 * 选中即关菜单的默认行为。条目缩进半档（px-4），与分组头拉开层级。
                  */}
-                <DropdownMenuSubTrigger className="rounded-md px-2 py-2 text-muted-foreground focus:bg-surface-sunken focus:text-foreground data-[state=open]:text-foreground">
+                <DropdownMenuItem
+                  aria-expanded={expanded}
+                  onSelect={(event) => {
+                    event.preventDefault();
+                    setExpandedGroups((prev) => {
+                      const next = new Set(prev);
+                      if (next.has(group.heading)) {
+                        next.delete(group.heading);
+                      } else {
+                        next.add(group.heading);
+                      }
+                      return next;
+                    });
+                  }}
+                  className="rounded-md px-2 py-2 text-muted-foreground focus:bg-surface-sunken focus:text-foreground"
+                >
                   <span>{group.heading}</span>
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="w-48" sideOffset={8}>
-                  {group.items.map((item) => (
-                    <DropdownMenuItem
-                      key={`${item.label}-${item.to}`}
-                      asChild
-                      role="link"
-                      className="rounded-md px-2 py-1.5 leading-5 focus:bg-surface-sunken focus:text-foreground"
-                    >
-                      <Link to={item.to} onClick={() => setOpen(false)}>
-                        {item.label}
-                      </Link>
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
-            </DropdownMenuGroup>
-          ))}
+                  <ChevronDown
+                    className={cn(
+                      "ml-auto h-3.5 w-3.5 text-muted-foreground/70 transition-transform",
+                      expanded && "rotate-180",
+                    )}
+                    aria-hidden
+                  />
+                </DropdownMenuItem>
+                {expanded ? (
+                  <div className="pb-1">
+                    {group.items.map((item) => (
+                      <DropdownMenuItem
+                        key={`${item.label}-${item.to}`}
+                        asChild
+                        role="link"
+                        className="rounded-md px-4 py-1.5 leading-5 focus:bg-surface-sunken focus:text-foreground"
+                      >
+                        <Link to={item.to} onClick={() => setOpen(false)}>
+                          {item.label}
+                        </Link>
+                      </DropdownMenuItem>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
         </div>
 
         <DropdownMenuSeparator className="my-0 shrink-0 bg-border" />

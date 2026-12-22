@@ -396,7 +396,13 @@ export function AppLayout() {
        * drawer therefore carries its own close button — see the layer note on
        * the mobile sheet below.
        */}
-      <header className="sticky top-0 z-header h-[var(--shell-header-height)] border-b border-border/70 bg-card/95 md:bg-card/90 md:backdrop-blur-md">
+      {/*
+       * 移动端实底（2026-12-22）：`bg-card/95` 依赖 `hsl(H S L / α)` 现代语法，
+       * 部分手机内核（QQ/夸克系）不支持时整条声明被丢弃，顶栏变全透明——页面
+       * 大标题从顶栏后面直接透出来（用户截图：星语与「粉丝」叠字）。移动端改
+       * 实底 `bg-card`；md 起恢复半透明 + 毛玻璃，透出的只是模糊底色。
+       */}
+      <header className="sticky top-0 z-header h-[var(--shell-header-height)] border-b border-border/70 bg-card md:bg-card/90 md:backdrop-blur-md">
         <div className="content-shell flex h-full items-center gap-2 sm:gap-4">
           <Link
             to="/"
@@ -671,12 +677,18 @@ export function AppLayout() {
        */}
       {isEditorRoute ? null : (
         <footer className="border-t border-border/70">
-          <div className="content-shell flex flex-wrap items-center gap-x-4 gap-y-2 py-5 text-xs text-muted-foreground">
+          {/*
+           * 2026-12-22 移动端页脚整理：窄屏不再让品牌、链接、备案号挤在同一行里
+           * 随机换行（用户截图实测：推荐反馈孤行、间距不匀）。移动端三行纵排——
+           * 品牌行 / 链接行 / 备案行，全部左对齐、行距统一；`sm:` 起恢复原来的
+           * 单行水平布局（nav 用 `sm:contents` 交出盒子，链接回到外层 flex）。
+           */}
+          <div className="content-shell flex flex-col gap-y-3 py-5 text-xs text-muted-foreground sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4 sm:gap-y-2">
             <span className="flex items-center gap-1.5 font-medium text-foreground-soft">
               <span className="h-1 w-1 rounded-full bg-accent" aria-hidden />
               星语
             </span>
-            <nav aria-label="站点信息" className="flex flex-wrap gap-x-4 gap-y-1.5">
+            <nav aria-label="站点信息" className="flex flex-wrap gap-x-4 gap-y-2 sm:contents">
               <Link to="/announcements" className="transition-colors hover:text-accent-strong">
                 公告
               </Link>
