@@ -1,6 +1,17 @@
 # 星语社区（Xingyu Hub）
 
+> **在线访问**：🌐 [https://pxczxn.top](https://pxczxn.top) （社区用户端） · [https://pxczxn.top/pxczxn-admin/](https://pxczxn.top/pxczxn-admin/) （管理运营台）
+
 星语社区是一个以内容创作、阅读、社区互动与社区治理为核心的多端社区平台，采用**前后端分离 + 后端模块化单体**架构。仓库包含 Spring Boot 服务端、React 用户端、Vue 管理端，以及保留的 uni-app 旧消息端原型。
+
+本项目由个人独立完成全栈设计与开发（产品、后端、双前端、数据库、部署运维），同时作为**个人全栈作品集项目**持续维护。
+
+<p align="center">
+  <img src="./docs/readme-assets/web-home.png" width="49%" alt="社区首页" />
+  <img src="./docs/readme-assets/web-discover.png" width="49%" alt="发现与榜单" />
+  <img src="./docs/readme-assets/web-moments.png" width="49%" alt="此刻动态" />
+  <img src="./docs/readme-assets/admin-dashboard.png" width="49%" alt="管理运营台" />
+</p>
 
 > 本文基于 `pxczxn` 分支当前源码、配置与文档整理；具体接口契约、运行参数与部署细节以源码和对应专题文档为准。
 
@@ -207,6 +218,7 @@ npm run build          # Vite 构建（不包含类型检查，需单独执行 t
   - `xingyu-admin/dist/` 必须部署到站点根下 `pxczxn-admin/` 目录。
 - **反向代理要点**：配置 SPA `try_files` 回退、`/api/` 反代至后端 `7779`、`/ws/` 反代并透传 `Upgrade` / `Connection` 请求头。
 - **健康检查**：`GET http://127.0.0.1:7779/api/v1/health`（应用级存活响应 `status=UP`，不检查 MySQL/Redis 深度连通性）。
+- **线上参考**：生产环境即 [https://pxczxn.top](https://pxczxn.top)（Nginx + systemd + Let's Encrypt，ICP 备案：浙ICP备2026115896号）。
 
 ---
 
@@ -259,4 +271,4 @@ npm run build          # Vite 构建（不包含类型检查，需单独执行 t
 
 ## 版本与维护
 
-本 README 于 2026-12-22 基于 `pxczxn` 分支源码与配置更新（数据库迁移序列至 `V076`）。若工程入口、模块边界、启动命令、迁移版本或配置发生变更，请同步更新本文件及 `docs/codebase/` 下对应文档。
+本 README 于 2026-12-22 基于 `pxczxn` 分支源码与配置更新（数据库迁移序列至 `V076`），并补充线上入口与界面预览。若工程入口、模块边界、启动命令、迁移版本或配置发生变更，请同步更新本文件及 `docs/codebase/` 下对应文档。
