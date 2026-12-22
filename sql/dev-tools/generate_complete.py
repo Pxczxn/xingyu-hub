@@ -234,7 +234,9 @@ if __name__ == '__main__':
     articles_sql.append('SELECT "成功创建 20 个系列，共 240 篇文章" as status;')
     
     # 直接写入文件，确保使用 UTF-8 编码
-    output_file = 'seed_complete_series_fixed.sql'
+    # 输出到脚本自身所在目录（dev-tools/），不依赖调用时的 CWD（2026-12-22 归档后修正）。
+    import os
+    output_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'seed_complete_series_fixed.sql')
     with open(output_file, 'w', encoding='utf-8') as f:
         f.write(base_sql)
         f.write('\n')

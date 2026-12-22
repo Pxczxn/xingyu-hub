@@ -1,8 +1,13 @@
 # 星语数据库迁移说明
 
-> 核对基线：`pxczxn` 分支，2026-12-11。当前版本迁移文件为 V000–V074，共 75 个文件。执行前务必确认目标数据库和脚本类型；本目录同时包含迁移、重建、种子、诊断和回滚资料，它们不是同一种用途。
+> 核对基线：`pxczxn` 分支，2026-12-22。当前版本迁移文件为 V000–V074，共 75 个文件。执行前务必确认目标数据库和脚本类型；本目录同时包含迁移、重建、种子、诊断和回滚资料，它们不是同一种用途。
 
 ## 1. 目录说明
+
+> **布局约定（2026-12-22 整理）**：版本迁移 `V*.sql` **必须平铺在本目录顶层**——
+> 应用内 `SchemaMigrator`（默认 `../sql`）与重建脚本都按「单层目录 + `V\d+__*.sql`」
+> glob 解析，放进子目录或改名都会被静默跳过。种子/清理/核验/诊断等非迁移资料
+> 一律放 `dev-tools/`，回滚模板放 `rollback/`。
 
 | 路径 / 文件 | 用途 |
 |---|---|
@@ -10,12 +15,9 @@
 | `V001__mars_base_schema_and_seed.sql` | 历史基础结构与种子数据恢复文件；不是原始 V001 文件的字节级副本 |
 | `V002__*.sql` – `V074__*.sql` | 按版本递增的结构、索引、数据修复和种子变更 |
 | `rollback/` | 部分迁移的回滚 SQL 模板；不自动执行，也不保证所有迁移都有对应回滚 |
+| `dev-tools/` | 非**迁移**的开发/测试辅助资料：种子与批量数据生成（`seed_*.sql`、`generate_*.py`）、测试数据清理（`cleanup_test_data.sql`）、数据核验（`verify_data.sql`）、只读性能诊断（`readonly-perf-diagnostics.sql`）。`SchemaMigrator` 只认顶层 `V*.sql`，这些文件不会被自动执行 |
 | `rebuild.ps1` | Windows 开发库重建脚本，固定目标为 `xingyu_hub`，会 DROP 后重建 |
 | `rebuild-test-db.sh` / `rebuild-test-db.ps1` | 测试库重建脚本，固定目标为 `xingyu_hub_test`，并清理显式指定的测试 Redis DB |
-| `cleanup_test_data.sql` | 测试数据清理辅助 SQL |
-| `readonly-perf-diagnostics.sql` | 只读性能诊断 SQL |
-| `seed_*.sql`、`generate_*.py` | 开发/测试数据生成与种子辅助资料，不属于版本迁移序列 |
-| `verify_data.sql` | 数据核验辅助 SQL |
 
 ### 1.1 当前迁移版本
 
@@ -116,6 +118,6 @@ V019 会移除早期 Mars 演示对象，包括 `student`、`coder_banner` 和�
 
 - 不要将 Navicat“仅结构”导出文件直接导入已有库；先确认导入动作不会覆盖或清空数据。
 - 不要直接修改已发布迁移来“修复”某个环境的 checksum。
-- 不要把 `sql/seed_*.sql` 或数据生成脚本当作生产迁移。
+- 不要把 `sql/dev-tools/seed_*.sql` 或数据生成脚本当作生产迁移。
 - 不要在不确认目标库的情况下运行任何 rebuild 脚本。
 - 生产环境的文件存储配置、管理员口令、RSA 私钥、第三方密钥必须按部署流程设置，不应依赖演示种子值。
