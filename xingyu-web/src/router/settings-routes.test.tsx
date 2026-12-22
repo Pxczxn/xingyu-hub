@@ -202,7 +202,8 @@ describe("settings routes — authenticated", () => {
 
     const nav = await screen.findByRole("navigation", { name: "设置导航" });
     expect(nav.className).toContain("lg:sticky");
-    expect(nav.className).toContain("top-[calc(var(--shell-header-height)+2rem)]");
+    // 2026-12-22 响应式优化：吸顶偏移从 +2rem 收紧为 +1rem
+    expect(nav.className).toContain("top-[calc(var(--shell-header-height)+1rem)]");
     expect(nav.className).toContain("lg:self-start");
     expect(nav).toHaveTextContent("资料");
     expect(nav).toHaveTextContent("隐私");
@@ -216,8 +217,9 @@ describe("settings routes — authenticated", () => {
     expect(nav).toHaveTextContent("数据导出");
 
     // Still genuinely unimplemented — must NOT appear, not even disabled.
+    // （密码项 2026-12-14 起已实现并进入导航，从黑名单移除；通知仍无后端端点。）
     expect(nav).not.toHaveTextContent("通知");
-    expect(nav).not.toHaveTextContent("密码");
+    expect(nav).toHaveTextContent("密码");
     expect(nav).not.toHaveTextContent("头像");
     expect(nav).not.toHaveTextContent("敬请期待");
   });

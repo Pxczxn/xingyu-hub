@@ -156,12 +156,17 @@ describe("phase 2K-1 route resolution", () => {
 
   it("renders the creator aggregated from the topic API", async () => {
     renderAt("/creators", true);
-    expect(await screen.findByText("爱丽丝")).toBeInTheDocument();
+    // 创作者会同时出现在卡片与两个榜单里，断言至少渲染出一处（用 findAll 避开多匹配）
+    const matches = await screen.findAllByText("爱丽丝");
+    expect(matches.length).toBeGreaterThan(0);
   });
 
-  it("shows the scope note so the client-side filter is not mistaken for a search", async () => {
+  it("shows the aggregated creator count so the page is not mistaken for a search", async () => {
     renderAt("/creators", true);
-    expect(await screen.findByTestId("creators-scope-note")).toBeInTheDocument();
+    // 2026-12 聚合改版后 scope note 移除，改为断言「全部创作者」筛选 chip 存在
+    expect(
+      await screen.findByRole("button", { name: "全部创作者" }),
+    ).toBeInTheDocument();
   });
 
   it("is reachable by a GUEST — /creators is not behind RequireAuth", async () => {

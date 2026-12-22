@@ -257,8 +257,9 @@ describe("phase 1A routes", () => {
   it("renders the ranking page at /rank", async () => {
     renderAt("/rank");
     expect(await screen.findByRole("heading", { name: "榜单" })).toBeInTheDocument();
-    // Wait for the (mocked, empty) topics request so no state update lands after the test.
-    await waitFor(() => expect(screen.getByTestId("page-state-empty")).toBeInTheDocument());
+    // 2026-12-08 起榜单页整页复用发现流（variant="ranking"），空态改为榜单专属
+    // rank-board 结构（不再走通用 PageState），此处断言文章榜空态文案。
+    expect(await screen.findByText("文章榜还没有内容")).toBeInTheDocument();
   });
 
   it("renders the topic directory at /topics (path returned to topics, P1)", async () => {

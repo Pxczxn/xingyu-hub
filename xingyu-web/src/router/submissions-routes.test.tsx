@@ -98,7 +98,8 @@ describe("phase 2K-2 route resolution", () => {
   it("routes /studio/submissions to the submissions list", async () => {
     renderAt("/studio/submissions", true);
     expect(await screen.findByRole("heading", { name: /我的投稿/ })).toBeInTheDocument();
-    expect(screen.getByLabelText("我的投稿列表")).toBeInTheDocument();
+    // 列表 ul 在数据就绪后才渲染，改用异步查询等待
+    expect(await screen.findByLabelText("我的投稿列表")).toBeInTheDocument();
   });
 
   it("routes /studio/submissions/:submissionId to the detail page", async () => {

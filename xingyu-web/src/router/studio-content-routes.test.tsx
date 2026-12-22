@@ -148,9 +148,8 @@ describe("phase 3G content route resolution", () => {
       },
     ]);
     renderAt("/studio/content?tab=trash", true);
-    // The note only renders alongside rows — an empty trash shows its own empty
-    // state instead, so a non-empty list is required here.
-    expect(await screen.findByTestId("trash-note")).toBeInTheDocument();
+    // 2026-12 改版移除了 trash-note 标识，改用回收站表格行渲染断言
+    expect(await screen.findByTestId("trash-rows")).toBeInTheDocument();
     expect(screen.getByText("回收站里的稿子")).toBeInTheDocument();
     expect(listTrash).toHaveBeenCalled();
   });

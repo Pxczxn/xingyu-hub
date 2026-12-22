@@ -20,5 +20,12 @@ export default defineConfig({
     setupFiles: ["./vitest.setup.ts"],
     css: false,
     include: ["src/**/*.{test,spec}.{ts,tsx}"],
+    /*
+     * 2026-12-22：默认 5000ms 与 setup 里 asyncUtilTimeout 相同，30+ 文件并行时
+     * jsdom transform/环境准备会挤占同一预算，出现「单跑全绿、并跑偶发超时」的
+     * 抖动（app-layout-messages / guards / exploration.api / editor-page 等轮流中招）。
+     * 提高用例超时不改变任何断言语义，只给慢轮次留余量。
+     */
+    testTimeout: 20000,
   },
 });

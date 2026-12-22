@@ -154,12 +154,14 @@ describe("/messages/saved (real route table)", () => {
 });
 
 describe("message pages that stay beside the card", () => {
-  it("opens the card's search instead of the search page", async () => {
+  it("renders the standalone mailbox-wide search page", async () => {
+    // 2026-12 改版：/messages/search 不再是「卡片旁折叠搜索 + 重定向首页」，
+    // 而是独立搜索页——有输入框、停留在当前路由。
     const { router } = renderAt("/messages/search");
     expect(await screen.findByRole("heading", { name: "搜索消息" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "展开搜索" })).toBeTruthy();
-    expect(screen.queryByRole("textbox", { name: "搜索消息" })).toBeNull();
-    expect(router.state.location.pathname).toBe("/");
+    expect(screen.queryByRole("button", { name: "展开搜索" })).toBeNull();
+    expect(screen.getByRole("textbox", { name: "搜索消息" })).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/messages/search");
   });
 
   it("keeps a conversation's images on their own route", async () => {

@@ -86,7 +86,8 @@ describe("phase 2H galaxy routes", () => {
 
   it("renders the roster for a guest", async () => {
     renderAt("/galaxies/xingyu-official/members");
-    expect(await screen.findByText("共 0 位公开成员")).toBeInTheDocument();
+    // 成员页空态文案（2026-12 改版后走 PageState，不再拼接「共 0 位公开成员」）
+    expect(await screen.findByText("暂无公开成员")).toBeInTheDocument();
   });
 
   it("renders the content feed for a guest", async () => {
@@ -103,15 +104,15 @@ describe("phase 2H galaxy routes", () => {
     expect(screen.getByTestId("current-path")).toHaveTextContent("/galaxies/xingyu-official");
   });
 
-  it("exposes the three primary nav items and the md search field", async () => {
+  it("exposes the primary nav items and the md search field", async () => {
     renderAt("/galaxies");
     const nav = await screen.findByRole("navigation", { name: "主导航" });
     expect(within(nav).getByRole("link", { name: "首页" })).toHaveAttribute("href", "/");
+    expect(within(nav).getByRole("link", { name: "此刻" })).toHaveAttribute("href", "/moments");
     expect(within(nav).getByRole("link", { name: "发现" })).toHaveAttribute("href", "/rank");
     expect(within(nav).getByRole("link", { name: "星系" })).toHaveAttribute("href", "/galaxies");
     expect(within(nav).queryByRole("link", { name: "话题" })).not.toBeInTheDocument();
     expect(within(nav).queryByRole("link", { name: "星册" })).not.toBeInTheDocument();
-    expect(within(nav).queryByRole("link", { name: "此刻" })).not.toBeInTheDocument();
     expect(within(nav).queryByRole("link", { name: "指南" })).not.toBeInTheDocument();
     expect(within(nav).getByRole("link", { name: "星系" }).querySelector("svg")).toHaveClass(
       "lg:block",
