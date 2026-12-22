@@ -104,7 +104,7 @@ export function DiscoverTopicFilter({
           type="button"
           aria-label="按话题筛选"
           className={cn(
-            "focus-ring flex items-center gap-1.5 rounded-sm px-1.5 py-2 text-meta transition-colors lg:px-1 lg:py-1",
+            "focus-ring flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-sm px-1.5 py-2 text-meta transition-colors lg:px-1 lg:py-1",
             activeTopicName
               ? "font-semibold text-primary"
               : "text-muted-foreground hover:text-primary",

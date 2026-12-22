@@ -63,7 +63,13 @@ export function FeedRow({ children, lead, meta, as = "li", style, className, onC
   const body = (
     <>
       {lead ? <div className="shrink-0">{lead}</div> : null}
-      <div className="min-w-0 flex-1">{children}</div>
+      {/* min-w-20（2026-12-22 移动端防挤压）：正文列至少保住 80px。flex 换行的
+          判定用「假想主尺寸」（flex-basis 被 min-width 夹过的结果），basis 0 时
+          换行器认为正文永远放得下——lead 和 meta（状态徽章+按钮）都是 shrink-0，
+          窄屏上正文被夹成一字宽、文字竖排（活动广场截图实测）。有了 80px 下限，
+          假想尺寸变成 80px，放不下时 meta 整体落到下一行（ml-auto 保持右对齐）；
+          时间戳这类轻 meta 的行总和本来就小于容器，行为不变。 */}
+      <div className="min-w-20 flex-1">{children}</div>
       {meta ? (
         <div className="ml-auto flex shrink-0 items-center gap-3 text-meta text-muted-foreground">
           {meta}

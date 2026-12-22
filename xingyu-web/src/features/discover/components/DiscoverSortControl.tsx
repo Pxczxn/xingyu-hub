@@ -52,15 +52,20 @@ export function DiscoverSortControl({
   const visible = options ?? OPTIONS;
   const sortClass = (active: boolean) =>
     cn(
-      "focus-ring rounded-sm px-1.5 py-2 text-meta transition-colors lg:px-1 lg:py-1",
+      /* whitespace-nowrap（2026-12-22 移动端防竖排）：手机浏览器开了字体放大时，
+         这一行的总宽会溢出容器，flex 默认把按钮压成一字宽、文字竖排（用户截图
+         实测）。按钮不许折行、整条横向滚动——与分类 Tab 窄屏的横滚是同一套手法。 */
+      "focus-ring shrink-0 whitespace-nowrap rounded-sm px-1.5 py-2 text-meta transition-colors lg:px-1 lg:py-1",
       active ? "font-semibold text-primary" : "text-muted-foreground hover:text-primary",
     );
 
   return (
-    <div className="flex items-center gap-3">
+    /* 滚动条不画出来：触控滚轮照常滚，只是不留一条灰杠。弹层（筛选 Modal）
+       走 portal，不会被这里的 overflow 裁掉。 */
+    <div className="flex min-w-0 items-center gap-3 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {/* 视觉上不再写「排序」二字：radiogroup 的 aria-label="排序" 已覆盖读屏，
           四个词自己会说话，前缀只是占视宽的冗余。 */}
-      <div role="radiogroup" aria-label="排序" className="flex items-center gap-x-2">
+      <div role="radiogroup" aria-label="排序" className="flex shrink-0 items-center gap-x-2">
         {visible.map(([value, label], index) => (
           <Fragment key={value}>
             {index > 0 ? (
@@ -81,7 +86,7 @@ export function DiscoverSortControl({
         ))}
       </div>
       {children ? (
-        <div className={cn("flex items-center gap-3", childrenClassName)}>
+        <div className={cn("flex shrink-0 items-center gap-3", childrenClassName)}>
           <div aria-hidden="true" className="h-4 w-px shrink-0 bg-border" />
           {children}
         </div>
