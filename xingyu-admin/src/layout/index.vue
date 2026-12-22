@@ -74,7 +74,7 @@
 
         <div class="header-right">
           <!-- 菜单搜索 -->
-          <n-popover trigger="click" placement="bottom" :width="400" v-model:show="searchVisible">
+          <n-popover trigger="click" placement="bottom" :width="searchPopoverWidth" v-model:show="searchVisible">
             <template #trigger>
               <div class="header-icon" title="搜索菜单">
                 <n-icon size="20"><SearchOutline /></n-icon>
@@ -110,16 +110,16 @@
             </div>
           </n-popover>
 
-          <!-- 全屏 -->
-          <div class="header-icon" @click="toggleFullscreen" :title="isFullscreen ? '退出全屏' : '全屏'">
+          <!-- 全屏（移动端隐藏） -->
+          <div v-if="!isMobile" class="header-icon" @click="toggleFullscreen" :title="isFullscreen ? '退出全屏' : '全屏'">
             <n-icon size="20">
               <ContractOutline v-if="isFullscreen" />
               <ExpandOutline v-else />
             </n-icon>
           </div>
 
-          <!-- 换肤设置 -->
-          <n-popover trigger="click" placement="bottom-end" :width="300">
+          <!-- 换肤设置（移动端隐藏） -->
+          <n-popover v-if="!isMobile" trigger="click" placement="bottom-end" :width="300">
             <template #trigger>
               <div class="header-icon" title="主题设置">
                 <n-icon size="20"><ColorPaletteOutline /></n-icon>
@@ -213,7 +213,7 @@
           </n-popover>
 
           <!-- 消息通知 -->
-          <n-popover trigger="click" placement="bottom-end" :width="360" @update:show="handleMessagePopoverShow">
+          <n-popover trigger="click" placement="bottom-end" :width="messagePopoverWidth" @update:show="handleMessagePopoverShow">
             <template #trigger>
               <n-badge :value="messageStore.totalUnread()" :max="99" :show-zero="false">
                 <div class="header-icon" title="消息通知">
@@ -333,7 +333,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, h, onMounted } from 'vue'
+import { ref, computed, h, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NIcon, useMessage, useDialog, type MenuOption } from 'naive-ui'
 import {
@@ -397,10 +397,24 @@ const siteLogo = computed(() => siteStore.siteLogo)
 // 注册全局message
 window.$message = message
 
-const collapsed = ref(false)
+const collapsed = ref(window.innerWidth < 768)
 const showProfileModal = ref(false)
 const showPasswordModal = ref(false)
 const messageTab = ref('notice')
+
+// 移动端适配：窄屏自动收起侧边栏，弹层收窄
+const isMobile = ref(window.innerWidth < 768)
+const searchPopoverWidth = computed(() => (isMobile.value ? 300 : 400))
+const messagePopoverWidth = computed(() => (isMobile.value ? 320 : 360))
+const handleWindowResize = () => {
+  const mobile = window.innerWidth < 768
+  if (mobile !== isMobile.value) {
+    isMobile.value = mobile
+    if (mobile) collapsed.value = true
+  }
+}
+window.addEventListener('resize', handleWindowResize)
+onUnmounted(() => window.removeEventListener('resize', handleWindowResize))
 
 // 消息相关
 const messageLoading = ref(false)
@@ -1438,6 +1452,41 @@ body.dark-theme .theme-mode.active span {
 /* 右侧菜单样式 */
 .sider-right {
   order: 1;
+}
+
+/* ===== 移动端适配（<768px） ===== */
+@media (max-width: 768px) {
+  .layout-header {
+    padding: 0 10px;
+  }
+
+  // 面包屑在窄屏隐藏，腾出顶栏空间
+  .header-left {
+    display: none;
+  }
+
+  .header-right {
+    gap: 6px;
+  }
+
+  // 用户名与箭头隐藏，只留头像
+  .user-info {
+    padding: 6px 4px;
+    gap: 4px;
+
+    .user-name {
+      display: none;
+    }
+
+    :deep(> .n-icon) {
+      display: none;
+    }
+  }
+
+  // 内容区允许横向滚动，宽表格不会被裁切
+  .layout-content {
+    overflow: auto;
+  }
 }
 
 /* 顶部布局样式 */
