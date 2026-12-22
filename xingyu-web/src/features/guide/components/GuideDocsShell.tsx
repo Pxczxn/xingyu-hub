@@ -61,14 +61,19 @@ function GuideCatalogNav() {
       <p className="mb-2 px-2.5 text-xs font-semibold tracking-wide text-muted-foreground lg:mb-3">
         星语指南
       </p>
-      <ul className="flex flex-wrap gap-1 border-b border-border pb-2 lg:flex-col lg:flex-nowrap lg:border-b-0 lg:pb-0">
+      {/*
+        移动端横滚（2026-12-22）：目录标题是长 chip（「初识星语 · 阅读指南」），
+        `flex-wrap` 自由换行会把最后一两项挤成孤行、间距忽大忽小（用户截图实测）。
+        改为一行横向滚动——与发现页分类 Tab 同一套手法；`lg` 起仍是竖排侧栏。
+      */}
+      <ul className="flex flex-nowrap gap-1 overflow-x-auto border-b border-border pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:flex-col lg:overflow-visible lg:border-b-0 lg:pb-0">
         <li className="shrink-0">
           <CatalogLink href={OVERVIEW_HREF} end>
             概览
           </CatalogLink>
         </li>
         {catalog.map((entry) => (
-          <li key={entry.href}>
+          <li key={entry.href} className="shrink-0">
             <CatalogLink href={entry.href}>{entry.title}</CatalogLink>
           </li>
         ))}
@@ -92,7 +97,7 @@ function CatalogLink({
       end={end}
       className={({ isActive }) =>
         cn(
-          "focus-ring flex items-center rounded-md px-2.5 py-1.5 text-sm transition-colors",
+          "focus-ring flex items-center whitespace-nowrap rounded-md px-2.5 py-1.5 text-sm transition-colors",
           isActive
             ? "bg-muted font-medium text-primary"
             : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
