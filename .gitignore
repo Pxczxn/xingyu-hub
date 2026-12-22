@@ -239,3 +239,10 @@ xingyu-web/docs/review-assets/
 
 # 发布产物（构建生成，不入库；上传宝塔时从 release/ 取）
 /release/
+
+# 本地规划文档与工具配置（不入库）
+.openidea/
+重构/
+发现页布局规划.md
+星语社区-品牌语言与场景文案规范-v1.1-整合正式稿.md
+项目全景分析.md
